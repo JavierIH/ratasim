@@ -2,9 +2,10 @@
 of a sensor as on the real robot, and runs it in a maze; optionally records a video.
 
     ratasim zorobot [--maze oshwdem2026] [--speed 0..5] [--explore-type 0..3] [--floodfill 0..2] [--run]
-                [--solve 0|1] [--headless] [--record out.mp4] [--max-s N]
+                [--solve 0|1] [--known] [--headless] [--record out.mp4] [--max-s N]
 
---run: EXPLORE & RUN (explore, then the speed run at --speed); else only the exploration. Its menu by default as its
+--run: EXPLORE & RUN (explore, then the speed run at --speed); else only the exploration. --known: only the speed
+run, the maze in its EEPROM as its exploration would leave it. Its menu by default as its
 makers ran it at OSHWDem 2026: explore complete, time-based floodfill, diagonals, speed 5 (haki).
 """
 import argparse
@@ -34,6 +35,8 @@ def main(argv=None):
     p.add_argument('--floodfill', type=int, default=2, choices=range(3), help='0 basic, 1 diagonal, 2 time (its makers\')')
     p.add_argument('--solve', type=int, default=1, help='its speed run: 1 diagonals (as its makers run it), 0 standard (turns of 90 and 180 deg)')
     p.add_argument('--run', action='store_true', help='explore, then the speed run')
+    p.add_argument('--known', action='store_true', help='only its speed run, the maze in its EEPROM as a complete '
+                   'exploration leaves it')
     add_view_args(p)
     p.add_argument('--max-s', type=float, help='stop after these simulated seconds (default 400; with a window, none)')
     p.add_argument('--log', help='write everything the firmware prints here')
@@ -41,7 +44,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     maze = Maze.load(maze_path(a.maze))
     menu = (a.speed, 0, a.explore_type, a.floodfill, 1, a.solve, 2)
-    r = ZRobot(maze, menu=menu, seed=a.seed)
+    r = ZRobot(maze, menu=menu, seed=a.seed, known=a.known)
     clock = Stopwatch(r.maze)
     rec = make_view(r, a, 'ZoroBot3 (OPRobots)', led=r.fw.rgb, clock=clock)
     a.max_s = time_limit(a, rec, 400)
@@ -87,10 +90,10 @@ def main(argv=None):
         if rec:
             rec.status = text
 
-    play(r, Z.start(a.run), lambda ms: run(ms, fast=True), say)
+    play(r, Z.start(a.run, a.known), lambda ms: run(ms, fast=True), say)
     print(f'[{r.fw.time_ms() / 1000:7.2f}] started: {r.fw.race_started()}')
     if rec:
-        rec.status = 'exploring' + (' then running' if a.run else '')
+        rec.status = 'its speed run' if a.known else 'exploring' + (' then running' if a.run else '')
     while r.fw.time_ms() < a.max_s * 1000 and not (ended and r.fw.time_ms() > 0):
         if not run(500):
             break

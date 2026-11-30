@@ -88,12 +88,16 @@ FAN_DOWNFORCE_N = 7.5                           # at 100 % duty, quadratic in it
 
 
 # ---- Its start (ratasim/start.py) ---------------------------------------------------------------------------------
-def start(run=False):
+def start(run=False, known=False):
     """Boots, its menu's run picked with its buttons (MODE, UP), a hand in front of its right front sensor: EXPLORE;
-    another in front of its left one right after: EXPLORE & RUN."""
-    steps = [('say', 'booting'), ('wait', 3500), ('press', 'mode'), ('wait', 400), ('press', 'up'), ('wait', 800),
-             ('say', 'a hand in front of the right front sensor: EXPLORE' + (' & RUN' if run else '')),
-             ('hand', ['FR'], 500), ('wait', 900)]
+    another in front of its left one right after: EXPLORE & RUN. known: its maze already in its EEPROM, a hand in front
+    of its left front sensor: its speed run on it (main.c: floodfill_start_run)."""
+    steps = [('say', 'booting'), ('wait', 3500), ('press', 'mode'), ('wait', 400), ('press', 'up'), ('wait', 800)]
+    if known:
+        return steps + [('say', 'a hand in front of the left front sensor: RUN on its maze'), ('hand', ['FL'], 500),
+                        ('wait', 2500)]
+    steps += [('say', 'a hand in front of the right front sensor: EXPLORE' + (' & RUN' if run else '')),
+              ('hand', ['FR'], 500), ('wait', 900)]
     if run:
         steps.append(('hand', ['FL'], 500))   # SENSOR_START_MIN_MS 350 since 2026
     return steps + [('wait', 2500)]

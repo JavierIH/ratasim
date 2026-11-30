@@ -89,12 +89,24 @@ def firmware_distance(cal, name, counts):
     return max(0, int((a / LN[k] - b) * 1000)) + int(L0[name])
 
 
-def flash_image(menu, cal, offsets=(0, 0, 0, 0)):
+def maze_words(maze):
+    """A maze as its floodfill keeps it in its EEPROM (floodfill.h: cell x + 16 y; VISITED 1, EAST 2, SOUTH 4, WEST 8,
+    NORTH 16), every cell visited: what an exploration of the whole maze leaves for its speed run."""
+    from ..maze import N, E, S, W
+    words = [0] * 256
+    for x in range(maze.size):
+        for y in range(maze.size):
+            words[x + 16 * y] = 1 | sum(bit for d, bit in ((E, 2), (S, 4), (W, 8), (N, 16)) if maze.has(x, y, d))
+    return words
+
+
+def flash_image(menu, cal, offsets=(0, 0, 0, 0), maze=None):
     """Its EEPROM sector as its calibration routines leave it on a robot whose sensors read as its (a, b, c) say
     (its side offsets, side_sensors_calibration's in its start cell, given): raw thresholds as front_sensors_calibration (a wall at a cell less half a wall) and
     side_sensors_calibration (centred) set them, the front middle targets as front_sensors_middle_calibration (centred,
-    a wall ahead), its makers' wall lost distances, the run menu's values (speed, race, explore type, floodfill type,
-    maze type, solve strategy, explore algorithm) and the checksum eeprom_load() checks."""
+    a wall ahead), its makers' wall lost distances, the maze (known: as its exploration left it), the run menu's values
+    (speed, race, explore type, floodfill type, maze type, solve strategy, explore algorithm) and the checksum
+    eeprom_load() checks."""
     words = [0] * EE_WORDS
     words[EE_SENSORS:EE_SENSORS + 4] = offsets
     f2 = RAW_THRESHOLD_FACTOR ** 2
@@ -104,6 +116,8 @@ def flash_image(menu, cal, offsets=(0, 0, 0, 0)):
     words[EE_SENSORS + 8:EE_SENSORS + 12] = [int(MIDDLE), int(MIDDLE), int(raw_at(cal, 'FL', MIDDLE)),
                                              int(raw_at(cal, 'FR', MIDDLE))]
     words[EE_MAZE - 2:EE_MAZE] = WALL_LOST
+    if maze is not None:
+        words[EE_MAZE:EE_MAZE + 256] = maze_words(maze)
     words[EE_MENU:EE_MENU + 7] = menu
     words = [((w + 0x8000) & 0xffff) - 0x8000 for w in words]
     words.append(((-sum(words) + 0x8000) & 0xffff) - 0x8000)
@@ -171,7 +185,7 @@ class ZFirmware:
 
 
 class ZRobot:
-    def __init__(self, maze, menu=(0, 0, 0, 0, 1, 0, 2), seed=0, battery_v=Z.BATTERY_V):
+    def __init__(self, maze, menu=(0, 0, 0, 0, 1, 0, 2), seed=0, battery_v=Z.BATTERY_V, known=False):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
         self.data = mujoco.MjData(self.model)
@@ -201,7 +215,7 @@ class ZRobot:
         mujoco.mj_kinematics(self.model, self.data)
         side = self.ir_signals(noise=False)[2:]
         offsets = [0, 0] + [int(MIDDLE - firmware_distance(self.cal, n, c)) for n, c in zip(('SL', 'SR'), side)]
-        self.fw = ZFirmware(self.lib, flash_image(list(menu), self.cal, offsets))
+        self.fw = ZFirmware(self.lib, flash_image(list(menu), self.cal, offsets, maze if known else None))
         self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- inputs --------------------------------------------------------------------------------------------

@@ -31,7 +31,8 @@ MAZES = ['oshwdem2026', 'spiral', 'stairs', 'Portugal-2025-Final', 'alljapan-046
 # goal: their searches and their speed runs at each speed.
 RUNS = {
     'ratatron': [('search', ['--speed', '0', '--no-pty', '--erase-flash'], 600, True)],
-    'zorobot': [(f'run{s}', ['--run', '--speed', str(s)], 500, True) for s in (1, 2, 3, 4, 5)],
+    'zorobot': [(f'run{s}', ['--run', '--speed', str(s)], 500, True) for s in (1, 2, 3, 4, 5)]
+               + [(f'known{s}', ['--known', '--speed', str(s)], 40, True) for s in (1, 2, 3, 4, 5)],
     'koguma': [(f'n{n}', ['--number', str(n)], 500, True) for n in (1, 4, 8, 9, 10)],
     'fujin': [(f'search-{m}', ['--mode', m], 400, True) for m in ('slow', 'medium', 'fast')]
              + [(f'run-{s}', ['--run', '--mode', 'medium', '--run-speed', s, '--run-mode', 'diagonals'], 500, True)
