@@ -29,6 +29,9 @@ only, to the goal and back: a change to the simulator fitted to one maze fails i
 robots, mazes and runs). --maze NAME: every check in that maze only (ratasim mazes: its test mazes and 525 classic
 competition ones).
 
+Every check first checks the robot's classes against ratasim/contract.py: what the simulator's shared parts use of a
+robot and its firmware (Ratatron's known gaps aside, contract.RATATRON_GAPS).
+
 A robot with a model and no firmware yet is checked by its model (model()): it builds and stands on the floor.
 ZoroBot3's meshes need its STEP (not in the repository, README): without it only its firmware is built.
 """
@@ -424,6 +427,23 @@ ROBOTS = {'ratatron': ratatron, 'zorobot': zorobot, 'gamusino': gamusino, 'buleb
           'futura': futura, 'ukmarsbot': ukmarsbot, 'miniskybot': miniskybot, 'kerise': kerise, 'koguma': koguma}
 
 
+def contract(name):
+    """What of ratasim/contract.py its robot's classes do not follow (Ratatron's known gaps aside)."""
+    import importlib
+    os.environ.setdefault('MUJOCO_GL', 'egl')     # as its runner, before mujoco
+    from ratasim import contract as K
+    if name == 'ratatron':
+        from ratasim import firmware, robot
+        found = K.problems(robot.Robot, firmware.Firmware)
+        for gap in K.RATATRON_GAPS:
+            if not any(p.startswith(gap + ':') for p in found):
+                note('notice', f'Ratatron follows the contract in {gap} now: drop it from RATATRON_GAPS')
+        found = [p for p in found if p.split(':')[0] not in K.RATATRON_GAPS]
+    else:
+        found = K.problems(*K.classes(importlib.import_module(f'ratasim.{name}.robot')))
+    return [f'the contract (ratasim/contract.py): {p}' for p in found]
+
+
 def main(args):
     global MAZE, SEARCH_ONLY
     full = '--full' in args
@@ -444,7 +464,7 @@ def main(args):
             SEARCH_ONLY = full and MAZE == SECOND_MAZE and not mazes
             what = f'{name} in {MAZE}' + (' (full: its search)' if SEARCH_ONLY else ' (full)' if full else '')
             print(f'==== {what}', flush=True)
-            fails = ROBOTS[name](full)
+            fails = contract(name) + ROBOTS[name](full)
             for f in fails:
                 note('error', f'{name} ({MAZE}): {f}')
             print(f'==== {what}: {"FAILED" if fails else "OK"}', flush=True)
