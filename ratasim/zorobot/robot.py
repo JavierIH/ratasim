@@ -24,13 +24,11 @@ from ..start import back_mm, cell_pose
 
 FW_DIR = os.path.join(Z.HERE, 'fw')
 IR_FAR_MM = 400.0
-# Its emitters (SFH 4550, +-3 deg at half power, a Gaussian of 2.5 deg) seen through its receivers' field: the light it
-# reads, their product, as rays (deg off its axis, weight), a Gaussian of 1.25 deg. With the emitter's alone its side
-# sensors took 32 mm of travel to lose a wall's end; meanwhile one side read 90-120 mm, which its firmware takes for
-# drifting (get_side_sensors_error: -2 x that error while the other side is lost) and steered 10-16 deg off, its
-# search's map then wrong (4 searches in 12 reached the goal; with 1.25, 6 in 6).
+# Its emitters (SFH 4550, +-3 deg at half power: a Gaussian of 2.5 deg) seen through its receivers (ST-1KL3A
+# phototransistors, docs/01-hardware.md: a field far wider than the emitter's), the light it reads their product, as
+# rays: 2.4 deg. (1.25, up to 2026-11-30, was fitted to its runs with it started in the cell's middle.)
 # In its diagonals its front sensors read the posts (12 mm) beside them: three rays read them in steps.
-IR_SIGMA_DEG = float(os.environ.get('ZOROBOT_IR_SIGMA', '1.25'))
+IR_SIGMA_DEG = float(os.environ.get('ZOROBOT_IR_SIGMA', '2.4'))
 IR_BEAM = Beam(IR_SIGMA_DEG)
 ADC_LSB = 3.3 / 4096
 VOLT_DIV_A = 3.96           # battery.c, robot version A (the simulated chip's UID)
