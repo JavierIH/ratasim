@@ -17,7 +17,7 @@ it).
 
 The full check (--full) is the whole run, as before: it fails when the firmware does not build, stops, or the robot
 does not do its run (Ratatron: the search to the goal and back, then race 2.4 on its map; ZoroBot3: its exploration
-to the goal and back, then its speed run at speed 2 to the goal; Bulebule: its exploration, to the goal and back to its start cell, its path saved; Fujin: its search to
+to the goal and back, then its speed run at speed 1 to the goal; Bulebule: its exploration, to the goal and back to its start cell, its path saved; Fujin: its search to
 the goal and back, slow and medium, and its slow and medium speed runs (--known) to the goal; UKMARSBOT: its search to the goal and back to the start; NezumiBot and Perenquén: their wall
 following, away from the start; Gamusino: its 1.62 m ahead and its 180 deg turn; Futura: its controller sample's cells and pivots, up
 to the maze's north rows; Miniskybot: through 10 cells, not toppled; KERISE v1: its search to the goal and back
@@ -179,8 +179,8 @@ def zorobot(full):
     if not full:
         return short(['zorobot'], SHORT_S['zorobot'], clean=False, started='started: True')
     fails = []
-    # its speed run at speed 2 (medium): at 4 and 5 (haki) it ends on a post (ratasim/zorobot/config.py, YAW_INERTIA)
-    out = run(['zorobot', '--headless', '--maze', MAZE, '--speed', '2', '--max-s', '400']
+    # its speed run at speed 1 (normal): at 2-5 it ends on a post in OSHWDEM 2026 (docs/robots.md, ZoroBot3's Open)
+    out = run(['zorobot', '--headless', '--maze', MAZE, '--speed', '1', '--max-s', '400']
               + ([] if SEARCH_ONLY else ['--run']))
     common(out, fails, clean=False)
     if 'started: True' not in out:

@@ -48,28 +48,35 @@ By [OPRobots](https://oprobots.org) · [OPRobots/ZoroBot3](https://github.com/OP
   [--solve 0|1]] [--record out.mp4 [--camera fixed]]`: it boots, picks the run with its menu buttons and starts with a hand in front of
   its right front sensor, as on the real robot. Its menu by default as its makers ran it at OSHWDem 2026 (explore
   complete, time-based floodfill, diagonals, speed 5), its firmware at 8b71701 (2026-10-26): its search reaches the
-  goal in 73.3 s and is back at its start at 112 s; its speed run reaches the goal at speeds 1 and 2 (7.82 and 6.92 s,
-  `--speed 2` in `tests/robots.py --full`); at 3-5 (its makers' 5, about 5.5 s on their video of that run, which won)
-  it ends on a post. The real robot finishes it: see Open.
-- **Sensors:** each one its emitter's spot (SFH 4550, +-3 deg, a Gaussian of 2.5 deg) seen through its receiver's
-  field, as seven rays, a Gaussian of 1.25 deg, each ray's light at its length times the cosine of its incidence over
+  goal in 73.8 s, and in OSHWDEM 2019's in 14.6 s; its speed run reaches the goal at speed 1 (7.81 s, `--speed 1` in
+  `tests/robots.py --full`); at 2-5 (its makers' 5, about 5.5 s on their video of that run, which won) it ends on a
+  post. The real robot finishes it: see Open. `--known --speed N`: its speed run alone, the maze in its EEPROM as a
+  complete exploration leaves it, started with a hand at its left front sensor (as its makers start a run on a stored
+  maze).
+- **Sensors:** each one its emitter's spot (SFH 4550, +-3 deg) seen through its receiver (ST-1KL3A, a far wider
+  field), as seven rays, a Gaussian of 2.4 deg, each ray's light at its length times the cosine of its incidence over
   its calibration's: in its diagonals its front sensors read the posts (12 mm) beside them as part of the spot, at a
-  slant. With the emitter's spot alone a side sensor took 32 mm to lose a wall's end, and one side half off it read as
-  a drift its firmware steered 10-16 deg on (its search reached the goal 4 times in 12; now 6 in 6). Its side sensors
-  4.5 (left) and 6.5 deg (right) forward of the CAD's axes, both 43.5 deg off the side axis, the right one losing a
-  wall first, as its makers' LEFT/RIGHT_WALL_LOSS_TO_SENSING_POINT_DISTANCE (110, 116). Its firmware since 2026 lets go
-  of a wall 6-8 ms after its reading crosses (a hysteresis, an EMA, a median of three): 20-26 mm at 3 m/s, so that as
-  the CAD has them its speed runs' turns began 10-25 mm late.
+  slant. Its side sensors where its CAD has them: standing still they lose a wall's end with the axle 111 (right) and
+  115.5 mm (left) before it, where its firmware counts 116 and 110 (LEFT/RIGHT_WALL_LOSS_TO_SENSING_POINT_DISTANCE,
+  measured on the robot by its makers; +-2 deg would give them exactly). Its firmware since 2026 lets go of a wall
+  6-8 ms after its reading crosses (a hysteresis, an EMA, a median of three), about 9 mm a m/s, which began its speed
+  runs' turns late (its 90 deg turns to the right 23-34 mm outside); the real robot's end centred with 110/116, so its
+  side sensors see 8 ms ahead (KOGUMA's maker measured his see the wall ends 6 mm a m/s earlier). Its turns then end
+  8.9 mm rms off their line (`ratasim turns`; 16 without it).
+- **Start:** its tail against the start cell's back wall, as its firmware counts it (MOVE_START). In the cell's middle
+  its searches in Portugal 2025's final, the stairs and br2025 did not reach the goal; now in 7 mazes tried they all do.
 - **Wall touches:** in its exploration they are its tail against the wall behind it: in a dead end it turns round
   and backs onto that wall to square up (move_back()).
-- **Open:** its speed runs at speeds 3-5 end on a post: from column 15 down and along rows 0-1 it runs 1.3 m of 45
-  and 90 deg turns with no wall to resync on, each one ending 3-5 mm wide of the path its firmware commands (its yaw
-  rate 3 ms behind its PI's target), and the 90 deg turn between diagonals at (10,1) puts it on post (9,1). Its
-  makers moved those turns' start 6 mm later in 2026 (MOVE_*_45_TO_45, 39.0 to 45.25 mm): the real robot turns
-  tighter than it commands, the simulated one wider. Alone (its maze loaded in its EEPROM, a left hand start) its
-  speed runs at 1-3 reach the goal for 7 or 8 of 12 seeds of its sensors' noise. With `--solve 0` (not how its makers run
-  it) two 90 deg turns in adjacent cells overlap, each one's 68.8 mm lead-in and lead-out, and the second one runs
-  138 mm late.
+- **Open:** its speed runs fail where they chain diagonals and 45 deg turns with no wall to resync on: in OSHWDEM
+  2026 from column 15 down and along rows 0-2, in APEC 2026 at (8,2), where its 45 deg turn from a diagonal to a
+  straight ends about 9 deg past (its yaw rate goes on about 15 ms after its PI's target ends, and that PI comes in
+  loaded by its front sensors' diagonal correction). Its yaw inertia (2.9e-5) is not measured: a log of one of its
+  turns (its target and measured yaw rate, its speed) would fit it. Alone (`--known`), at speeds 1-3 in 7 mazes and 3
+  seeds of its sensors' noise, its speed runs reach the goal in 25 of 63 (12 as it was before 2026-11-30): all in the
+  stairs, 8 of 9 in Portugal 2025's final, none yet in APEC 2026 or All Japan 2025. Its makers moved its 45 to 45 deg
+  turns' start 6 mm later in 2026 (MOVE_*_45_TO_45, 39.0 to 45.25 mm). With `--solve 0` (not how its makers run it)
+  two 90 deg turns in adjacent cells overlap, each one's 68.8 mm lead-in and lead-out, and the second one runs 138 mm
+  late.
 
 ## KOGUMA-CHAN Mk3
 
