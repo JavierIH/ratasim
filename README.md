@@ -299,6 +299,15 @@ python tests/robots.py --maze NAME [robot ...]   # any check in another maze
 
 The full check also runs the searches of the robots that reach the goal in a second maze, OSHWDEM 2019's.
 
+`tests/reference.py` keeps each robot's run exactly, to check that a change meant to change nothing (a refactor)
+changes nothing: every robot is deterministic, bit for bit, on one machine.
+
+```sh
+python tests/reference.py save [robot ...]    # before: its stopwatch, its end, a hash of its trace each second
+python tests/reference.py check [robot ...]   # after: identical, or from which simulated second it differs
+python tests/reference.py twice [robot ...]   # each run twice now: deterministic?
+```
+
 ## Scenes
 
 Several robots at once, picked by name (`--robots fujin,zorobot,ukmarsbot`, or `all`). The race in the maze replays
