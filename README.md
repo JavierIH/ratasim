@@ -122,13 +122,16 @@ ratasim mazes --show japan2000       # one drawn
 ratasim kerise --maze japan2000
 ratasim batch out $(ratasim mazes --paths 'alljapan-*')   # Ratatron over many
 ratasim matrix out --robots zorobot,koguma,fujin --mazes oshwdem2026,apec2026   # robots x mazes x their runs
+ratasim zorobot --known --speed 3 --trace run.npz > run.log && ratasim turns run.npz --log   # its turns' exits
 ```
 
 `ratasim matrix` runs robots' searches and speed runs (at each of their speeds) in several mazes at once and makes a
 table of which reach the goal, in what time, and where they first touch a wall: a change to the simulator that helps
 in one maze only is a fit to that maze. Every robot is put down in its start cell as its makers put it down; `--start
 wall|centre|MM` puts it elsewhere (its tail against the back wall, its axle on the cell's middle, or its axle MM ahead
-of the middle).
+of the middle). `ratasim turns` measures each turn of a traced run: how far off the ideal line (a cell's centre line or
+a diagonal) the robot leaves it. Its makers tuned their turn tables until the real robot's turns ended centred, so a
+simulated robot whose turns end off is off the real one, whether or not it reaches the goal.
 
 ### Running Ratatron
 
