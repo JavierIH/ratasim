@@ -253,11 +253,13 @@ class ZRobot:
         wall)."""
         sig = []
         R = self.data.site_xmat
+        ahead = self.data.qvel[self.free_dof:self.free_dof + 3] * Z.SIDE_LEAD_S      # its velocity's (world)
         for name, (_, _, deg) in Z.IR_SENSORS.items():
             sid = self.sites[name]
             a0 = math.radians(deg)
             cal_cos = abs(math.sin(a0)) if name in ('FL', 'FR') else abs(math.cos(a0))
-            total = IR_BEAM.light(self.hits, self.data.site_xpos[sid], R[sid].reshape(3, 3), deg,
+            origin = self.data.site_xpos[sid] + (ahead if name in ('SL', 'SR') else 0.0)
+            total = IR_BEAM.light(self.hits, origin, R[sid].reshape(3, 3), deg,
                                   lambda mm, n=name: self._counts(n, mm), cal_cos)
             sig.append(total * (1.0 + (self.rng.gauss(0.0, 0.004) if noise else 0.0)))
         return sig

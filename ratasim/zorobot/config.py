@@ -45,6 +45,9 @@ IR_SENSORS = {          # firmware index: (x, y), direction
 # one lose a wall's end first): both 43.5 deg off the side axis. Its firmware since 2026 lets go of a wall 6-8 ms after
 # its reading crosses (WALL_DETECT_RELEASE_COUNT, an EMA, a median of three: c83c6e6, 18e21af), 20-26 mm at its runs'
 # 3 m/s: as the CAD has them (or 3 deg forward, as for its 2025 firmware) its speed runs' turns began 10-25 mm late.
+# Its side sensors seeing from where it will be this much later (s): KOGUMA's maker measured his see wall ends 6 mm
+# earlier a m/s (ratasim/koguma/config.py, MEASURED_SIDE_LEAD_S). Not applied (ZOROBOT_SIDE_LEAD_S to try it).
+SIDE_LEAD_S = float(os.environ.get('ZOROBOT_SIDE_LEAD_S', '0'))
 SIDE_FORWARD_DEG = {'SL': float(os.environ.get('ZOROBOT_SL_FORWARD_DEG', '4.5')),
                     'SR': float(os.environ.get('ZOROBOT_SR_FORWARD_DEG', '6.5'))}
 for _n, _s in (('SL', -1), ('SR', 1)):
