@@ -5,6 +5,7 @@ For comparing the simulator's changes on more than one maze (a change that helps
     ratasim matrix OUT_DIR [--robots zorobot,koguma,fujin] [--mazes oshwdem2026,spiral,...] [--runs SUBSTR]
                            [--seeds 0,1] [--workers N]
     ratasim matrix OUT_DIR --table          # the table of a matrix run (or still running), from its logs
+    ratasim matrix OUT_DIR --args='--start wall'    # these options added to every run (a change to try everywhere)
 
 Each run is one robot's command (RUNS below, as its makers start it; ratasim ROBOT --help) with --headless, --maze and
 --max-s, its log in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log; OUT_DIR/summary.csv, one row a run. The mazes default to
@@ -16,6 +17,7 @@ import argparse
 import csv
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -68,10 +70,10 @@ def parse(text):
     }
 
 
-def run_one(out, robot, maze, name, args, max_s, seed):
+def run_one(out, robot, maze, name, args, max_s, seed, extra=()):
     tag = f'{robot}__{maze}__{name}' + ('' if seed is None else f'__s{seed}')
     log = os.path.join(out, tag + '.log')
-    cmd = [sys.executable, '-m', 'ratasim', robot, '--headless', '--maze', maze, '--max-s', str(max_s), *args]
+    cmd = [sys.executable, '-m', 'ratasim', robot, '--headless', '--maze', maze, '--max-s', str(max_s), *args, *extra]
     if seed is not None:
         cmd += ['--seed', str(seed)]
     if robot in FLASH:
@@ -128,6 +130,7 @@ def main():
     p.add_argument('--runs', default='', help='only these runs: names, comma separated, or a part of one')
     p.add_argument('--seeds', default='', help='seeds, comma separated (robots that take --seed)')
     p.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    p.add_argument('--args', default='', help="options added to every run's command (e.g. '--start wall')")
     p.add_argument('--table', action='store_true', help='only print the table of OUT/summary.csv')
     a = p.parse_args()
     summary = os.path.join(a.out, 'summary.csv')
@@ -149,7 +152,7 @@ def main():
     jobs = list(dict.fromkeys((j[0], j[1], j[2], tuple(j[3]), j[4], j[5]) for j in jobs))
     jobs.sort(key=lambda j: -j[4])      # the long ones first
     with ThreadPoolExecutor(a.workers) as ex:
-        rows = list(ex.map(lambda j: run_one(a.out, *j), jobs))
+        rows = list(ex.map(lambda j: run_one(a.out, *j, extra=shlex.split(a.args)), jobs))
     rows.sort(key=lambda r: (r['robot'], r['run'], r['maze'], str(r['seed'])))
     with open(summary, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
