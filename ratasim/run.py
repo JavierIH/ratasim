@@ -30,7 +30,7 @@ os.environ.setdefault('MUJOCO_GL', 'egl')   # its video renders off screen, as t
 from . import paths   # noqa: E402
 from .firmware import STATE_NAMES, build   # noqa: E402
 from .config import start as ratatron_start   # noqa: E402
-from .maze import Maze, maze_path   # noqa: E402  (the robots' runners import maze_path from here)
+from .maze import Maze, maze_path   # noqa: E402
 from .recorder import Both, Recorder, Viewer, no_screen   # noqa: E402
 from .robot import Robot   # noqa: E402
 from .stopwatch import Stopwatch   # noqa: E402

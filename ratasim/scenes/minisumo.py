@@ -35,8 +35,7 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw
 
-from ..maze import Maze
-from ..run import maze_path
+from ..maze import Maze, maze_path
 from . import common as K
 from . import drag_race as DR
 from . import podium as P

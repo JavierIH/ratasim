@@ -12,9 +12,8 @@ import time
 
 os.environ.setdefault('MUJOCO_GL', 'egl')
 
-from ..maze import Maze   # noqa: E402
+from ..maze import Maze, maze_path   # noqa: E402
 from ..recorder import add_view_args, make_view, time_limit   # noqa: E402
-from ..run import maze_path   # noqa: E402
 from ..start import play   # noqa: E402
 from ..stopwatch import Stopwatch   # noqa: E402
 from . import config as N   # noqa: E402

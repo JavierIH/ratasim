@@ -10,8 +10,7 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw
 
-from ..maze import Maze, N, E
-from ..run import maze_path
+from ..maze import Maze, N, E, maze_path
 from . import common as K
 
 SLOW, FPS = 0.1, 30         # x10

@@ -13,8 +13,7 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from ..maze import Maze
-from ..run import maze_path
+from ..maze import Maze, maze_path
 from . import common as K
 
 # The blocks (m): their tops' heights by place, their width and depth; the 2nd on the 1st's left (the camera's).

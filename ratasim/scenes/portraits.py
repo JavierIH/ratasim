@@ -12,8 +12,7 @@ import mujoco
 from PIL import Image
 
 from .. import paths
-from ..maze import Maze
-from ..run import maze_path
+from ..maze import Maze, maze_path
 from . import common as K
 
 SIZE = 900

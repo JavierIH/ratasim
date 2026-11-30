@@ -24,8 +24,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .. import paths
-from ..maze import STEP, Maze
-from ..run import maze_path
+from ..maze import STEP, Maze, maze_path
 from ..stopwatch import Stopwatch
 from ..trace import Trace
 from . import common as K
