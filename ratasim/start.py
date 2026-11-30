@@ -9,6 +9,7 @@ actions on the simulated robot with its firmware running between them.
     ('hand', sensors[, ms])     a hand in front of these sensors (300 ms; ratasim/hand.py)
     ('lift',)                   held in the air over where it stands (its sensors see over the walls)
     ('wheel', side, turns[, ms]) one of its wheels turned by hand, held up ('l' or 'r'; turns forward, 400 ms)
+    ('module', 'start'|'stop')  its start/stop module (a minisumo start module) told so by its remote
     ('put_down', cell, deg)     put down in a cell, facing deg (0 north, positive to the left): where in it, its
                                 config's default (as its makers put it down) or --start (back_mm below)
 """
@@ -109,6 +110,8 @@ def actions(robot, steps, say=print):
             robot.turn_wheel(*args)
         elif kind == 'put_down':
             robot.put_down(*args)
+        elif kind == 'module':
+            robot.start_module(args[0] == 'start')
         else:
             raise ValueError(f'unknown start step {kind!r}')
 

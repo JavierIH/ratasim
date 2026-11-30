@@ -1,8 +1,9 @@
 // NezumiBot's chip (STM32F401) simulated: its main() in a coroutine, its SysTick (clock, encoders, the sensors'
 // filter) once per simulated millisecond, and what its code touches through libopencm3 (ratasim/opencm3): the
-// motors' PWM (TIM2: OC3 left, OC1 right) and the TB6612's direction and standby pins, the encoders' counters (TIM4
-// left, TIM3 right), the sensors' ADC1 sequence that DMA keeps copying into sensors_raw, USART1. Python
-// (nezumibot/robot.py) drives it with the nsim_* functions at the end.
+// motors' PWM (TIM2: OC1 left, OC3 right, as it is wired since its repair: 9d5597b, "motores invertidos") and the
+// TB6612's direction and standby pins, the encoders' counters (TIM4 left, TIM3 right), the sensors' ADC1 sequence that
+// DMA keeps copying into sensors_raw, USART1, and its start/stop module's line (PB9, a minisumo start module: high
+// once started by its remote). Python (nezumibot/robot.py) drives it with the nsim_* functions at the end.
 //
 // Time: main() yields every YIELD_CALLS calls of what its waiting loops poll (get_clock_ticks, get_sensor_bool)
 // and in delay(); computation takes no simulated time.
@@ -53,12 +54,12 @@ bool __wrap_get_sensor_bool(int index) {
   return __real_get_sensor_bool(index);
 }
 
-// ---- GPIO ----
-static uint16_t odr[4];
+// ---- GPIO: its outputs, and its inputs as the simulator sets them ----
+static uint16_t odr[4], idr[4];
 void gpio_set(uint32_t port, uint16_t pins) { odr[port & 3] |= pins; }
 void gpio_clear(uint32_t port, uint16_t pins) { odr[port & 3] &= (uint16_t)~pins; }
 void gpio_toggle(uint32_t port, uint16_t pins) { odr[port & 3] ^= pins; }
-uint16_t gpio_get(uint32_t port, uint16_t pins) { return odr[port & 3] & pins; }
+uint16_t gpio_get(uint32_t port, uint16_t pins) { return (odr[port & 3] | idr[port & 3]) & pins; }
 
 // ---- Timers: PWM compare values, encoders' counters ----
 static uint32_t oc[9][4];
@@ -139,9 +140,15 @@ static int16_t duty(uint32_t pwm, int fwd, int back) {
   return (int16_t)(fwd ? (int32_t)pwm : -(int32_t)pwm);
 }
 void nsim_get_motors(int16_t *left, int16_t *right, uint8_t *enabled) {   // duty in 1/1024, forward positive
-  *left = duty(oc[2][TIM_OC3], (odr[GPIOB] & GPIO1) != 0, (odr[GPIOB] & GPIO2) != 0);
-  *right = duty(oc[2][TIM_OC1], (odr[GPIOA] & GPIO6) != 0, (odr[GPIOA] & GPIO7) != 0);
+  *left = duty(oc[2][TIM_OC1], (odr[GPIOA] & GPIO6) != 0, (odr[GPIOA] & GPIO7) != 0);
+  *right = duty(oc[2][TIM_OC3], (odr[GPIOB] & GPIO1) != 0, (odr[GPIOB] & GPIO2) != 0);
   *enabled = (odr[GPIOB] & GPIO0) != 0;
+}
+void nsim_set_start_module(uint8_t started) {   // its start/stop module's output on PB9: high started, low stopped
+  if (started)
+    idr[GPIOB & 3] |= GPIO9;
+  else
+    idr[GPIOB & 3] &= (uint16_t)~GPIO9;
 }
 uint32_t nsim_uart_tx(char *buffer, uint32_t size) {
   uint32_t n = tx_len < size ? tx_len : size;

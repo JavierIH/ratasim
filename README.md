@@ -249,7 +249,8 @@ there (it does not reach the goal yet: [robots.md](docs/robots.md#bulebule)).
 ratasim nezumibot --maze oshwdem2026 --hand left --record nezumibot.mp4
 ```
 
-Its OSHWDEM 2023 wall follower, started with hands at its sensors. `--party` swaps walls every 30 s.
+Its wall follower as its makers left it after its repair (2025), its menu picked with hands at its sensors and
+started by its start/stop module's remote. `--party` swaps walls every 3 s after 15 s.
 
 ### Running Perenquén
 

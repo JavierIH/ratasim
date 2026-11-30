@@ -36,7 +36,7 @@ MODES = {
     'nezumibot': [
         ('ratasim nezumibot', 'left wall follower'),
         ('ratasim nezumibot --hand right', 'right wall follower'),
-        ('ratasim nezumibot --party', '"party": swaps hands every 30 s after 45 s'),
+        ('ratasim nezumibot --party', '"party": swaps hands every 3 s after 15 s'),
     ],
     'perenquen': [
         ('ratasim perenquen', 'right wall follower, gain 30, its boot speed (400: 0.78 m/s)'),

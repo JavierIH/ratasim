@@ -35,6 +35,17 @@ def build():
     return os.path.join(N.BUILD, 'libnezumifw.so')
 
 
+def raw_offsets():
+    """Its makers' per-sensor offsets (sensors.c, get_sensor_raw: what they add to a sensor's counts), set on the
+    robot so that its sensors read alike: the sensors they are added to read that much less than the others."""
+    import re
+    names = {'SENSOR_FRONT_LEFT': 'FL', 'SENSOR_LEFT': 'SL', 'SENSOR_RIGHT': 'SR', 'SENSOR_FRONT_RIGHT': 'FR'}
+    text = open(os.path.join(N.NEZUMI_DIR, 'source_code', 'src', 'sensors.c')).read()
+    body = text.split('uint16_t get_sensor_raw(enum SENSORS index)')[1].split('\n}')[0]
+    found = re.findall(r'if\s*\(\s*index\s*==\s*(SENSOR_\w+)\s*\)\s*\{\s*return\s+sensors_raw\[index\]\s*\+\s*(\d+)', body)
+    return {names[k]: int(v) for k, v in found}
+
+
 def sharp_tables():
     """Each sensor's reading (mm, Ratatron's firmware's) for every count 0..4095, and its offset from the beam."""
     fw = RatatronFirmware(build_ratatron())
@@ -64,6 +75,7 @@ class NFirmware:
         lib.nsim_get_motors.argtypes = [C.POINTER(C.c_int16), C.POINTER(C.c_int16), C.POINTER(C.c_uint8)]
         lib.nsim_uart_tx.argtypes = [C.c_char_p, C.c_uint32]
         lib.nsim_uart_tx.restype = C.c_uint32
+        lib.nsim_set_start_module.argtypes = [C.c_uint8]
         self._l, self._r, self._en = C.c_int16(), C.c_int16(), C.c_uint8()
         self._buf = C.create_string_buffer(1 << 16)
         self.state = 0
@@ -116,6 +128,7 @@ class NRobot:
         self.r = N.WHEEL_RADIUS_MM * MM
         self.battery_v = battery_v
         self.tables, self.offset = sharp_tables()
+        self.raw_offset = raw_offsets()
         self.held = {n: IR_FAR_MM for n in N.SENSORS}
         self.phase = {n: self.rng.randrange(IR_PERIOD_MS) for n in N.SENSORS}
         self.hand = Hand(self.model, self.data)
@@ -126,6 +139,11 @@ class NRobot:
     # ---- the operator ----------------------------------------------------------------------------------------
     def press(self, button, ms=100):
         raise ValueError('NezumiBot has no buttons: it is started with a hand')
+
+    def start_module(self, started):
+        """Its start/stop module (a minisumo start module on PB9, since 2024: main.c, controlHand.c) told by its
+        remote to start (its line high) or to stop (low: its wall follower sets its motors to 0)."""
+        self.fw.lib.nsim_set_start_module(1 if started else 0)
 
     def cover(self, sensors, ms=300):
         """A hand in front of these sensors for ms (ratasim/hand.py)."""
@@ -183,13 +201,14 @@ class NRobot:
         return int(round(i - 1 + (a - reading) / (a - b))) if a != b else i
 
     def sensors(self, t):
-        """ADC counts in the DMA's order; each sensor measures every 16 ms and holds its output."""
+        """ADC counts in the DMA's order; each sensor measures every 16 ms and holds its output, less what its
+        makers add back to it (raw_offsets)."""
         out = []
         for name in N.SENSORS:
             if (t + self.phase[name]) % IR_PERIOD_MS == 0:
                 beam = self.beam_mm(name)
                 self.held[name] = min(beam + self.offset[name], IR_FAR_MM) + self.rng.gauss(0.0, IR_NOISE_MM)
-            out.append(self._counts(name, self.held[name]))
+            out.append(max(0, self._counts(name, self.held[name]) - self.raw_offset.get(name, 0)))
         return out
 
     def encoders(self):

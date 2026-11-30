@@ -1,6 +1,7 @@
-"""NezumiBot in the simulator: boots its firmware (its OSHWDEM 2023 wall follower) and starts it as its makers do,
-with a hand in front of its sensors: held in the air, the left or right sensor picks the "party" (it swaps hands
-every 30 s after 45 s) and then the wall it follows; put down in the start cell, a hand in front starts it 2 s later.
+"""NezumiBot in the simulator: boots its firmware (its wall follower, at its makers' last commit with it: 64a2f35) and
+starts it as its makers do: held in the air, a hand at its left or right sensor picks the "party" (it swaps hands
+every 3 s after 15 s) and then the wall it follows; put down in the start cell, its start/stop module's START (its
+remote) starts it 2 s later.
 
     ratasim nezumibot [--maze oshwdem2026] [--hand left|right] [--party] [--headless] [--record out.mp4] [--max-s N]
 """
@@ -25,7 +26,7 @@ def main(argv=None):
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--maze', default='oshwdem2026')
     p.add_argument('--hand', choices=('left', 'right'), default='left', help='the wall it follows')
-    p.add_argument('--party', action='store_true', help='swap hands every 30 s after 45 s')
+    p.add_argument('--party', action='store_true', help='swap hands every 3 s after 15 s')
     add_view_args(p)
     p.add_argument('--max-s', type=float, help='stop after these simulated seconds (default 60; with a window, none)')
     p.add_argument('--log', help='write everything the firmware prints here')

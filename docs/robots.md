@@ -510,12 +510,17 @@ By [Bulebots](https://github.com/Bulebots) (the Bulebule contributors) ·
 By [OPRobots](https://oprobots.org) · [OPRobots/NezumiBot](https://github.com/OPRobots/NezumiBot) (GPLv3), based on
 Ratatron
 
-- **Firmware:** `external/NezumiBot/source_code` at its OSHWDEM 2023 tag (its wall follower), unchanged but `setup.c`
-  and `delay.c`, on a fake libopencm3 chip (`ratasim/nezumibot/fw/`, the STM32F401): its `main()` in a coroutine,
-  its SysTick (clock, encoders, the sensors' moving average) every simulated millisecond, the TB6612's PWM (TIM2) and
-  pins, the encoders (TIM3, TIM4), the sensors' ADC1 sequence that DMA copies into `sensors_raw`, USART1.
+- **Firmware:** `external/NezumiBot/source_code` at 64a2f35 (2025-10-04, "Codigo sensores ajustado despues de
+  reparar": its wall follower after its repair, with a minisumo start/stop module since 2024), unchanged but
+  `setup.c` and `delay.c`, on a fake libopencm3 chip (`ratasim/nezumibot/fw/`, the STM32F401): its `main()` in a
+  coroutine, its SysTick (clock, encoders, the sensors' moving average) every simulated millisecond, the TB6612's PWM
+  (TIM2; since its repair OC1 its left motor and OC3 its right one, 9d5597b) and pins, the encoders (TIM3, TIM4), the
+  sensors' ADC1 sequence that DMA copies into `sensors_raw`, USART1, its start module's line (PB9). Its makers' last
+  commit, 0a67a66 (the same day, the same message), is a bench test: its wall follower commented out, its motors run
+  forward and back in turn, its encoders off.
 - **Sensors:** Sharp GP2Y0A51SK0F where Ratatron has them (its chassis): Ratatron's rays, hold and noise, and the
-  counts for a distance from Ratatron's measured calibration; NezumiBot's own offsets (+50, +95) on top, its own.
+  counts for a distance from Ratatron's measured calibration, less the offsets its makers add back to each one
+  (`get_sensor_raw`: +74 front right, +50 left since its repair): those sensors read that much less on the robot.
 - **Model** (`ratasim/nezumibot/assets`, from `nezumi_3d`): NezumiBot assembled. Its printed parts from its
   repository (base, lid, white cap with MARINE in blue, rims, its `Ratatron/` rear cover and motor supports), its
   electronics as its photos show them (Blackpill, TB6612FNG, N20s with encoders, Sharps, 2S LiPo, start module,
@@ -524,7 +529,10 @@ Ratatron
 - **Physics, assumed:** 128 g and its centre of mass estimated by parts, 2S, N20 6 V (30 000 rpm free at 6 V,
   10 ohm) with 7-pulse encoders (its 78.37 um a tick on Ø30 tyres: 43:1).
 - **Run:** `ratasim nezumibot --maze oshwdem2026 [--hand left|right] [--party] [--record out.mp4]`: started as its
-  makers do, with a hand in front of its sensors (held in the air for its menu, then put down).
+  makers do: held in the air, a hand at a side sensor picks the party (it swaps walls every 3 s after 15 s) and
+  another the wall it follows; put down, its start module's START (its remote) starts it 2 s later (with the module
+  waiting, its line low, its wall follower keeps its motors stopped). In 60 s along the left wall it grazes one post
+  (its 2023 firmware none).
 
 ## Perenquén
 

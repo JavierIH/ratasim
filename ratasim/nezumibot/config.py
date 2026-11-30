@@ -47,15 +47,17 @@ GEAR_EFFICIENCY = 0.7
 TIRE_FRICTION = 0.8
 
 
-# ---- Its start (main.c at its OSHWDEM 2023 tag; ratasim/start.py) ------------------------------------------------
+# ---- Its start (main.c at 64a2f35, 2025-10-04; ratasim/start.py) ---------------------------------------------------
 def start(hand='left', party=False):
-    """Held in the air, a hand at a side sensor picks the party (left: it swaps walls every 30 s after 45 s; right:
-    no party), another the wall it follows; put down in the start cell, a hand in front: it starts 2 s later."""
+    """Held in the air, a hand at a side sensor picks the party (left: it swaps walls every 3 s after 15 s; right: no
+    party), another the wall it follows; put down in the start cell with its start/stop module (since 2024) waiting,
+    its remote's START: it starts 2 s later. (A hand in front of its front left sensor starts it too, as in 2023; with
+    its module waiting it would not move: its wall follower stops its motors while the module's line is low.)"""
     side = {'left': 'SL', 'right': 'SR'}
     return [('lift',), ('say', 'held in the air: booting'), ('wait', 1000),
             ('say', 'a hand at its ' + ('left sensor: party' if party else 'right sensor: no party')),
             ('hand', [side['left' if party else 'right']], 250), ('wait', 1200),
             ('say', f'a hand at its {hand} sensor: it follows the {hand} wall'),
             ('hand', [side[hand]], 250), ('wait', 1200),
-            ('say', 'put down in the start cell; a hand in front'), ('put_down', (0, 0), 0.0), ('wait', 500),
-            ('hand', ['FL', 'FR'], 300), ('wait', 2500)]
+            ('say', 'put down in the start cell; its start module\'s remote: START'), ('put_down', (0, 0), 0.0),
+            ('wait', 500), ('module', 'start'), ('wait', 2500)]
