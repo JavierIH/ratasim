@@ -19,13 +19,12 @@ from ..firmware import Firmware as RatatronFirmware, build as build_ratatron
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..robot import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
-from ..start import back_mm, cell_pose
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as N
 from . import model
 
 FW_DIR = os.path.join(N.HERE, 'fw')
-LIFT_M = 0.08                   # held over the maze: its sensors see over the walls
 
 
 def build():
@@ -96,7 +95,12 @@ class NFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class NRobot:
+class NRobot(MazeBody):
+    IR_SENSORS = N.IR_SENSORS
+    IR_AXIS = 1
+    START_Z_M = -N.GROUND_Z_MM * MM + 0.0002
+    LIFT_M = 0.08      # held over the maze: its sensors see over the walls
+
     def __init__(self, maze, seed=0, battery_v=N.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -107,6 +111,7 @@ class NRobot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
@@ -133,35 +138,6 @@ class NRobot:
         """Its start/stop module (a minisumo start module on PB9, since 2024: main.c, controlHand.c) told by its
         remote to start (its line high) or to stop (low: its wall follower sets its motors to 0)."""
         self.fw.lib.nsim_set_start_module(1 if started else 0)
-
-    def cover(self, sensors, ms=300):
-        """A hand in front of these sensors for ms (ratasim/hand.py)."""
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
-    def sensor_ray(self, name):
-        """A sensor's origin and direction in the world."""
-        deg = math.radians(N.IR_SENSORS[name][1])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
-    def lift(self):
-        """Held in the hand over where it stands: its wheels free, its sensors over the walls."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += LIFT_M
-        self.lifted = q
-
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell's centre, facing heading_deg (0 north, positive to the left), still."""
-        q = self.data.qpos
-        a = self.free_qpos
-        x, y = cell_pose(cell, heading_deg, back_mm(self.model, self.data, self.body, 0.0))
-        q[a:a + 3] = (x * MM, y * MM, -N.GROUND_Z_MM * MM + 0.0002)
-        h = math.radians(heading_deg) / 2
-        q[a + 3:a + 7] = (math.cos(h), 0, 0, math.sin(h))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
     def _ray(self, origin, direction):
@@ -233,21 +209,3 @@ class NRobot:
                 self.data.qvel[self.free_dof:self.free_dof + 6] = 0
             mujoco.mj_step(self.model, self.data)
         return self.fw.state
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        hull = m.geom('hull').id
-        for i in range(d.ncon):
-            c = d.contact[i]
-            if hull in (c.geom1, c.geom2):
-                other = c.geom2 if c.geom1 == hull else c.geom1
-                if m.geom_group[other] == WALL_GROUP:
-                    return m.geom(other).name or 'wall'
-        return None
