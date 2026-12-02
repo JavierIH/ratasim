@@ -16,7 +16,8 @@ terminal program opens as the robot's port), goes to its firmware as over its se
 (robot.send), except the simulator's own:
     :press [BUTTON]     a button pressed                :cover S [S ...]   a hand in front of these sensors
     :lift               held up                         :put-down [X Y [DEG]]   put down in a cell (its start cell)
-    :wait MS            the next lines MS later (scripts)   :quit
+    :wait MS            the next lines MS later (scripts)   :reset   a power cycle, put down in its start cell
+    :quit                                               (a robot that can be: robot.boot)
 What its firmware prints goes to its serial port too, and is printed (--echo). Its makers' start is played first;
 then it runs until --max-s (with a window: until it is closed) or :quit.
 """
@@ -224,6 +225,12 @@ class Console:
                 cell = (int(args[0]), int(args[1])) if len(args) >= 2 else (0, 0)
                 r.put_down(cell, float(args[2]) if len(args) > 2 else 0.0)
                 self.runner.clock.moved()
+            elif cmd == 'reset':
+                if not hasattr(r, 'boot'):
+                    raise ValueError('it has no power cycle in the simulator (robot.boot)')
+                r.put_down()
+                self.runner.clock.moved()
+                r.boot('power-on')
             elif cmd == 'wait' and args:
                 self.hold_ms = self.runner.r.fw.time_ms() + int(args[0])
             elif cmd == 'quit':

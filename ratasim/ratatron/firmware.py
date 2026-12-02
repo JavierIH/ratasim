@@ -3,7 +3,7 @@ import ctypes as C
 import os
 
 from .config import SIM_DIR
-from .fwlib import FirmwareLib, make
+from ..fwlib import FirmwareLib, make
 
 FW_DIR = os.path.join(SIM_DIR, 'fw')
 STATE_NAMES = {0: 'running', 1: 'reset', 2: 'halted', 3: 'fault'}

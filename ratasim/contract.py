@@ -23,6 +23,8 @@ firmware (its class *Firmware) through these and nothing else:
         turn_wheel(side, turns, ms)   one of its wheels turned by hand, held up
         set_switches(value)   its function switches
         start_module(started)   its start/stop module told so by its remote
+      and where the simulator can:
+        boot(cause='power-on')   a power cycle: its firmware anew where it stands (the console's :reset; Ratatron)
 
     its firmware
         state            0 running, else stopped
@@ -30,8 +32,8 @@ firmware (its class *Firmware) through these and nothing else:
         received()       what it printed since the last call (str)
         close()          done with it (its library's copy removed)
 
-Ratatron (ratasim/robot.py, ratasim/firmware.py) does not follow it all yet: RATATRON_GAPS (its own runner,
-ratasim/run.py, until it is brought to the others').
+Every robot follows it, Ratatron (ratasim/ratatron/) too. Shared parts that implement it: ratasim/body.py (a robot's
+body in the maze), ratasim/fwlib.py (its firmware's library), ratasim/runner.py (its runner).
 
     problems(robot_class, firmware_class)   what of this a robot's classes do not follow (a list; empty: all)
 """
@@ -56,11 +58,10 @@ OPTIONAL = {
     'turn_wheel': [('r', 1.0, 400)],
     'set_switches': [(1,)],
     'start_module': [(True,)],
+    'boot': [(), ('power-on',)],
 }
 FIRMWARE = {'time_ms': [()], 'received': [()], 'close': [()]}
 FIRMWARE_ATTRIBUTES = ('state',)
-# What Ratatron does not follow yet (method: why), until its runner is brought to the others'.
-RATATRON_GAPS = {'put_down': 'put_down(cell, deg): no defaults, its heading named deg (its runner places it)'}
 
 
 @runtime_checkable
@@ -137,7 +138,9 @@ def classes(module):
     """A robot module's robot class and firmware class (their names end in Robot and Firmware)."""
     own = [v for v in vars(module).values() if inspect.isclass(v) and v.__module__ == module.__name__]
     robot = [c for c in own if c.__name__.endswith('Robot')]
-    firmware = [c for c in own if c.__name__.endswith('Firmware')]
+    firmware = [c for c in own if c.__name__.endswith('Firmware')] or [   # or its package's (Ratatron's firmware.py)
+        v for v in vars(module).values() if inspect.isclass(v) and v.__name__.endswith('Firmware')
+        and v.__module__.startswith(module.__package__ + '.')]
     if len(robot) != 1 or len(firmware) != 1:
         raise ValueError(f'{module.__name__}: {len(robot)} *Robot and {len(firmware)} *Firmware classes, not one each')
     return robot[0], firmware[0]

@@ -17,7 +17,7 @@ import mujoco
 import numpy as np
 from PIL import Image, ImageDraw
 
-from .. import config as C
+from ..ratatron import config as C
 from ..maze import Maze, maze_path
 from ..zorobot import config as Z
 from . import common as K

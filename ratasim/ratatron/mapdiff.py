@@ -11,7 +11,7 @@ if __name__ == "__main__" and (len(_sys.argv) < 3 or any(a in ("-h", "--help") f
 import os
 import sys
 
-from .maze import E, N, S, W, Maze
+from ..maze import E, N, S, W, Maze
 
 SIDES = {'N': N, 'E': E, 'S': S, 'W': W}
 STEP = {'N': (0, 1), 'E': (1, 0), 'S': (0, -1), 'W': (-1, 0)}

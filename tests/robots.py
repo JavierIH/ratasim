@@ -30,7 +30,7 @@ robots, mazes and runs). --maze NAME: every check in that maze only (ratasim maz
 competition ones).
 
 Every check first checks the robot's classes against ratasim/contract.py: what the simulator's shared parts use of a
-robot and its firmware (Ratatron's known gaps aside, contract.RATATRON_GAPS).
+robot and its firmware.
 
 A robot with a model and no firmware yet is checked by its model (model()): it builds and stands on the floor.
 ZoroBot3's meshes need its STEP (not in the repository, README): without it only its firmware is built.
@@ -432,15 +432,7 @@ def contract(name):
     import importlib
     os.environ.setdefault('MUJOCO_GL', 'egl')     # as its runner, before mujoco
     from ratasim import contract as K
-    if name == 'ratatron':
-        from ratasim import firmware, robot
-        found = K.problems(robot.Robot, firmware.Firmware)
-        for gap in K.RATATRON_GAPS:
-            if not any(p.startswith(gap + ':') for p in found):
-                note('notice', f'Ratatron follows the contract in {gap} now: drop it from RATATRON_GAPS')
-        found = [p for p in found if p.split(':')[0] not in K.RATATRON_GAPS]
-    else:
-        found = K.problems(*K.classes(importlib.import_module(f'ratasim.{name}.robot')))
+    found = K.problems(*K.classes(importlib.import_module(f'ratasim.{name}.robot')))
     return [f'the contract (ratasim/contract.py): {p}' for p in found]
 
 

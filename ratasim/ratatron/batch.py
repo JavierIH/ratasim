@@ -14,7 +14,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import paths
+from .. import paths
 
 
 def run_one(maze, out, races, max_s, maps=None, extra=()):
@@ -81,7 +81,7 @@ def main():
     p.add_argument('--practice', action='store_true', help='the practice build (goal 3,2)')
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    subprocess.run(['make', '-s', '-C', os.path.join(paths.SIM, 'fw')] + (['PRACTICE=1'] if a.practice else []), check=True)
+    subprocess.run(['make', '-s', '-C', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fw')] + (['PRACTICE=1'] if a.practice else []), check=True)
     extra = (['--slip', str(a.slip)] if a.slip else []) + (['--practice'] if a.practice else [])
     races = [r.strip() for r in a.races.split(',') if r.strip()]
     rows, t0 = [], time.monotonic()

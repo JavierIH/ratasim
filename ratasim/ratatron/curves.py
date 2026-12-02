@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 from .firmware import build
-from .maze import Maze
+from ..maze import Maze
 from .robot import Robot
 
 CELL, LEG = 180.0, 85.5         # the curve's legs along each axis (CURVE_RADIUS_MM 70 + ramps, robot_config.h)

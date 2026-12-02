@@ -27,14 +27,15 @@ import time
 
 os.environ.setdefault('MUJOCO_GL', 'egl')   # its video renders off screen, as the other robots' runners
 
-from . import paths   # noqa: E402
+from .. import paths   # noqa: E402
 from .firmware import STATE_NAMES, build   # noqa: E402
 from .config import start as ratatron_start   # noqa: E402
-from .maze import Maze, maze_path   # noqa: E402
-from .recorder import Both, Recorder, Viewer, no_screen   # noqa: E402
-from .robot import Robot   # noqa: E402
-from .stopwatch import Stopwatch   # noqa: E402
-from .start import actions, add_start_arg   # noqa: E402
+from ..maze import Maze, maze_path   # noqa: E402
+from ..recorder import Both, Recorder, Viewer, no_screen   # noqa: E402
+from .robot import HEADINGS, Robot   # noqa: E402
+from ..runner import open_port   # noqa: E402
+from ..stopwatch import Stopwatch   # noqa: E402
+from ..start import actions, add_start_arg   # noqa: E402
 
 KEY_PAGE_UP, KEY_PAGE_DOWN, KEY_END = 266, 267, 269
 
@@ -82,23 +83,9 @@ class Session:
             self.inbox.put(line.strip())
         self.inbox.put(':eof')
 
-    def pty_reader(self):
-        import select
-        buf = b''
-        while not self.quit:
-            select.select([self.pty_fd], [], [], 0.1)
-            try:
-                chunk = os.read(self.pty_fd, 256)
-            except OSError:         # nothing yet, or no program on the other end
-                time.sleep(0.05)
-                continue
-            buf += chunk
-            while b'\n' in buf:
-                line, buf = buf.split(b'\n', 1)
-                self.inbox.put(line.decode(errors='replace').strip())
-
     def handle(self, line):
         r = self.robot
+        line = line.strip()
         if not line:
             return
         if not line.startswith(':'):
@@ -112,12 +99,12 @@ class Session:
             r.press(cmd)
             self.started = True
         elif cmd == 'place' and len(words) >= 3:
-            r.place(int(words[1]), int(words[2]), (words[3] if len(words) > 3 else 'N').upper())
+            r.put_down((int(words[1]), int(words[2])), HEADINGS[(words[3] if len(words) > 3 else 'N').upper()])
             self.clock.moved()
         elif cmd in ('reset', 'erase-flash'):
             if cmd == 'erase-flash' and os.path.exists(self.args.flash):
                 os.remove(self.args.flash)
-            r.place(0, 0, 'N')
+            r.put_down()
             self.clock.moved()
             r.boot('power-on')
         elif cmd == 'wait-idle':        # scripts: the next lines wait until the run started before has ended
@@ -235,7 +222,7 @@ class Session:
         --headless), or both at once; --trace: its joints to a file."""
         a, r = self.args, self.robot
         if a.trace:
-            from .trace import Tracer
+            from ..trace import Tracer
             return Tracer(r, a.trace)
         parts = []
         if a.record:
@@ -317,25 +304,6 @@ def make_parser():
     return p
 
 
-def open_port(s, path):
-    """The robot's Bluetooth port for the monitor: a pseudo-terminal linked at `path`. The slave stays open here, so
-    the port survives monitors coming and going; non-blocking: with no monitor the output is lost, not the run."""
-    import pty
-    import tty
-    master, slave = pty.openpty()
-    tty.setraw(slave)
-    os.set_blocking(master, False)
-    s.pty_fd = master
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    try:
-        os.remove(path)
-    except OSError:
-        pass
-    os.symlink(os.ttyname(slave), path)
-    threading.Thread(target=s.pty_reader, daemon=True).start()
-    return slave
-
-
 def main():
     args = make_parser().parse_args()
     s = Session(args)
@@ -345,7 +313,7 @@ def main():
     link = None
     if not args.no_pty:
         link = args.port
-        open_port(s, link)
+        s.pty_fd = open_port(link, s.inbox)     # its Bluetooth port (ratasim/runner.py, every robot's --port)
         print(f'## the robot\'s Bluetooth port: {os.path.relpath(link)}  '
               f'(ratatron monitor --port {os.path.relpath(link)})', flush=True)
     for c in args.cmd:

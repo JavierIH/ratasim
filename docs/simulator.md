@@ -2,7 +2,8 @@
 
 Ratatron's firmware (`external/ratatron/firmware/src`, unchanged) driving the CAD robot in MuJoCo, in a 16x16 maze by the rules:
 black floor, white walls 50 x 12 mm with red tops, 180 mm cells, 12 mm posts with a 3 x 3 mm slot in every face.
-Code: `ratasim/` (the ZoroBot3 part: `ratasim/zorobot/`, [robots.md](robots.md#zorobot3)).
+Code: `ratasim/ratatron/` (its runner, robot, firmware, model and studies; the maze and what every robot shares in
+`ratasim/`; the ZoroBot3 part: `ratasim/zorobot/`, [robots.md](robots.md#zorobot3)).
 
 ```
 ratasim ratatron                     # viewer + console on stdin; a generated maze (seed 1); started: the search
@@ -16,7 +17,7 @@ ratatron connect --sim               # then ratatron monitor / ratatron send, as
 ```
 
 - Its start, as its maker starts it at a competition
-  ([its usage](https://github.com/JavierIH/ratatron/blob/develop/docs/usage.md)): `start()` in `ratasim/config.py`,
+  ([its usage](https://github.com/JavierIH/ratatron/blob/develop/docs/usage.md)): `start()` in `ratasim/ratatron/config.py`,
   played by `ratasim/start.py` with the console and the viewer running. Switched on in the start cell facing north,
   SELECT after the boot picks mode 1 and START launches the search after a 5 s countdown. `--race K`: SELECT twice
   (mode 2), START opens the race menu, SELECT K-1 times, START. `--cmd` lines (a script) or `--console`: not

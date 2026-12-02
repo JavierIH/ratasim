@@ -30,14 +30,14 @@ import sys
 from ratasim import paths
 
 COMMANDS = {     # batch ... real-ir: Ratatron's studies, its maker's tools (docs/simulator.md), not listed above
-    'batch': 'ratasim.batch',
-    'curves': 'ratasim.curves',
-    'failures': 'ratasim.failures',
-    'mapdiff': 'ratasim.mapdiff',
-    'demo': 'ratasim.demo_monitor',
-    'ir-info': 'ratasim.curve_ir_info',
-    'real-ir': 'ratasim.real_ir_check',
-    'ratatron': 'ratasim.run',
+    'batch': 'ratasim.ratatron.batch',
+    'curves': 'ratasim.ratatron.curves',
+    'failures': 'ratasim.ratatron.failures',
+    'mapdiff': 'ratasim.ratatron.mapdiff',
+    'demo': 'ratasim.ratatron.demo_monitor',
+    'ir-info': 'ratasim.ratatron.curve_ir_info',
+    'real-ir': 'ratasim.ratatron.real_ir_check',
+    'ratatron': 'ratasim.ratatron.run',
     'fujin': 'ratasim.fujin.run',
     'gamusino': 'ratasim.gamusino.run',
     'nezumibot': 'ratasim.nezumibot.run',

@@ -22,7 +22,7 @@ import mujoco
 import pyte
 from PIL import Image, ImageDraw, ImageFont
 
-from . import paths
+from .. import paths
 from . import run
 
 COLS, ROWS, CW, CH = 150, 48, 8, 15         # the monitor's terminal and its character cell in pixels

@@ -3,7 +3,7 @@ through ctypes). Every millisecond: inputs to the firmware, 1 ms of firmware (it
 it waits), its PWM to motor torques, two physics steps of 0.5 ms.
 
 Its sensors are Ratatron's (the same Sharp GP2Y0A51SK0F where Ratatron has them): Ratatron's rays, hold and noise
-(ratasim/robot.py), and each one's counts for a distance from Ratatron's own measured calibration (its firmware's
+(ratasim/ratatron/robot.py), and each one's counts for a distance from Ratatron's own measured calibration (its firmware's
 ir_mm_of, inverted), Ratatron's reference offsets included.
 """
 import ctypes as C
@@ -14,11 +14,11 @@ import random
 import mujoco
 import numpy as np
 
-from .. import config as RC
-from ..firmware import Firmware as RatatronFirmware, build as build_ratatron
+from ..ratatron import config as RC
+from ..ratatron.firmware import Firmware as RatatronFirmware, build as build_ratatron
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
-from ..robot import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
+from ..ratatron.robot import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
 from . import config as N

@@ -23,7 +23,7 @@ import numpy as np
 
 from .curve_ir_info import RANGE_MM, predict, wall_segments
 from . import config as C
-from .maze import E, N, Maze
+from ..maze import E, N, Maze
 
 LAYOUTS = {     # docs/mazes.md: (east of cells), (north of cells)
     'C': ([(0, 0), (1, 1), (2, 1)], [(0, 1), (2, 1)]),

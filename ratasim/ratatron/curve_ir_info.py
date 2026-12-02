@@ -23,7 +23,7 @@ import numpy as np
 
 from . import config as C
 from .firmware import build
-from .maze import Maze
+from ..maze import Maze
 from .robot import IR_FAR_MM, IR_PERIOD_MS, IR_SPREAD_DEG, Robot
 
 RANGE_MM = 150.0        # GP2Y0A51SK0F: 2-15 cm

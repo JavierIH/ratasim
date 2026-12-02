@@ -9,10 +9,11 @@ import random
 import mujoco
 import numpy as np
 
+from ..body import MazeBody
+from ..start import back_mm, cell_pose
 from . import config as C
 from .firmware import Firmware
 from .model import MM, WALL_GROUP, scene_xml
-from .start import back_mm, cell_pose
 
 KV = {'l': C.FW['MOTOR_KV_L'], 'r': C.FW['MOTOR_KV_R']}    # PWM per mm/s
 KS = C.FW['MOTOR_KS_PWM']           # PWM lost to friction while moving
@@ -34,9 +35,14 @@ BUTTON_MS = 80
 SLIP_MM = 100.0
 SLIP_MM_PER_DEG = 2.0 * C.FW['TICKS_PER_TURN'] / 90.0 / TICKS_PER_MM   # wheel difference per deg of heading
 REST_MS = 20                        # both wheels still this long: the next move starts from rest
+HEADINGS = {'N': 0.0, 'W': 90.0, 'S': 180.0, 'E': -90.0}     # its console's (:place x y N), as deg
 
 
-class Robot:
+class Robot(MazeBody):
+    IR_SENSORS = C.IR_SENSORS
+    IR_AXIS = 3
+    START_Z_M = -C.GROUND_Z_MM * MM + 0.0002
+
     def __init__(self, maze, lib_path, flash_file=None, seed=0, start=(0, 0, 'N'), slip_deg=0.0):
         self.maze = maze
         self.slip_deg = slip_deg
@@ -47,6 +53,7 @@ class Robot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
@@ -60,7 +67,7 @@ class Robot:
         self._ir_offsets()
         self.lib_path, self.flash_file = lib_path, flash_file
         self.fw = None
-        self.place(*start)
+        self.put_down(start[:2], HEADINGS[start[2]])
         self.boot()
 
     # ---- setup ---------------------------------------------------------------------------------------------
@@ -110,13 +117,15 @@ class Robot:
         self.button_until = 0
         self.button_now = (0, 0)
 
-    def place(self, x, y, heading='N'):
-        """Robot standing at the centre of cell (x, y) (or where --start says) facing heading (N/E/S/W), at rest."""
-        yaw = {'N': 0.0, 'W': 90.0, 'S': 180.0, 'E': -90.0}[heading]
+    def put_down(self, cell=(0, 0), heading_deg=0.0):
+        """Standing at a cell's centre (or where --start says) facing heading_deg (0 north, positive to the left; 270
+        as -90), at rest: MazeBody's, but every joint stopped (its wheels too), as it always was."""
+        yaw = -90.0 if heading_deg == 270 else float(heading_deg)
+        x, y = cell
         q = self.data.qpos
         a = self.free_qpos
         px, py = cell_pose((x, y), yaw, back_mm(self.model, self.data, self.body, 0.0))      # or where --start says
-        q[a:a + 3] = (px * MM, py * MM, -C.GROUND_Z_MM * MM + 0.0002)
+        q[a:a + 3] = (px * MM, py * MM, self.START_Z_M)
         h = math.radians(yaw) / 2
         q[a + 3:a + 7] = (math.cos(h), 0, 0, math.sin(h))
         self.data.qvel[:] = 0
@@ -205,10 +214,6 @@ class Robot:
     def lift(self):
         raise ValueError('Ratatron is started on the floor')
 
-    def put_down(self, cell, deg):
-        """At a cell's centre facing deg (0 north, positive to the left; a multiple of 90)."""
-        self.place(*cell, {0: 'N', 90: 'W', 180: 'S', 270: 'E'}[round(deg) % 360])
-
     def _buttons(self, t):
         if t < self.button_until:
             return self.button_now
@@ -246,22 +251,3 @@ class Robot:
         for i, g in enumerate(self.led_geoms):
             self.model.geom_matid[g] = self.led_mat[leds >> (5 - i) & 1]
         return self.fw.state
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, z = q[3], q[6]
-        x_, y_ = q[4], q[5]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        """The wall or post the hull touches (its geom name), else None."""
-        m, d = self.model, self.data
-        hull = m.geom('hull').id
-        for i in range(d.ncon):
-            c = d.contact[i]
-            other = c.geom2 if c.geom1 == hull else c.geom1
-            if hull in (c.geom1, c.geom2) and m.geom_group[other] == WALL_GROUP:
-                return m.geom(other).name or 'wall'
-        return None

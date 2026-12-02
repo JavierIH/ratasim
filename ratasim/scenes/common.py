@@ -11,8 +11,8 @@ import mujoco   # noqa: E402
 import numpy as np   # noqa: E402
 from PIL import ImageFont   # noqa: E402
 
-from .. import config as C, model as RM   # noqa: E402
-from ..robot import TAU_S   # noqa: E402
+from ..ratatron import config as C, model as RM   # noqa: E402
+from ..ratatron.robot import TAU_S   # noqa: E402
 from ..zorobot import config as Z, model as ZM   # noqa: E402
 from ..gamusino import config as GC, model as GM   # noqa: E402
 from ..bulebule import config as BC, model as BM   # noqa: E402
