@@ -18,8 +18,8 @@ import numpy as np
 
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
-from ..start import back_mm
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as K
 
 # Its emitters' beams: five rays, their light weighted as a Gaussian of their angle off the axis (sigma
@@ -82,7 +82,13 @@ class KFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class KRobot:
+class KRobot(MazeBody):
+    IR_SENSORS = K.IR_SENSORS
+    IR_AXIS = 1
+    START_BACK_MM = K.START_BACK_MM     # its tail against the back wall
+    START_Z_M = 0.2 * MM
+    LIFT_M = 0.05
+
     def __init__(self, maze, seed=0, battery_v=K.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -120,37 +126,12 @@ class KRobot:
     def send(self, line):
         raise ValueError('KERISE v1 is started with its button (its serial port reads letters, not lines)')
 
-    def cover(self, sensors, ms=300):
-        """A hand in front of these sensors for ms (ratasim/hand.py)."""
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += 0.05
-        self.lifted = q
-
     def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell, facing heading_deg (0 north, positive to the left), its tail against the back wall."""
-        h = math.radians(heading_deg)
-        back = back_mm(self.model, self.data, self.body, K.START_BACK_MM)
-        q = self.data.qpos
-        a = self.free_qpos
-        q[a:a + 3] = (((cell[0] + 0.5) * K.CELL_MM + back * math.sin(h)) * MM,
-                      ((cell[1] + 0.5) * K.CELL_MM - back * math.cos(h)) * MM, 0.2 * MM)
-        q[a + 3:a + 7] = (math.cos(h / 2), 0, 0, math.sin(h / 2))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
+        """MazeBody's, its tail against the back wall; and its accelerometer's velocity from rest."""
+        super().put_down(cell, heading_deg)
         self.v_prev = np.zeros(3)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def sensor_ray(self, name):
-        """A sensor's origin and direction in the world."""
-        deg = math.radians(K.IR_SENSORS[name][1])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
     def _ray(self, origin, direction):
         d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
         return d / MM if d >= 0 else 1000.0
@@ -253,19 +234,3 @@ class KRobot:
     def led(self):
         """Its LEDs, for videos: green while any is on."""
         return (0.2, 1.0, 0.3) if self.fw.leds() else (0.0, 0.0, 0.0)
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a in self.hulls and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
