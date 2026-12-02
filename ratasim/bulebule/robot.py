@@ -11,9 +11,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -22,6 +19,7 @@ from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..start import back_mm
+from ..fwlib import FirmwareLib, make
 from . import config as B
 from . import model
 
@@ -33,18 +31,15 @@ HAND_MM = 10.0                  # its front sensors 66 mm apart look 10 deg out:
 
 
 def build():
-    subprocess.run(['make', '-s', '-C', FW_DIR, f'BULEBULE_DIR={B.BULEBULE_DIR}'], check=True)
-    return os.path.join(B.BUILD, 'libbulebulefw.so')
+    return make(FW_DIR, os.path.join(B.BUILD, 'libbulebulefw.so'), f'BULEBULE_DIR={B.BULEBULE_DIR}')
 
 
-class BFirmware:
+class BFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its statics start from zero, as on the chip)."""
 
     def __init__(self, lib_path, flash_file=FLASH_FILE):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='bulebulefw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.bsim_step.restype = C.c_uint8
         lib.bsim_time_ms.restype = C.c_uint32
         lib.bsim_leds.restype = C.c_uint8
@@ -90,12 +85,6 @@ class BFirmware:
     def flash_erases(self):
         """How many times its firmware erased its maze's page (it does before each save)."""
         return self.lib.bsim_flash_erases()
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def step(self, enc, ir, gyro, button):
         """enc: (left, right) counts; ir: [(dark, lit)] by sensor id; gyro: LSB. One ms; returns the duties (-1..1)
