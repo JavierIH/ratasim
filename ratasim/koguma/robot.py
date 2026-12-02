@@ -26,9 +26,8 @@ from ..ir import Beam, Hits
 from .. import tyre
 from ..maze import E, N, S, W
 from ..model import MM, WALL_GROUP
-from .. import config as RC
-from ..start import back_mm
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as K
 from . import model
 
@@ -113,7 +112,13 @@ def _ir_curves():
     return out
 
 
-class KRobot:
+class KRobot(MazeBody):
+    IR_SENSORS = K.IR_SENSORS
+    IR_AXIS = 2
+    START_BACK_MM = K.START_BACK_MM     # its tail against the back wall, as its firmware's start expects it
+    START_Z_M = (K.WHEEL_RADIUS_MM + 0.2) * MM
+    COVER_MS = 500
+
     def __init__(self, maze, seed=0, battery_v=K.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -151,42 +156,16 @@ class KRobot:
     def send(self, line):
         raise ValueError('KOGUMA is started with its wheels and its sensors, as its maker does')
 
-    def cover(self, sensors, ms=500):
-        """A hand in front of these sensors for ms (ratasim/hand.py); close over its side sensors, which look out."""
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
+    def cover(self, sensors, ms=None):
+        """MazeBody's hand, close over its side sensors, which look out."""
+        super().cover(sensors, ms)
         self.hand_mm = HAND_MM.get(tuple(sorted(sensors)), HAND_MM.get(tuple(sensors), 30.0))
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += 0.08
-        self.lifted = q
 
     def turn_wheel(self, side, turns, ms=400):
         """Its wheel turned by hand (held up): turns of the wheel forward (negative back) in ms."""
         self.turning[side] = (2 * math.pi * turns / ms, self.fw.time_ms() + ms)
 
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell, facing heading_deg (0 north, positive to the left), its axle START_BACK_MM behind the
-        cell's centre: its tail against the back wall, as its firmware's start expects it."""
-        h = math.radians(heading_deg)
-        back = back_mm(self.model, self.data, self.body, K.START_BACK_MM)
-        q = self.data.qpos
-        a = self.free_qpos
-        q[a:a + 3] = (((cell[0] + 0.5) * RC.CELL_MM + back * math.sin(h)) * MM,
-                      ((cell[1] + 0.5) * RC.CELL_MM - back * math.cos(h)) * MM, (K.WHEEL_RADIUS_MM + 0.2) * MM)
-        q[a + 3:a + 7] = (math.cos(h / 2), 0, 0, math.sin(h / 2))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
-
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def sensor_ray(self, name):
-        """A sensor's origin and direction in the world."""
-        deg = math.radians(K.IR_SENSORS[name][2])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
     def ir_counts(self):
         """Each sensor's reading (lit minus dark, counts): its spot's light (ratasim/ir.py, IR_BEAM), each ray's what
         its maker's table gives at the length it reaches a wall or post. A wall fills the spot: its reading is its
@@ -310,13 +289,6 @@ class KRobot:
         """The colour its LEDs show, for videos: any of its eight lit."""
         return (1.0, 0.25, 0.1) if self.leds() & 0xFF else (0.0, 0.0, 0.0)
 
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
     def map_errors(self):
         """Its map against the maze: (walls and openings it has seen, [those it got wrong: (x, y, side, it saw a
         wall)]). Its map (Maze.c): G_Maze_Row[y] bit x the wall south of cell (x, y), G_Maze_Column[x] bit y the one
@@ -338,12 +310,3 @@ class KRobot:
                     if wall != truth:
                         wrong.append((j, k, side, wall) if side == 'S' else (k, j, side, wall))
         return seen, wrong
-
-    def crashed(self):
-        m, d = self.model, self.data
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a in self.hulls and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
