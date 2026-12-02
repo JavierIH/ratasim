@@ -6,10 +6,7 @@ import math
 import os
 import random
 import re
-import shutil
 import struct
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -21,6 +18,7 @@ from ..ir import Beam, Hits
 from .. import tyre
 from ..model import MM, WALL_GROUP
 from ..start import back_mm, cell_pose
+from ..fwlib import FirmwareLib, make
 
 FW_DIR = os.path.join(Z.HERE, 'fw')
 IR_FAR_MM = 400.0
@@ -48,8 +46,7 @@ WALL_LOST = (110, 116)                      # config.h LEFT/RIGHT_WALL_LOSS_TO_S
 
 
 def build():
-    subprocess.run(['make', '-s', '-C', FW_DIR, f'ZOROBOT3_DIR={Z.ZORO_DIR}'], check=True)
-    return os.path.join(Z.BUILD, 'libzorofw.so')
+    return make(FW_DIR, os.path.join(Z.BUILD, 'libzorofw.so'), f'ZOROBOT3_DIR={Z.ZORO_DIR}')
 
 
 def sensor_calibration(version='A'):
@@ -123,12 +120,10 @@ def flash_image(menu, cal, offsets=(0, 0, 0, 0), maze=None):
     return data + b'\xff' * (4096 - len(data))
 
 
-class ZFirmware:
+class ZFirmware(FirmwareLib):
     def __init__(self, lib_path, flash=None):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='zorofw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.zsim_step.restype = C.c_uint8
         lib.zsim_time_ms.restype = C.c_uint32
         lib.zsim_set_encoders.argtypes = [C.c_int32, C.c_int32]
@@ -150,12 +145,6 @@ class ZFirmware:
         self.state = 0
         if not lib.zsim_boot():
             raise RuntimeError('zsim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def step(self, enc, ir, gyro_dps, battery_raw, button_raw):
         lib = self.lib
