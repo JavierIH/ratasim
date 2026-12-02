@@ -9,9 +9,6 @@ it runs below the speed its maker measured for that duty (both inputs equal: no 
 import ctypes as C
 import math
 import os
-import shutil
-import subprocess
-import tempfile
 import urllib.request
 
 import mujoco
@@ -20,6 +17,7 @@ import numpy as np
 from .. import config as RC
 from ..model import MM, WALL_GROUP
 from ..start import back_mm, cell_pose
+from ..fwlib import FirmwareLib, make
 from . import config as G
 from . import model
 
@@ -36,18 +34,15 @@ def build():
         if not os.path.exists(path):
             urllib.request.urlretrieve(G.LSM6DSR_URL + name, path + '.part')
             os.replace(path + '.part', path)
-    subprocess.run(['make', '-s', '-C', FW_DIR, f'SKETCH={G.SKETCH}', f'LSM6DSR_DIR={lsm}'], check=True)
-    return LIB
+    return make(FW_DIR, LIB, f'SKETCH={G.SKETCH}', f'LSM6DSR_DIR={lsm}')
 
 
-class GFirmware:
+class GFirmware(FirmwareLib):
     """One boot of its sketch: its own copy of the library (its globals start as on the chip)."""
 
     def __init__(self, lib_path, seed=0):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='gamusinofw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.gsim_boot.argtypes = [C.c_uint64]
         lib.gsim_run_until.argtypes = [C.c_uint64]
         lib.gsim_run_until.restype = C.c_uint8
@@ -67,12 +62,6 @@ class GFirmware:
         if not lib.gsim_boot(seed):
             raise RuntimeError('gsim_boot failed')
         lib.gsim_imu(G.IMU_CS, *G.GYRO_BIAS_DPS, G.GYRO_NOISE_DPS, G.ACCEL_NOISE_G)
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def run_until(self, t_ns):
         self.state = self.lib.gsim_run_until(int(t_ns))
