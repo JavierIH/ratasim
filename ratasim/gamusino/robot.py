@@ -16,8 +16,8 @@ import numpy as np
 
 from .. import config as RC
 from ..model import MM, WALL_GROUP
-from ..start import back_mm, cell_pose
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as G
 from . import model
 
@@ -89,7 +89,10 @@ class GFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class GRobot:
+class GRobot(MazeBody):
+    IR_SENSORS = G.IR_SENSORS
+    IR_AXIS = 3
+
     STEP_NS = 500000
 
     def __init__(self, maze, seed=0):
@@ -101,6 +104,7 @@ class GRobot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
@@ -113,6 +117,11 @@ class GRobot:
         self.ray_group = np.array([1 if g == WALL_GROUP else 0 for g in range(6)], dtype=np.uint8)
         self.ray_geom = np.zeros(1, dtype=np.int32)
         self.fw = GFirmware(build(), seed)
+
+    @property
+    def START_Z_M(self):
+        """Put down, its axle's middle on the cell's centre at its height (its CAD's)."""
+        return (self.axle_mm + 0.2) * MM
 
     # ---- the operator ------------------------------------------------------------------------------------------
     def press(self, button, ms=100):
@@ -127,23 +136,6 @@ class GRobot:
     def turn_wheel(self, side, turns, ms=400):
         """Its wheel turned by hand (held up): turns of the wheel forward (negative back) in ms."""
         self.turning[side] = (2 * math.pi * turns / ms, self.fw.time_ms() + ms)
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += 0.08
-        self.lifted = q
-
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down with its axle's middle on a cell's centre, facing heading_deg (0 north, positive to the left)."""
-        q = self.data.qpos
-        a = self.free_qpos
-        x, y = cell_pose(cell, heading_deg, back_mm(self.model, self.data, self.body, 0.0))
-        q[a:a + 3] = (x * MM, y * MM, (self.axle_mm + 0.2) * MM)
-        h = math.radians(heading_deg) / 2
-        q[a + 3:a + 7] = (math.cos(h), 0, 0, math.sin(h))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
     def _counts_per_rad(self):
@@ -226,21 +218,4 @@ class GRobot:
         c = max(self.leds(), key=sum)
         top = max(c)
         return tuple(v / top for v in c) if top else (0.0, 0.0, 0.0)
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        hull = m.geom('hull').id
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a == hull and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
 
