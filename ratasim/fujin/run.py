@@ -12,19 +12,16 @@ speeds (custom, slow, medium, fast, super), --run-mode its moves (smooth, diagon
 floodfill picks, hardcoded: its makers' fixed sequence), --backup the map it saved at the goal.
 --known: no search, the maze written in its EEPROM (every wall known), then its run.
 """
-import argparse
 import os
 import re
 import sys
-import time
 
 os.environ.setdefault('MUJOCO_GL', 'egl')
 
 from .. import maze as MZ   # noqa: E402
 from ..maze import Maze, maze_path   # noqa: E402
-from ..recorder import add_view_args, make_view, time_limit   # noqa: E402
+from ..runner import Runner, add_common_args, parser   # noqa: E402
 from ..start import play   # noqa: E402
-from ..stopwatch import Stopwatch   # noqa: E402
 from . import config as F   # noqa: E402
 from .robot import FRobot   # noqa: E402
 
@@ -46,10 +43,39 @@ def report_map(r):
     print(f'its map: {len(phantom)} walls not there {" ".join(phantom[:12])}; {len(missed)} walls not seen')
 
 
+class FRun(Runner):
+    def __init__(self, r, a):
+        super().__init__(r, a, 'Fujin (Team Raiju)', led=r.led, max_s=300)
+        self.now_state, self.searched, self.over, self.ran, self.run_over = None, False, False, False, False
+        self.dump = []
+
+    def output(self, out):
+        if self.run_over and self.a.dump_log:
+            self.dump.append(out)
+        super().output(out)
+
+    def heard(self, line):
+        m = re.match(r'state:(\w+)', line)
+        if not m:
+            return
+        r, t = self.r, self.stamp()
+        if m[1] == 'Search':
+            self.searched = True
+            print(f'{t} its search started')
+        elif m[1] == 'Idle' and self.searched and not self.over:
+            self.over = True
+            print(f'{t} its search over at {[round(v) for v in r.pose()]}')
+        elif m[1] == 'Run':
+            self.ran = True
+            print(f'{t} its run started')
+        elif m[1] == 'Idle' and self.ran and not self.run_over:
+            self.run_over = True
+            print(f'{t} its run over at {[round(v) for v in r.pose()]} in {list(self.clock.cell(r.pose()))}')
+        self.now_state = m[1]
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='ratasim fujin', description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--maze', default='oshwdem2026')
+    p = parser('ratasim fujin', __doc__)
     p.add_argument('--mode', default='slow', choices=('slow', 'medium', 'fast'))
     p.add_argument('--run', action='store_true', help='after its search, a speed run on the map it saved')
     p.add_argument('--run-speed', default='slow', choices=F.RUN_SPEEDS)
@@ -60,115 +86,48 @@ def main(argv=None):
                         "makers' logs in external/fujin/scripts/logs) written here")
     p.add_argument('--known', action='store_true',
                    help='no search: the maze written in its EEPROM (every wall known), then its run (--run)')
-    add_view_args(p)
-    p.add_argument('--max-s', type=float, help='stop after these simulated seconds (default 300; with a window, none)')
-    p.add_argument('--seed', type=int, default=0)
-    p.add_argument('--log', help='write everything its firmware prints here')
-    p.add_argument('--echo', action='store_true', help='print what its firmware prints')
+    add_common_args(p, max_s=300)
     a = p.parse_args(argv)
-    maze = Maze.load(maze_path(a.maze))
-    r = FRobot(maze, seed=a.seed)
-    clock = Stopwatch(r.maze)
-    rec = make_view(r, a, 'Fujin (Team Raiju)', led=r.led, clock=clock)
-    a.max_s = time_limit(a, rec, 300)
-    log = open(a.log, 'w') if a.log else None
-    t0 = time.monotonic()
-    crash_t = -10000
-    state = {'now': None, 'searched': False, 'over': False, 'ran': False, 'run_over': False}
-
-    dump = []
-
-    def firmware_said(text):
-        if state['run_over'] and a.dump_log:
-            dump.append(text)
-        for line in text.splitlines():
-            if log:
-                log.write(f'[{r.fw.time_ms() / 1000:8.3f}] {line}\n')
-            if a.echo:
-                print(f'  | {line}')
-            m = re.match(r'state:(\w+)', line)
-            if m:
-                if m[1] == 'Search':
-                    state['searched'] = True
-                    print(f'[{r.fw.time_ms() / 1000:7.2f}] its search started')
-                elif m[1] == 'Idle' and state['searched'] and not state['over']:
-                    state['over'] = True
-                    print(f'[{r.fw.time_ms() / 1000:7.2f}] its search over at {[round(v) for v in r.pose()]}')
-                elif m[1] == 'Run':
-                    state['ran'] = True
-                    print(f'[{r.fw.time_ms() / 1000:7.2f}] its run started')
-                elif m[1] == 'Idle' and state['ran'] and not state['run_over']:
-                    state['run_over'] = True
-                    print(f'[{r.fw.time_ms() / 1000:7.2f}] its run over at {[round(v) for v in r.pose()]}'
-                          f' in {list(clock.cell(r.pose()))}')
-                state['now'] = m[1]
-
-    def run(ms, fast=False):
-        nonlocal crash_t
-        end = r.fw.time_ms() + ms
-        while r.fw.time_ms() < end:
-            if r.step():
-                print('firmware halted')
-                return False
-            clock.update(r.fw.time_ms(), r.pose())
-            out = r.fw.received()
-            if out:
-                firmware_said(out)
-            hit = r.crashed()
-            if hit and r.fw.time_ms() - crash_t > 1000:
-                crash_t = r.fw.time_ms()
-                print(f'[{r.fw.time_ms() / 1000:7.2f}] touches {hit} at {[round(v) for v in r.pose()]}')
-            if rec:
-                rec.maybe_frame(fast=fast)
-        return True
-
-    def say(text):
-        print(f'[{r.fw.time_ms() / 1000:7.2f}] {text}')
-        if rec:
-            rec.status = text
-
+    run = FRun(FRobot(Maze.load(maze_path(a.maze)), seed=a.seed), a)
+    r = run.r
     if a.known:
-        a.run = state['over'] = True
-        play(r, [('say', 'switched on'), ('wait', 3000)], run, say)
+        a.run = run.over = True
+        play(r, [('say', 'switched on'), ('wait', 3000)], run.run, run.say)
         r.load_maze()
-        say('its maze written in its EEPROM')
+        run.say('its maze written in its EEPROM')
     else:
-        play(r, F.start((0, 0), 0.0, a.mode), lambda ms: run(ms, fast=True), say)
-        print(f'[{r.fw.time_ms() / 1000:7.2f}] started: {state["searched"] or state["now"] == "Search"}')
-        if rec:
-            rec.status = f'searching ({a.mode}): to the goal and back'
-        while r.fw.time_ms() < a.max_s * 1000 and not state['over']:
-            if not run(500):
-                break
-        run(1000, fast=True)
-        if state['over']:
+        run.start(F.start((0, 0), 0.0, a.mode))
+        print(f'{run.stamp()} started: {run.searched or run.now_state == "Search"}')
+        if run.rec:
+            run.rec.status = f'searching ({a.mode}): to the goal and back'
+        run.until(lambda: run.over)
+        run.run(1000, fast=True)
+        if run.over:
             report_map(r)
-    if a.run and state['over']:
-        play(r, F.run_start((0, 0), 0.0, a.run_speed, a.run_mode, a.backup), lambda ms: run(ms, fast=True), say)
-        print(f'[{r.fw.time_ms() / 1000:7.2f}] run started: {state["ran"]}')
-        if rec:
-            rec.status = f'its run ({a.run_speed}, {a.run_mode}): to the goal'
+    if a.run and run.over:
+        run.start(F.run_start((0, 0), 0.0, a.run_speed, a.run_mode, a.backup))
+        print(f'{run.stamp()} run started: {run.ran}')
+        if run.rec:
+            run.rec.status = f'its run ({a.run_speed}, {a.run_mode}): to the goal'
         end = r.fw.time_ms() + 60000
-        while r.fw.time_ms() < end and state['ran'] and not state['run_over']:
-            if not run(500):
+        while r.fw.time_ms() < end and run.ran and not run.run_over:
+            if not run.run(500):
                 break
-        run(1000, fast=True)
-        if a.dump_log and state['run_over']:
+        run.run(1000, fast=True)
+        if a.dump_log and run.run_over:
+            dump = run.dump
             dump.clear()
             r.press(1, 900)
             quiet = 0
-            while quiet < 3 and run(1000, fast=True):     # until it has printed it all
+            while quiet < 3 and run.run(1000, fast=True):     # until it has printed it all
                 quiet = 0 if dump and dump[-1] is not None else quiet + 1
                 dump.append(None)
             with open(a.dump_log, 'w') as f:
                 f.write(''.join(t for t in dump if t).replace('\r', ''))
             print(f'its log written to {a.dump_log}')
-    print(f'end: {r.fw.time_ms() / 1000:.1f} s simulated in {time.monotonic() - t0:.0f} s, pose {[round(v) for v in r.pose()]}')
-    if rec:
-        rec.close()
-    if log:
-        log.close()
-    r.fw.close()
+    if run.console:
+        run.until()
+    run.end()
 
 
 if __name__ == '__main__':

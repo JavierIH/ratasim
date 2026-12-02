@@ -64,6 +64,11 @@ def build():
     return make(FW_DIR, LIB, f'FUJIN_DIR={F.FUJIN_DIR}', *compiler(), jobs=8)
 
 
+# Its Bluetooth commands (inc/bsp/ble.hpp, BleCommands), by the names its console takes: its buttons, short and long
+BLE_COMMANDS = {'stop': 0x00, 'b1': 0x01, 'b2': 0x02, 'b1long': 0x03, 'b2long': 0x04, 'params': 0x05, 'log': 0x06,
+                'sequence': 0x07, 'ircalib': 0x08, 'maze': 0x09, 'mazebackup': 0x0A}
+
+
 class FFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its globals start as on the chip)."""
 
@@ -81,6 +86,7 @@ class FFirmware(FirmwareLib):
         lib.fsim_button.argtypes = [C.c_int, C.c_int]
         lib.fsim_stripe.restype = C.c_uint32
         lib.fsim_console.argtypes = [C.c_char_p, C.c_uint32]
+        lib.fsim_ble_rx.argtypes = [C.c_char_p, C.c_uint32]
         lib.fsim_console.restype = C.c_uint32
         lib.fsim_eeprom_write.argtypes = [C.c_uint32, C.c_char_p, C.c_uint32]
         lib.fsim_eeprom_read.argtypes = [C.c_uint32, C.c_char_p, C.c_uint32]
@@ -112,6 +118,10 @@ class FFirmware(FirmwareLib):
     def stripe(self, i=0):
         c = self.lib.fsim_stripe(i)
         return (c >> 16) & 255, (c >> 8) & 255, c & 255
+
+    def ble(self, packet):
+        """A packet to its Bluetooth module (bytes); False if its firmware does not listen yet."""
+        return bool(self.lib.fsim_ble_rx(bytes(packet), len(packet)))
 
     def received(self):
         n = self.lib.fsim_console(self._buf, len(self._buf))
@@ -169,7 +179,20 @@ class FRobot(MazeBody):
         self.buttons.append((int(button), start, start + ms))
 
     def send(self, line):
-        raise ValueError('Fujin is started with its buttons')
+        """A line typed to it over Bluetooth (its JDY-10), as its makers' app sends packets (inc/bsp/ble.hpp): a
+        command's name (BLE_COMMANDS: its buttons, stop, its logs and maps), or a packet's bytes in hex (ff 00 01)."""
+        words = line.lower().split()
+        if len(words) == 1 and words[0] in BLE_COMMANDS:
+            packet = [0xFF, 0x00, BLE_COMMANDS[words[0]]]          # header, Command, its BleCommands
+        else:
+            try:
+                packet = [int(w, 16) for w in words]
+            except ValueError:
+                raise ValueError(f'not a command ({", ".join(BLE_COMMANDS)}) nor hex bytes: {line}') from None
+            if not packet or len(packet) > 20 or max(packet) > 255:
+                raise ValueError(f'a packet is 1 to 20 bytes: {line}')
+        if not self.fw.ble(packet):
+            raise ValueError('its firmware does not listen to its Bluetooth yet')
 
     def load_maze(self, maze=None):
         """Its maze in its EEPROM, every wall known, as its search saves it (services/maze.cpp: a cell in 4 bytes at

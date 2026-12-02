@@ -59,6 +59,8 @@ MODES = {
         ('ratasim fujin --run', 'search, then a speed run on the map it saved (--run-speed slow|medium|fast|super, '
                                 '--run-mode smooth|diagonals|time; --backup: the map saved at the goal)'),
         ('ratasim fujin --known --run-speed slow', 'no search: the maze written in its EEPROM, then its speed run'),
+        ('ratasim fujin --console', 'then its Bluetooth: b1, b2, b1long, stop, maze ... (its app\'s commands) or a '
+                                    'packet in hex'),
     ],
     'futura': [
         ('ratasim futura', 'its only program: cell by cell at 0.5 m/s, pivots at walls'),

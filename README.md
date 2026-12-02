@@ -133,6 +133,15 @@ of the middle). `ratasim turns` measures each turn of a traced run: how far off 
 a diagonal) the robot leaves it. Its makers tuned their turn tables until the real robot's turns ended centred, so a
 simulated robot whose turns end off is off the real one, whether or not it reaches the goal.
 
+### Every robot's options
+
+Every robot's runner (`ratasim/runner.py`) takes, besides its own modes (`ratasim ROBOT --help`): `--maze`,
+`--headless`, `--record OUT.mp4` (`--record-speed`, `--camera fixed`), `--trace OUT.npz`, `--start`, `--max-s`,
+`--log` and `--echo` (what its firmware prints, to a file or the terminal) and `--console`: after its makers' start,
+each line typed goes to its firmware as over its serial port or Bluetooth (`--port PATH`: that port also as a
+pseudo-terminal, for a terminal program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` are the
+simulator's. A robot whose firmware reads no serial port says so. Ratatron's console is its own (below).
+
 ### Running Ratatron
 
 <img src="docs/images/maze-ratatron.jpg" alt="Ratatron searching the OSHWDEM 2026 maze" align="right" width="280">

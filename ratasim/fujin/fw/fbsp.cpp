@@ -180,7 +180,7 @@ void fsim::button_edge(int button, bool pressed) {
     else if (held > 50) callback[button - 1](PressType::SHORT);
 }
 
-// ---- BLE (its JDY-10): what it sends is dropped; nothing comes in ------------------------------------------------
+// ---- BLE (its JDY-10): what it sends is dropped; a packet comes in from the simulator (fsim_ble_rx) ---------------
 namespace bsp::ble {
 static BleCallback callback;
 static bool locked = true;
@@ -193,6 +193,17 @@ void lock_config_rcv() { locked = true; }
 void unlock_config_rcv() { locked = false; }
 bool is_config_locked() { return locked; }
 }  // namespace bsp::ble
+
+// A packet as its UART's DMA receives it (receive_packet_size bytes, the rest zero), handed on as its interrupt
+// does: its FSM queues what it means. 0 if its firmware has not listened yet.
+extern "C" int fsim_ble_rx(const uint8_t *data, uint32_t n) {
+    static uint8_t packet[bsp::ble::receive_packet_size];
+    if (!bsp::ble::callback) return 0;
+    memset(packet, 0, sizeof(packet));
+    memcpy(packet, data, n < sizeof(packet) ? n : sizeof(packet));
+    bsp::ble::callback(packet);
+    return 1;
+}
 
 // ---- EEPROM (its 24LC512): 64 KB, erased (0xFF) at every boot; multi-byte values big-endian ----------------------
 namespace bsp::eeprom {
