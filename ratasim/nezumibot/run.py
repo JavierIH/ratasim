@@ -5,77 +5,29 @@ remote) starts it 2 s later.
 
     ratasim nezumibot [--maze oshwdem2026] [--hand left|right] [--party] [--headless] [--record out.mp4] [--max-s N]
 """
-import argparse
 import os
 import sys
-import time
 
 os.environ.setdefault('MUJOCO_GL', 'egl')
 
 from ..maze import Maze, maze_path   # noqa: E402
-from ..recorder import add_view_args, make_view, time_limit   # noqa: E402
-from ..start import play   # noqa: E402
-from ..stopwatch import Stopwatch   # noqa: E402
+from ..runner import Runner, add_common_args, parser   # noqa: E402
 from . import config as N   # noqa: E402
 from .robot import NRobot   # noqa: E402
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='ratasim nezumibot', description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--maze', default='oshwdem2026')
+    p = parser('ratasim nezumibot', __doc__)
     p.add_argument('--hand', choices=('left', 'right'), default='left', help='the wall it follows')
     p.add_argument('--party', action='store_true', help='swap hands every 3 s after 15 s')
-    add_view_args(p)
-    p.add_argument('--max-s', type=float, help='stop after these simulated seconds (default 60; with a window, none)')
-    p.add_argument('--log', help='write everything the firmware prints here')
+    add_common_args(p, max_s=60, seed=False, what='the firmware')
     a = p.parse_args(argv)
-    r = NRobot(Maze.load(maze_path(a.maze)))
-    clock = Stopwatch(r.maze)
-    rec = make_view(r, a, 'NezumiBot (OPRobots)', clock=clock)
-    a.max_s = time_limit(a, rec, 60)
-    log = open(a.log, 'w') if a.log else None
-    t0 = time.monotonic()
-    crash_t = -10000
-
-    def run(ms, fast=False):
-        nonlocal crash_t
-        end = r.fw.time_ms() + ms
-        while r.fw.time_ms() < end:
-            if r.step():
-                print('firmware halted')
-                return False
-            clock.update(r.fw.time_ms(), r.pose())
-            out = r.fw.received()
-            if out and log:
-                for line in out.splitlines():
-                    log.write(f'[{r.fw.time_ms() / 1000:8.3f}] {line}\n')
-            hit = r.crashed()
-            if hit and r.fw.time_ms() - crash_t > 1000:
-                crash_t = r.fw.time_ms()
-                print(f'[{r.fw.time_ms() / 1000:7.2f}] touches {hit} at {[round(v) for v in r.pose()]}')
-            if rec:
-                rec.maybe_frame(fast=fast)
-        return True
-
-    def say(text):
-        print(f'[{r.fw.time_ms() / 1000:7.2f}] {text}')
-        if rec:
-            rec.status = text
-
-    play(r, N.start(a.hand, a.party), lambda ms: run(ms, fast=True), say)
-    say(f'following the {a.hand} wall' + (', party on' if a.party else ''))
-    started = r.fw.global_bool('iniciado')
-    print(f'[{r.fw.time_ms() / 1000:7.2f}] started: {started}')
-    while r.fw.time_ms() < a.max_s * 1000:
-        if not run(500):
-            break
-    print(f'end: {r.fw.time_ms() / 1000:.1f} s simulated in {time.monotonic() - t0:.0f} s, pose {[round(v) for v in r.pose()]}')
-    if rec:
-        rec.close()
-    if log:
-        log.close()
-    r.fw.close()
+    run = Runner(NRobot(Maze.load(maze_path(a.maze))), a, 'NezumiBot (OPRobots)', max_s=60)
+    run.start(N.start(a.hand, a.party))
+    run.say(f'following the {a.hand} wall' + (', party on' if a.party else ''))
+    print(f'{run.stamp()} started: {run.r.fw.global_bool("iniciado")}')
+    run.until()
+    run.end()
 
 
 if __name__ == '__main__':
