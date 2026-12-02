@@ -10,9 +10,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -21,6 +18,7 @@ from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..start import back_mm, cell_pose
+from ..fwlib import FirmwareLib, make
 from . import config as P
 from . import model
 
@@ -29,19 +27,16 @@ LIFT_M = 0.08
 
 
 def build():
-    subprocess.run(['make', '-s', '-C', FW_DIR, f'PERENQUEN_DIR={P.PERENQUEN_DIR}', f'AVERSIVE_DIR={P.AVERSIVE_DIR}'],
-                   check=True)
-    return os.path.join(P.BUILD, 'libperenquenfw.so')
+    return make(FW_DIR, os.path.join(P.BUILD, 'libperenquenfw.so'), f'PERENQUEN_DIR={P.PERENQUEN_DIR}',
+                f'AVERSIVE_DIR={P.AVERSIVE_DIR}')
 
 
-class PFirmware:
+class PFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its statics start from zero, as on the chip)."""
 
     def __init__(self, lib_path):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='perenquenfw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.psim_step.restype = C.c_uint8
         lib.psim_time_ms.restype = C.c_uint32
         lib.psim_leds.restype = C.c_uint8
@@ -59,12 +54,6 @@ class PFirmware:
     def boot(self):
         if not self.lib.psim_boot():
             raise RuntimeError('psim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def step(self, enc, ir):
         """enc: (left, right) counts; ir: {name: (lit, dark)} counts. One ms; returns the duties (-1..1)."""
