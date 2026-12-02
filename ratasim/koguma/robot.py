@@ -17,9 +17,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -31,6 +28,7 @@ from ..maze import E, N, S, W
 from ..model import MM, WALL_GROUP
 from .. import config as RC
 from ..start import back_mm
+from ..fwlib import FirmwareLib, make
 from . import config as K
 from . import model
 
@@ -49,18 +47,15 @@ HAND_MM = {('FL',): 30.0, ('L', 'R'): 12.0}     # its maker's hand: close over i
 
 
 def build():
-    subprocess.run(['make', '-s', '-j8', '-C', FW_DIR, f'KOGUMA_DIR={K.KOGUMA_DIR}'], check=True)
-    return LIB
+    return make(FW_DIR, LIB, f'KOGUMA_DIR={K.KOGUMA_DIR}', jobs=8)
 
 
-class KFirmware:
+class KFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its globals start as on the chip)."""
 
     def __init__(self, lib_path, seed=0):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='kogumafw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.ksim_boot.argtypes = [C.c_uint64]
         lib.ksim_run_until.argtypes = [C.c_uint64]
         lib.ksim_run_until.restype = C.c_uint8
@@ -84,12 +79,6 @@ class KFirmware:
         lib.ksim_set_battery(K.BATTERY_V)
         if not lib.ksim_boot(seed):
             raise RuntimeError('ksim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def run_until(self, t_ns):
         self.state = self.lib.ksim_run_until(int(t_ns))
