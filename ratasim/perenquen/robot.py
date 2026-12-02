@@ -17,13 +17,12 @@ import numpy as np
 from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
-from ..start import back_mm, cell_pose
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as P
 from . import model
 
 FW_DIR = os.path.join(P.HERE, 'fw')
-LIFT_M = 0.08
 
 
 def build():
@@ -82,7 +81,11 @@ class PFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class PRobot:
+class PRobot(MazeBody):
+    IR_SENSORS = P.IR_SENSORS
+    IR_AXIS = 3
+    START_Z_M = (P.WHEEL_RADIUS_MM + 0.2) * MM    # its turning centre (its front axle) on the cell's centre
+
     def __init__(self, maze, seed=0, battery_v=P.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -93,6 +96,7 @@ class PRobot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id, m.geom('hull_front').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}2').qposadr[0] for s in 'lr'}   # the encoders: rear axles
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
@@ -122,32 +126,6 @@ class PRobot:
     def send(self, line):
         """A line typed in the terminal connected to it over Bluetooth."""
         self.fw.send(line + '\r')
-
-    def cover(self, sensors, ms=300):
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
-    def sensor_ray(self, name):
-        deg = math.radians(P.IR_SENSORS[name][3])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += LIFT_M
-        self.lifted = q
-
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down with its turning centre (its front axle) on a cell's centre, facing heading_deg (0 north)."""
-        q = self.data.qpos
-        a = self.free_qpos
-        x, y = cell_pose(cell, heading_deg, back_mm(self.model, self.data, self.body, 0.0))
-        q[a:a + 3] = (x * MM, y * MM, (P.WHEEL_RADIUS_MM + 0.2) * MM)
-        h = math.radians(heading_deg) / 2
-        q[a + 3:a + 7] = (math.cos(h), 0, 0, math.sin(h))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
     def _ray(self, origin, direction):
@@ -205,20 +183,3 @@ class PRobot:
                 self.data.qvel[self.free_dof:self.free_dof + 6] = 0
             mujoco.mj_step(self.model, self.data)
         return self.fw.state
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        hulls = {m.geom('hull').id, m.geom('hull_front').id}
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a in hulls and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
