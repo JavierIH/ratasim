@@ -20,6 +20,7 @@ from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..start import back_mm
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as B
 from . import model
 
@@ -115,7 +116,13 @@ class BFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class BRobot:
+class BRobot(MazeBody):
+    IR_SENSORS = model.ir_sensors()
+    IR_AXIS = 2
+    # its tail 0.5 mm off the wall's face (as its firmware starts: MOUSE_START_SHIFT)
+    START_BACK_MM = RC.CELL_MM / 2 - B.WALL_WIDTH / 2 - B.TAIL - 0.5
+    START_Z_M = 0.0002
+
     def __init__(self, maze, seed=0, battery_v=B.BATTERY_V, flash_file=FLASH_FILE, erase=False):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -126,11 +133,11 @@ class BRobot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.ir_sensors = model.ir_sensors()
-        self.sites = {n: m.site(f'ir_{n}').id for n in self.ir_sensors}
+        self.sites = {n: m.site(f'ir_{n}').id for n in self.IR_SENSORS}
         self.ray_group = np.zeros(6, np.uint8)
         self.ray_group[WALL_GROUP] = 1
         self.ray_geom = np.zeros(1, np.int32)
@@ -158,28 +165,18 @@ class BRobot:
         """A line typed in a terminal connected to it over Bluetooth (its commands end with a NUL)."""
         self.fw.send(line + '\0')
 
-    def cover(self, sensors, ms=300):
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
-    def sensor_ray(self, name):
-        deg = math.radians(self.ir_sensors[name][2])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
     def lift(self):
         raise ValueError('Bulebule is started on the floor')
 
     def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell, centred across it, its back to the wall behind (as its firmware starts:
-        MOUSE_START_SHIFT), facing heading_deg (0 north, positive to the left), still."""
-        # its tail 0.5 mm off the wall's face, or --start's
-        back = back_mm(self.model, self.data, self.body, RC.CELL_MM / 2 - B.WALL_WIDTH / 2 - B.TAIL - 0.5)
+        """MazeBody's, its position summed in metres (MazeBody sums in mm: the last bit of its start differs, and so
+        its whole run, bit for bit: kept as its reference has it)."""
+        back = back_mm(self.model, self.data, self.body, self.START_BACK_MM)
         h = math.radians(heading_deg)
         q = self.data.qpos
         a = self.free_qpos
         q[a:a + 3] = ((cell[0] + 0.5) * RC.CELL_MM * MM + math.sin(h) * back * MM,
-                      (cell[1] + 0.5) * RC.CELL_MM * MM - math.cos(h) * back * MM, 0.0002)
+                      (cell[1] + 0.5) * RC.CELL_MM * MM - math.cos(h) * back * MM, self.START_Z_M)
         q[a + 3:a + 7] = (math.cos(h / 2), 0, 0, math.sin(h / 2))
         self.data.qvel[self.free_dof:self.free_dof + 6] = 0
         mujoco.mj_forward(self.model, self.data)
@@ -193,7 +190,7 @@ class BRobot:
         """Each of the beam's rays as the distance its firmware's calibration gives for that length of beam (m): as
         it was calibrated, the sides facing a side wall (to its face, from the robot's axis), the fronts facing a
         front wall (to its middle, from its position's point) (config.py)."""
-        _, (x, y, _), deg = self.ir_sensors[name]
+        _, (x, y, _), deg = self.IR_SENSORS[name]
         if name in ('SL', 'SR'):
             base, along = abs(x), abs(math.cos(math.radians(deg)))
         else:
@@ -222,7 +219,7 @@ class BRobot:
     def ir(self):
         """[(dark, lit)] by sensor id: the input with its emitter off, and the light its emitter adds."""
         out = []
-        for name, (_, _, _) in self.ir_sensors.items():
+        for name, (_, _, _) in self.IR_SENSORS.items():
             light = self.light(name) * (1 + self.rng.gauss(0.0, B.IR_NOISE))
             dark = B.IR_DARK + self.rng.gauss(0.0, 3.0)
             out.append((max(0, min(4095, int(round(dark)))), max(0, int(round(light)))))
@@ -263,21 +260,3 @@ class BRobot:
         self.data.ctrl[self.act['r']] = self._torque('r', dr, on_r)
         mujoco.mj_step(self.model, self.data, nstep=2)
         return self.fw.state
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        hull = m.geom('hull').id
-        for i in range(d.ncon):
-            c = d.contact[i]
-            if hull in (c.geom1, c.geom2):
-                other = c.geom2 if c.geom1 == hull else c.geom1
-                if m.geom_group[other] == WALL_GROUP:
-                    return m.geom(other).name or 'wall'
-        return None
