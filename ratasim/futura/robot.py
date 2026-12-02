@@ -10,9 +10,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -21,6 +18,7 @@ from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..start import back_mm, cell_pose
+from ..fwlib import FirmwareLib, make
 from . import config as F
 from . import model
 
@@ -32,18 +30,15 @@ PORTS = 'ABCD'
 def build():
     """Its firmware as a library: its files downloaded first (once)."""
     F.download()
-    subprocess.run(['make', '-s', '-C', FW_DIR, f'FUTURA_DIR={F.PROJECT}'], check=True)
-    return LIB
+    return make(FW_DIR, LIB, f'FUTURA_DIR={F.PROJECT}')
 
 
-class FFirmware:
+class FFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its statics start from zero, as on the chip)."""
 
     def __init__(self, lib_path):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='futurafw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.fsim_step.restype = C.c_uint8
         lib.fsim_time_ms.restype = C.c_uint32
         lib.fsim_leds.restype = C.c_uint16
@@ -64,12 +59,6 @@ class FFirmware:
         self.state = 0
         if not lib.fsim_boot():
             raise RuntimeError('fsim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def step(self, enc, ir):
         """enc: what the wheels counted this ms (left, right); ir: {name: (lit, dark)} counts. One ms; returns the
