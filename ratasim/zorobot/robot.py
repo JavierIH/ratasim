@@ -9,7 +9,6 @@ import re
 import struct
 
 import mujoco
-import numpy as np
 
 from . import config as Z
 from . import model
@@ -19,6 +18,7 @@ from .. import tyre
 from ..model import MM, WALL_GROUP
 from ..start import back_mm, cell_pose
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 
 FW_DIR = os.path.join(Z.HERE, 'fw')
 IR_FAR_MM = 400.0
@@ -171,7 +171,11 @@ class ZFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class ZRobot:
+class ZRobot(MazeBody):
+    IR_SENSORS = Z.IR_SENSORS
+    IR_AXIS = 2
+    COVER_MS = 500     # a hand in front of its sensors: how it is started
+
     def __init__(self, maze, menu=(0, 0, 0, 0, 1, 0, 2), seed=0, battery_v=Z.BATTERY_V, known=False):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -181,6 +185,7 @@ class ZRobot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id, m.geom('hull_front').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
@@ -209,19 +214,8 @@ class ZRobot:
     def press(self, button, ms=100):
         self.button, self.button_until = button, self.fw.time_ms() + ms
 
-    def cover(self, sensors, ms=500):
-        """A hand in front of these sensors for ms (ratasim/hand.py; how ZoroBot3 is started)."""
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
     def lift(self):
         raise ValueError('ZoroBot3 is started on the floor')
-
-    def sensor_ray(self, name):
-        """A sensor's origin and direction in the world."""
-        deg = math.radians(Z.IR_SENSORS[name][2])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
 
     def _counts(self, name, beam):
         """Emitter-on minus emitter-off counts for a wall square to its calibration's at this beam length (mm): the
@@ -292,22 +286,3 @@ class ZRobot:
         tyre.slide(self.model, self.data, self.body, self.free_qpos, self.free_dof, Z.MASS_KG,
                    Z.MASS_KG * tyre.G + Z.FAN_DOWNFORCE_N * fan * fan, Z.TYRE_CORNERING, 0.001)
         return self.fw.state
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, z = q[3], q[6]
-        x_, y_ = q[4], q[5]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        hulls = {m.geom('hull').id, m.geom('hull_front').id}
-        for i in range(d.ncon):
-            c = d.contact[i]
-            if c.geom1 in hulls or c.geom2 in hulls:
-                other = c.geom2 if c.geom1 in hulls else c.geom1
-                if m.geom_group[other] == WALL_GROUP:
-                    return m.geom(other).name or 'wall'
-        return None
