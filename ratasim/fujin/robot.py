@@ -17,7 +17,6 @@ import shutil
 import subprocess
 
 import mujoco
-import numpy as np
 
 from .. import config as RC
 from .. import maze as MZ
@@ -25,8 +24,8 @@ from ..hand import Hand
 from ..ir import Hits
 from .. import tyre
 from ..model import MM, WALL_GROUP
-from ..start import back_mm
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as F
 from . import model
 
@@ -119,7 +118,13 @@ class FFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class FRobot:
+class FRobot(MazeBody):
+    IR_SENSORS = F.IR_SENSORS
+    IR_AXIS = 2
+    START_BACK_MM = F.START_BACK_MM     # its tail against the back wall, as its firmware's start expects it
+    START_Z_M = (F.WHEEL_RADIUS_MM + 0.2) * MM
+    COVER_MS = 500
+
     def __init__(self, maze, seed=0, battery_v=F.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
@@ -166,15 +171,6 @@ class FRobot:
     def send(self, line):
         raise ValueError('Fujin is started with its buttons')
 
-    def cover(self, sensors, ms=500):
-        """A hand in front of these sensors for ms (ratasim/hand.py)."""
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += 0.08
-        self.lifted = q
-
     def load_maze(self, maze=None):
         """Its maze in its EEPROM, every wall known, as its search saves it (services/maze.cpp: a cell in 4 bytes at
         ADDR_MAZE_START + 4 (16 x + y): its walls, N 1, W 2, S 4, E 8; its known ones; its distance, which its run's
@@ -204,28 +200,7 @@ class FRobot:
                         out.walls[x][y] |= d
         return out
 
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell, facing heading_deg (0 north, positive to the left), its axle START_BACK_MM behind the
-        cell's centre: its tail against the back wall, as its firmware's start expects it."""
-        h = math.radians(heading_deg)
-        back = back_mm(self.model, self.data, self.body, F.START_BACK_MM)
-        q = self.data.qpos
-        a = self.free_qpos
-        q[a:a + 3] = (((cell[0] + 0.5) * RC.CELL_MM + back * math.sin(h)) * MM,
-                      ((cell[1] + 0.5) * RC.CELL_MM - back * math.cos(h)) * MM, (F.WHEEL_RADIUS_MM + 0.2) * MM)
-        q[a + 3:a + 7] = (math.cos(h / 2), 0, 0, math.sin(h / 2))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
-
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def sensor_ray(self, name):
-        """A sensor's origin and direction in the world."""
-        deg = math.radians(F.IR_SENSORS[name][2])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
     def ir_mm(self):
         """Each sensor's reading (its firmware's mm), noise in: its spot's light (ratasim/ir.py; F.IR_BEAM), each
         ray's its firmware's raw counts at its length through its own conversion, the cosine of its incidence over
@@ -341,19 +316,3 @@ class FRobot:
         c = self.fw.stripe(0)
         top = max(c)
         return tuple(v / top for v in c) if top else (0.0, 0.0, 0.0)
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a in self.hulls and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
