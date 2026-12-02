@@ -1,11 +1,9 @@
 """The robot firmware (sim/fw: the real application code on a simulated chip) loaded through ctypes."""
 import ctypes as C
 import os
-import shutil
-import subprocess
-import tempfile
 
 from .config import SIM_DIR
+from .fwlib import FirmwareLib, make
 
 FW_DIR = os.path.join(SIM_DIR, 'fw')
 STATE_NAMES = {0: 'running', 1: 'reset', 2: 'halted', 3: 'fault'}
@@ -13,20 +11,17 @@ STATE_NAMES = {0: 'running', 1: 'reset', 2: 'halted', 3: 'fault'}
 
 def build(practice=False):
     """make the library if a source changed; returns its path."""
-    args = ['make', '-s', '-C', FW_DIR] + (['PRACTICE=1'] if practice else [])
-    subprocess.run(args, check=True)
-    return os.path.join(FW_DIR, 'build', 'libratfw_practice.so' if practice else 'libratfw.so')
+    lib = os.path.join(FW_DIR, 'build', 'libratfw_practice.so' if practice else 'libratfw.so')
+    return make(FW_DIR, lib, *(['PRACTICE=1'] if practice else []))
 
 
-class Firmware:
+class Firmware(FirmwareLib):
     """One boot of the firmware. A reset (RESET, NVIC_SystemReset) needs a new instance: every boot loads its own
     copy of the library, so the static variables start from zero as on the chip."""
 
     def __init__(self, lib_path, flash_file=None, reset_cause='power-on'):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='ratfw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.sim_step.restype = C.c_uint8
         lib.sim_time_ms.restype = C.c_uint32
         lib.sim_leds.restype = C.c_uint8
@@ -55,12 +50,6 @@ class Firmware:
         self.state = 0
         if not lib.sim_boot():
             raise RuntimeError('sim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def ir_mm_of(self, sensor, counts):
         return self.lib.ir_mm_of(sensor, counts)
