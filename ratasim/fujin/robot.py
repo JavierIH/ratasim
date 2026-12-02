@@ -15,7 +15,6 @@ import os
 import random
 import shutil
 import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -27,6 +26,7 @@ from ..ir import Hits
 from .. import tyre
 from ..model import MM, WALL_GROUP
 from ..start import back_mm
+from ..fwlib import FirmwareLib, make
 from . import config as F
 from . import model
 
@@ -62,18 +62,15 @@ def compiler():
 
 
 def build():
-    subprocess.run(['make', '-s', '-j8', '-C', FW_DIR, f'FUJIN_DIR={F.FUJIN_DIR}'] + compiler(), check=True)
-    return LIB
+    return make(FW_DIR, LIB, f'FUJIN_DIR={F.FUJIN_DIR}', *compiler(), jobs=8)
 
 
-class FFirmware:
+class FFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its globals start as on the chip)."""
 
     def __init__(self, lib_path, battery_v):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='fujinfw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.fsim_run_until.argtypes = [C.c_uint64]
         lib.fsim_run_until.restype = C.c_uint8
         lib.fsim_time_ns.restype = C.c_uint64
@@ -102,12 +99,6 @@ class FFirmware:
         its cell (x, y) and its direction (0 N, 1 W, 2 S, 3 E)."""
         self.lib.fsim_nav(self._nav)
         return tuple(self._nav)
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def run_until(self, t_ns):
         self.state = self.lib.fsim_run_until(int(t_ns))
