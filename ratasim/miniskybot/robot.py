@@ -14,9 +14,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -24,6 +21,7 @@ import numpy as np
 from .. import config as RC
 from ..model import MM, WALL_GROUP
 from ..start import back_mm, cell_pose
+from ..fwlib import FirmwareLib, make
 from . import config as S
 from . import model
 
@@ -34,18 +32,15 @@ SERVO_FRAME_MS = 20
 
 def build():
     """Its program as a library (fw/Makefile)."""
-    subprocess.run(['make', '-s', '-C', FW_DIR], check=True)
-    return LIB
+    return make(FW_DIR, LIB)
 
 
-class MFirmware:
+class MFirmware(FirmwareLib):
     """One boot of its program: its own copy of the library (its globals start as on the chip)."""
 
     def __init__(self, lib_path):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='miniskybotfw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.msim_run_until.argtypes = [C.c_uint64]
         lib.msim_run_until.restype = C.c_uint8
         lib.msim_time_ns.restype = C.c_uint64
@@ -59,12 +54,6 @@ class MFirmware:
         self.state = 0
         if not lib.msim_boot():
             raise RuntimeError('msim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def run_until(self, t_ns):
         self.state = self.lib.msim_run_until(int(t_ns))
