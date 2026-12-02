@@ -20,15 +20,14 @@ import numpy as np
 from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
-from ..start import back_mm
 from .. import tyre
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as U
 from . import model
 
 FW_DIR = os.path.join(U.HERE, 'fw')
 LIB = os.path.join(U.BUILD, 'libukmarsbotfw.so')
-LIFT_M = 0.08
 
 
 def build():
@@ -79,7 +78,13 @@ class UFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class URobot:
+class URobot(MazeBody):
+    IR_SENSORS = U.IR_SENSORS
+    IR_AXIS = 3
+    # backed up to the wall behind it, as its firmware starts (BACK_WALL_TO_CENTER): its tail 1 mm off it
+    START_BACK_MM = RC.CELL_MM / 2 - RC.WALL_MM / 2 + U.BACK_MM - 1.0
+    START_Z_M = 0.0005
+
     STEP_NS = 500000
 
     def __init__(self, maze, seed=0, battery_v=U.BATTERY_V):
@@ -92,6 +97,7 @@ class URobot:
         self.body = m.body('robot').id
         self.free_qpos = m.joint('robot').qposadr[0]
         self.free_dof = m.joint('robot').dofadr[0]
+        self.hulls = {m.geom('hull').id}
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
@@ -123,35 +129,6 @@ class URobot:
     def send(self, line):
         """A line typed in a terminal on its serial port (USB, or Bluetooth on its HC-05 connector)."""
         self.fw.send(line + '\n')
-
-    def cover(self, sensors, ms=300):
-        self.hand.sensors, self.hand.until = tuple(sensors), self.fw.time_ms() + ms
-
-    def sensor_ray(self, name):
-        deg = math.radians(U.IR_SENSORS[name][3])
-        sid = self.sites[name]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        return self.data.site_xpos[sid].copy(), rot @ np.array([math.cos(deg), math.sin(deg), 0.0])
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += LIFT_M
-        self.lifted = q
-
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell facing heading_deg (0 north, positive to the left), backed up to the wall behind it, as its
-        firmware starts (BACK_WALL_TO_CENTER: its axle 48 mm behind the cell's centre)."""
-        q = self.data.qpos
-        a = self.free_qpos
-        h = math.radians(heading_deg)
-        # its axle from the cell's centre, its tail 1 mm off the wall, or --start's
-        back = back_mm(self.model, self.data, self.body, RC.CELL_MM / 2 - RC.WALL_MM / 2 + U.BACK_MM - 1.0)
-        cx, cy = (cell[0] + 0.5) * RC.CELL_MM, (cell[1] + 0.5) * RC.CELL_MM
-        q[a:a + 3] = ((cx + back * math.sin(h)) * MM, (cy - back * math.cos(h)) * MM, 0.0005)
-        q[a + 3:a + 7] = (math.cos(h / 2), 0, 0, math.sin(h / 2))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
     def _ray(self, origin, direction):
@@ -263,20 +240,3 @@ class URobot:
     def led(self):
         """Its LED (the sensor board's), for videos: red when lit."""
         return (1.0, 0.08, 0.05) if self.fw.pin(U.LED_PIN) > 0.5 else (0.0, 0.0, 0.0)
-
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
-    def crashed(self):
-        m, d = self.model, self.data
-        hull = m.geom('hull').id
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a == hull and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
