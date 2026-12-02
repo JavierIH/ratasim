@@ -10,9 +10,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -23,6 +20,7 @@ from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..robot import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
 from ..start import back_mm, cell_pose
+from ..fwlib import FirmwareLib, make
 from . import config as N
 from . import model
 
@@ -31,8 +29,7 @@ LIFT_M = 0.08                   # held over the maze: its sensors see over the w
 
 
 def build():
-    subprocess.run(['make', '-s', '-C', FW_DIR, f'NEZUMIBOT_DIR={N.NEZUMI_DIR}'], check=True)
-    return os.path.join(N.BUILD, 'libnezumifw.so')
+    return make(FW_DIR, os.path.join(N.BUILD, 'libnezumifw.so'), f'NEZUMIBOT_DIR={N.NEZUMI_DIR}')
 
 
 def raw_offsets():
@@ -62,12 +59,10 @@ def sharp_tables():
     return tables, offset
 
 
-class NFirmware:
+class NFirmware(FirmwareLib):
     def __init__(self, lib_path):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='nezumifw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.nsim_step.restype = C.c_uint8
         lib.nsim_time_ms.restype = C.c_uint32
         lib.nsim_set_encoders.argtypes = [C.c_int32, C.c_int32]
@@ -81,12 +76,6 @@ class NFirmware:
         self.state = 0
         if not lib.nsim_boot():
             raise RuntimeError('nsim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def step(self, enc, counts):
         lib = self.lib
