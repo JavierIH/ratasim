@@ -20,8 +20,8 @@ import numpy as np
 
 from .. import config as RC
 from ..model import MM, WALL_GROUP
-from ..start import back_mm, cell_pose
 from ..fwlib import FirmwareLib, make
+from ..body import MazeBody
 from . import config as S
 from . import model
 
@@ -73,7 +73,9 @@ class MFirmware(FirmwareLib):
         return self._buf.raw[:n].decode(errors='replace')
 
 
-class MRobot:
+class MRobot(MazeBody):
+    START_Z_M = 0.0003
+
     STEP_NS = 500000
 
     def __init__(self, maze, seed=0, battery_v=S.BATTERY_V):
@@ -90,7 +92,7 @@ class MRobot:
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
         self.site = m.site('srf02').id
         bodies = {self.body, m.body('wheel_l').id, m.body('wheel_r').id}
-        self._mine = {g for g in range(m.ngeom) if m.geom_bodyid[g] in bodies and m.geom_contype[g]}   # its collisions
+        self.hulls = {g for g in range(m.ngeom) if m.geom_bodyid[g] in bodies and m.geom_contype[g]}   # its collisions
         self.ray_group = np.zeros(6, np.uint8)
         self.ray_group[WALL_GROUP] = 1
         self.ray_geom = np.zeros(1, np.int32)
@@ -115,23 +117,6 @@ class MRobot:
 
     def cover(self, sensors, ms=300):
         raise ValueError('Miniskybot is started with its button')
-
-    def lift(self):
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7].copy()
-        q[2] += 0.08
-        self.lifted = q
-
-    def put_down(self, cell=(0, 0), heading_deg=0.0):
-        """Down in a cell's centre, facing heading_deg (0 north, positive to the left), still."""
-        q = self.data.qpos
-        a = self.free_qpos
-        x, y = cell_pose(cell, heading_deg, back_mm(self.model, self.data, self.body, 0.0))
-        q[a:a + 3] = (x * MM, y * MM, 0.0003)
-        h = math.radians(heading_deg) / 2
-        q[a + 3:a + 7] = (math.cos(h), 0, 0, math.sin(h))
-        self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        self.lifted = None
-        mujoco.mj_forward(self.model, self.data)
 
     # ---- its SRF02 ---------------------------------------------------------------------------------------------
     def _face(self, geom, point):
@@ -205,23 +190,6 @@ class MRobot:
         """The Skymega's test LED, for videos: green when lit."""
         return (0.1, 1.0, 0.2) if self.fw.pin(S.LED_PIN) else (0.0, 0.0, 0.0)
 
-    def pose(self):
-        """(x mm, y mm, heading deg: 0 north, positive to the left)."""
-        q = self.data.qpos[self.free_qpos:self.free_qpos + 7]
-        w, x_, y_, z = q[3], q[4], q[5], q[6]
-        yaw = math.degrees(math.atan2(2 * (w * z + x_ * y_), 1 - 2 * (y_ * y_ + z * z)))
-        return q[0] / MM, q[1] / MM, yaw
-
     def toppled(self):
         """Over on its side or its back (its z axis more than 60 deg from up)."""
         return self.data.xmat[self.body][8] < 0.5
-
-    def crashed(self):
-        m, d = self.model, self.data
-        mine = self._mine
-        for i in range(d.ncon):
-            c = d.contact[i]
-            for a, b in ((c.geom1, c.geom2), (c.geom2, c.geom1)):
-                if a in mine and m.geom_group[b] == WALL_GROUP:
-                    return m.geom(b).name or 'wall'
-        return None
