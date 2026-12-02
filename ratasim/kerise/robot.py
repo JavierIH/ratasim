@@ -12,9 +12,6 @@ import ctypes as C
 import math
 import os
 import random
-import shutil
-import subprocess
-import tempfile
 
 import mujoco
 import numpy as np
@@ -22,6 +19,7 @@ import numpy as np
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..start import back_mm
+from ..fwlib import FirmwareLib, make
 from . import config as K
 
 # Its emitters' beams: five rays, their light weighted as a Gaussian of their angle off the axis (sigma
@@ -39,18 +37,15 @@ G = 9.80665
 def build(goal):
     """Its firmware with the maze's goal (fw/Makefile: GOAL)."""
     cells = ' '.join(f'{x},{y}' for x, y in sorted(goal))
-    subprocess.run(['make', '-s', '-j8', '-C', FW_DIR, f'KERISE_DIR={K.KERISE_DIR}', f'GOAL={cells}'], check=True)
-    return LIB
+    return make(FW_DIR, LIB, f'KERISE_DIR={K.KERISE_DIR}', f'GOAL={cells}', jobs=8)
 
 
-class KFirmware:
+class KFirmware(FirmwareLib):
     """One boot of its firmware: its own copy of the library (its globals start as on the chip)."""
 
     def __init__(self, lib_path, battery_v):
-        self._tmp = tempfile.NamedTemporaryFile(prefix='kerisefw_', suffix='.so', delete=False)
-        self._tmp.close()
-        shutil.copyfile(lib_path, self._tmp.name)
-        lib = self.lib = C.CDLL(self._tmp.name)
+        super().__init__(lib_path)
+        lib = self.lib
         lib.ksim_run_until.argtypes = [C.c_uint64]
         lib.ksim_run_until.restype = C.c_uint8
         lib.ksim_time_ns.restype = C.c_uint64
@@ -68,12 +63,6 @@ class KFirmware:
         lib.ksim_set_battery(battery_v)
         if not lib.ksim_boot():
             raise RuntimeError('ksim_boot failed')
-
-    def close(self):
-        try:
-            os.unlink(self._tmp.name)
-        except OSError:
-            pass
 
     def run_until(self, t_ns):
         self.state = self.lib.ksim_run_until(int(t_ns))
