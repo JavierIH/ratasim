@@ -43,3 +43,6 @@
 [submodule "external/KOGUMA.MkIIl"]
 	path = external/KOGUMA.MkIIl
 	url = https://github.com/Tokoro0917/KOGUMA.MkIIl
+[submodule "external/ocelli"]
+	path = external/ocelli
+	url = https://github.com/Kuwamai/micromouse_ocelli

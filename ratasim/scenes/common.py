@@ -25,6 +25,7 @@ from ..miniskybot import config as MC, model as MM_   # noqa: E402
 from ..kerise import config as EC, model as EM   # noqa: E402
 from ..ratatron2 import model as R2M   # noqa: E402
 from ..koguma import model as KGM   # noqa: E402
+from ..ocelli import model as OCM   # noqa: E402
 
 MM = 0.001
 RAT_V, RAT_A = 0.9, 2.0                 # Ratatron's race preset: FAST_FULL_SPEED, RACE_ACCEL_MM_S2
@@ -80,7 +81,7 @@ def park(m, d, names):
 
 def scene_xml(maze, with_maze=True, rat_mass=0.200, hull_solref=None, gamusino=False, bulebule=False, nezumibot=False,
               perenquen=False, fujin=False, futura=False,
-              ukmarsbot=False, miniskybot=False, kerise=False, ratatron2=False, koguma=False):
+              ukmarsbot=False, miniskybot=False, kerise=False, ratatron2=False, koguma=False, ocelli=False):
     """Ratatron's scene (its maze, unless with_maze is False) with ZoroBot3 added (and Gamusino, prefixed g_): the
     robots' hulls hit each other (and stiffer, bouncier with hull_solref, e.g. "0.002 0.3"). Ratatron II (r2_, its
     model only: not in ROBOTS until it has a firmware or a speed profile for the races)."""
@@ -176,6 +177,16 @@ def scene_xml(maze, with_maze=True, rat_mass=0.200, hull_solref=None, gamusino=F
         xml = xml.replace('</worldbody>', KGM.robot_xml(prefix='kg_') + '</worldbody>', 1)
         xml = xml.replace('</actuator>', '<motor name="kg_motor_l" joint="kg_wheel_l"/>'
                           '<motor name="kg_motor_r" joint="kg_wheel_r"/></actuator>', 1)
+    if ocelli:      # Ocelli: its two wheels a side turning as one
+        xml = re.sub(r'(</default>\s*<asset>)', lambda m: OCM.defaults_xml() + m.group(1), xml, count=1)
+        xml = xml.replace('</asset>', OCM.assets_xml() + '</asset>', 1)
+        xml = xml.replace('</worldbody>', OCM.robot_xml(prefix='oc_') + '</worldbody>', 1)
+        xml = xml.replace('</actuator>', '<motor name="oc_motor_l" joint="oc_wheel_l"/>'
+                          '<motor name="oc_motor_r" joint="oc_wheel_r"/></actuator>', 1)
+        if '<equality>' in xml:
+            xml = xml.replace('</equality>', OCM.equality_xml('oc_') + '</equality>', 1)
+        else:
+            xml = xml.replace('</actuator>', f'</actuator><equality>{OCM.equality_xml("oc_")}</equality>', 1)
     return xml
 
 

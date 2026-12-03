@@ -2,7 +2,7 @@
 robot per job, in the short check; locally, any of them or all, short or full:
 
     python tests/robots.py [--full] [--maze NAME] [ratatron zorobot gamusino bulebule nezumibot perenquen fujin futura
-                                                  ukmarsbot miniskybot kerise koguma]
+                                                  ukmarsbot miniskybot kerise koguma ocelli]
 
 The short check (the default, the CI's) asks each robot only the basics: its firmware builds, it is started as its
 makers start it (its start sequence printed: Ratatron's search, ZoroBot3's and Fujin's "started: True", Bulebule's
@@ -58,7 +58,7 @@ CI = os.environ.get('GITHUB_ACTIONS') == 'true'
 # cell take in the OSHWDEM 2026 maze (the stopwatch's start: Futura 1.4 s, Perenquén 2.9, UKMARSBOT 3.7, KERISE v1 4.5,
 # KOGUMA 5.3, NezumiBot 6.2, Ratatron 6.8, Gamusino 7.8, ZoroBot3 8.9, Fujin 11.0, Bulebule 18.0)
 SHORT_S = {'ratatron': 12, 'zorobot': 14, 'gamusino': 13, 'bulebule': 23, 'nezumibot': 11, 'perenquen': 8,
-           'fujin': 16, 'futura': 6, 'ukmarsbot': 9, 'miniskybot': 10, 'kerise': 10, 'koguma': 11}
+           'fujin': 16, 'futura': 6, 'ukmarsbot': 9, 'miniskybot': 10, 'kerise': 10, 'koguma': 11, 'ocelli': 10}
 
 
 def note(kind, text):
@@ -422,9 +422,28 @@ def koguma(full):
     return fails
 
 
+def ocelli(full):
+    """Started with its switches (its mode 3: its search to (7, 7) at 0.7 m/s); full: its mode 2, its search to its
+    test goal (0, 5) at 0.3 m/s, there clean (its mode 3 ends on a post after its first turn: its first half cell's
+    acceleration runs past its end, its firmware's; docs/robots.md)."""
+    if not full:
+        return short(['ocelli'], SHORT_S['ocelli'], clean=True, started='it goes')
+    fails = []
+    out = run(['ocelli', '--headless', '--maze', MAZE, '--mode', '2', '--max-s', '60'])
+    pose = common(out, fails, clean=True)
+    if 'it goes' not in out:
+        fails.append('not started')
+    if 'its run over at its goal in cell (0, 5)' not in out:
+        fails.append('not at its goal (0, 5)')
+    elif far_from(pose, (90, 990), 60):
+        fails.append(f'not in cell (0, 5) ({pose})')
+    return fails
+
+
 ROBOTS = {'ratatron': ratatron, 'zorobot': zorobot, 'gamusino': gamusino, 'bulebule': bulebule,
           'nezumibot': nezumibot, 'perenquen': perenquen, 'fujin': fujin,
-          'futura': futura, 'ukmarsbot': ukmarsbot, 'miniskybot': miniskybot, 'kerise': kerise, 'koguma': koguma}
+          'futura': futura, 'ukmarsbot': ukmarsbot, 'miniskybot': miniskybot, 'kerise': kerise, 'koguma': koguma,
+          'ocelli': ocelli}
 
 
 def contract(name):

@@ -33,6 +33,7 @@ NEEDS = {
     'ukmarsbot': ['external/ukmarsbot', 'external/mazerunner-core'], 'miniskybot': ['external/Miniskybot'],
     'kerise': ['external/kerise-v1'],
     'koguma': ['external/KOGUMA.MkIIl'],      # its firmware and STEP
+    'ocelli': ['external/ocelli'],            # its firmware and KiCad file
     'mazes': ['external/mazefiles'],
     'drag-race': _ALL, 'maze-race': _ALL, 'minisumo': _ALL, 'portraits': _ALL,
 }

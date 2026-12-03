@@ -157,6 +157,74 @@ diodes, SFH 229FA photodiodes through op-amps), a 4-cell LiPo; turns up to 2.4 m
   (No.8, the same run on the map its search makes, its unseen walls as walls): it touches a post in the south rows and
   its fail-safe stops it.
 
+## Ocelli
+
+<img src="images/robots/ocelli.jpg" width="220" align="right">
+
+By Kuwamai (鍬形, RT Corporation) · [Kuwamai/micromouse_ocelli](https://github.com/Kuwamai/micromouse_ocelli) (MIT:
+its firmware and its KiCad board; a submodule, nothing copied here). Its maker's blog: RT Corporation's
+「自作マイクロマウス研修（鍬形）」, parts 1-4 (rt-net.jp/mobility).
+
+A classic mouse on four wheels, two a side (skid steer: its weight on its tyres only), first run at the 43rd All Japan
+contest (2023-02-19), where it was retired after touching a wall in its search (its blog, part 3: its position
+drifting). An STM32F405RG at 168 MHz, two FAULHABER 0816 K 003 SR motors across it over its board, each with a
+13-tooth pinion between the 38-tooth gears of its two wheels (module 0.3, 7.75 mm from each), HM-StarterKit tyres of
+13 mm, AS5055A magnetic encoders on its front wheels' shafts, an ICM-20649 gyro at its turning centre, a DRV8835
+driver, four sensors (OS5RKA5111A red LEDs, ST-1KL3A phototransistors), a 1S LiPo. 80 x 59 mm, its board 1.5 mm over
+the floor.
+
+- **Firmware:** `external/ocelli` at 2ee6795 (2023-04-26): all of `program/mouse_program/Core/Src` (its CubeMX files,
+  its sensors' 4 kHz and its control's 1 kHz interrupts, its adachi search) compiled unchanged, its `main()` renamed;
+  only its ARM build's own files left out (`system_stm32f4xx.c`, `syscalls.c`, `sysmem.c`). ST's HAL is not used:
+  `ratasim/ocelli/fw/include/stm32f4xx_hal.h` is KOGUMA's simulated STM32F4's (`ratasim/koguma/fw/include`) plus
+  what its files use besides (TIM1, TIM5, SPI2 in 16-bit words, its ADC channels, its timers' clock sources and
+  TIM1's break), and `ochip.c` the chip under them: its main() in a coroutine on a clock of simulated time; SysTick
+  (priority 15), TIM4 at 4 kHz (its sensors), TIM5 at 1 kHz (its control), both priority 0; TIM2 at 1 MHz for its
+  `delay_us`; its ADC's endless five-channel scan into its `adc_raw[]` by DMA, each phototransistor dark or, a scan
+  (7 µs) after its emitter's pin went high, lit; SPI2 with its two AS5055A (16-bit words; a frame's answer the
+  previous frame's command's, its angle where that frame ended, 12 bits a turn); SPI3 with its ICM-20649 (WHO_AM_I,
+  its wake-up, its gyro's z at 1.125 kHz, 65.5 an LSB: ±500 dps, its reset value); TIM1's channels 2 and 4 to its
+  DRV8835 in PHASE/ENABLE (PA8 and PA10 its phases; a channel stopped: braking); its LEDs and its switches SW0, SW1,
+  SW2. Its main loop waits in bare loops on what its interrupts change: `include/osim.h` makes every pass of a
+  `while` or `for` take 50 ns, so that they come in the middle of them, as on the chip. Its `M_PI` is its own (a
+  `const float` in `global.c`; math.h's undefined for its files).
+- **Model:** its KiCad board (`circuit_diagram/ocelli/ocelli.kicad_pcb`), read at build time
+  (`ratasim/ocelli/cad.py`): its outline (its encoders' two boards' blanks behind its rear edge left out), black as
+  its photo, and every footprint's 3D model as KiCad places it, from KiCad's library downloaded at build time as
+  UKMARSBOT's (`ukmarsbot/cad.py`), tessellated with gmsh. What its KiCad file does not have, its maker's Fusion 360
+  model unpublished, drawn from its blog's drawings (part 4) and its photo: its motors (8 mm cans, 16 mm long, across
+  it with a 0.1 mm gap over its board), their white printed mounts, its white wheels and gears with black tyres, its
+  pinions, its encoders' boards by its front wheels, its phototransistors, its switches, and its battery (its size
+  assumed). Collisions: its board's outline from its bottom to its motors' top (walls only), its four tyres, two
+  skids under its board's ends.
+- **Sensors:** each emitter's tip and axis from its footprint (its fronts at its flanks, 5° out; its sides crossed at
+  its nose, 58° out). What each reads is light A / d² over its spot (`ratasim/ir.py`, a Gaussian of ±7.5° at half
+  intensity, assumed), and its incidence's cosine (KOGUMA's measured sensors fall as d^-1.8 to d^-2.1 over 100-200
+  mm). Its sides' A from what its firmware holds them at with the robot centred (`SENSOR_L_REF` 0.345 V,
+  `SENSOR_R_REF` 0.238 V: its two sides 1.45 apart). Its fronts, the same parts and circuits, have no reference: their
+  A from their thresholds (0.12, 0.13 V) at the far wall of the cell it enters, where its search reads it, times its
+  sides' mean margin over theirs (2.9); both then read 0.73 V there, what its firmware takes for a front wall (its
+  wall control off over 3 times their thresholds' sum, 0.75 V). With its sides' mean A instead its fronts miss that
+  wall (0.11 V) and it drives into it.
+- **Physics:** its motors from their datasheet (5.4 Ω, 2.11 mNm/A, 0.034 mNm friction, 0.051 g cm² rotor), its
+  driver's 0.3 Ω, its 13:38 gears (0.9 efficient, assumed), its battery 3.9 V (assumed); its mass 50 g (what its
+  maker took for his sums: not weighed), its centre of mass between its wheels (where its maker put its heavy parts,
+  assumed), its tyres' friction 0.9 (assumed). Its two wheels a side turn as one (an equality: its pinion drives both);
+  its motor's torque, friction and rotor at its front wheel's joint.
+- **Start** (`main.c`): switched on in its start cell facing north (its gyro's offset taken still), SW0 pressed until
+  its LEDs show its mode, SW1: its LEDs lit 4 s, then it goes. Its modes: 1 and 2 its searches to its test goals (2, 5)
+  and (0, 5) at 0.3 m/s, 3, 4 and 5 to (7, 7) at 0.7, 1.0 and 1.2 m/s (a cell of the classic goal; in its code),
+  6 to 10 its tests. It has no fast run.
+- **Run:** `ratasim ocelli --maze oshwdem2026 [--mode 3] [--headless] [--record out.mp4]`. In the OSHWDEM 2026 maze its
+  mode 2 reaches (0, 5) 14.3 s after it goes, clean; its mode 1 explores 150 s without a touch, its map right, short
+  of (2, 5); its mode 3 ends on a post after its first turn, at (0, 7). In OSHWDEM 2019's its mode 3 ends on the first
+  wall ahead, at (0, 2); its mode 2 explores 200 s without a touch, its map right, short of (0, 5).
+- **Open:** its mode 3's search: its first half cell (`straight(HALF_SECTION, 1.2, 0.7, 0.7)` from rest) runs while
+  the distance left exceeds what it needs to slow from its speed to its end speed, negative while it accelerates: it
+  stops at 147 mm, not 90 (at 0.3 m/s at 90); its turns then come 57 mm late, and as it brakes from 0.5 m/s its tyres
+  skid (its braking torque past their grip at 50 g) another 40 mm. Its real mass, its tyres' grip and its fronts'
+  readings measured would tell how far the real robot was from this.
+
 ## Fujin
 
 <img src="images/robots/fujin.jpg" width="220" align="right">

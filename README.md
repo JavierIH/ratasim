@@ -73,17 +73,17 @@ cells of 180 mm).
 </tr>
 <tr>
 <td align="center" width="33%"><a href="docs/robots.md#ratatron-ii"><img src="docs/images/robots/ratatron2.jpg" width="250"><br><b>Ratatron II</b></a></td>
-<td align="center" width="33%"></td>
+<td align="center" width="33%"><a href="docs/robots.md#ocelli"><img src="docs/images/robots/ocelli.jpg" width="250"><br><b>Ocelli</b></a></td>
 <td align="center" width="33%"></td>
 </tr>
 <tr>
 <td align="center">by <a href="https://github.com/JavierIH">JavierIH</a> · <a href="https://github.com/JavierIH/ratatron2">repo</a></td>
-<td align="center"></td>
+<td align="center">by <a href="https://github.com/Kuwamai">Kuwamai</a> · <a href="https://github.com/Kuwamai/micromouse_ocelli">repo</a></td>
 <td align="center"></td>
 </tr>
 <tr>
 <td align="center">STM32F446 · 4 IR · gyro · fan · 4 wheels</td>
-<td align="center"></td>
+<td align="center">STM32F405 · 4 IR · gyro · 4 wheels</td>
 <td align="center"></td>
 </tr>
 </table>
@@ -180,6 +180,20 @@ ratasim koguma --maze oshwdem2026 --record koguma.mp4
 The All Japan classic champion, Akihiro Suda's, with its contest firmware on a simulated STM32F446 (ST's HAL):
 picked by turning its right wheel and started with a hand, as its maker does. Its search reaches the goal in
 86.6 s and is back at 128.5 s; its fastest run, on a map of the whole maze, in 6.63 s.
+
+### Running Ocelli
+
+<img src="docs/images/maze-ocelli.jpg" alt="Ocelli searching the OSHWDEM 2026 maze" align="right" width="280">
+
+```sh
+ratasim ocelli --maze oshwdem2026 --mode 2 --record ocelli.mp4
+```
+
+Kuwamai's four-wheel skid steer mouse (RT Corporation), its firmware on a simulated STM32F405 (ST's HAL), its two
+wheels a side on one motor: its mode picked and started with its switches, as its maker does. Its search to its test
+goal (0, 5) (mode 2, 0.3 m/s) gets there in 14.3 s. Its search to the maze's goal (mode 3, 0.7 m/s) ends on a post
+after its first turn: its first half cell runs 147 mm, its acceleration to its search speed planned past that half
+cell's end (its firmware's; at 0.3 m/s it is not). Its maker retired it at its first contest, on a wall.
 
 ### Running Fujin
 
@@ -353,5 +367,7 @@ SHA-256, and stay out of git; ST's library is not used
 (`ratasim/futura/fw` simulates the part of its API the template calls). Fujin's team's photos of its board
 (raiju.team), its art's only source, are downloaded at build time, pinned by their SHA-256, and stay out of git.
 Miniskybot's repository is GPL or CC BY-SA (its README; its page CC BY-SA 3.0 ES). Ratatron II's firmware is
-GPLv3, its board and mechanics CC BY-SA 4.0. The competition mazes are Peter Harrison's collection ([micromouseonline/mazefiles](https://github.com/micromouseonline/mazefiles)), gathered with its contributors from the contests' own maps; it carries no licence, so it is a submodule and none of its files is copied here. The meshes made from ZoroBot3's, Gamusino's, Bulebule's, Fujin's, Miniskybot's, KERISE v1's and KOGUMA's CAD stay out of git; NezumiBot's, Perenquén's and Ratatron II's are in `ratasim/nezumibot/assets`, `ratasim/perenquen/assets` and
+GPLv3, its board and mechanics CC BY-SA 4.0. Ocelli's repository (firmware and KiCad board) is MIT (Kuwamai); its board's
+parts' 3D models, KiCad's library (CC BY-SA 4.0 with an exception for the designs that use them), are downloaded at build
+time. The competition mazes are Peter Harrison's collection ([micromouseonline/mazefiles](https://github.com/micromouseonline/mazefiles)), gathered with its contributors from the contests' own maps; it carries no licence, so it is a submodule and none of its files is copied here. The meshes made from ZoroBot3's, Gamusino's, Bulebule's, Fujin's, Miniskybot's, KERISE v1's, KOGUMA's and Ocelli's CAD stay out of git; NezumiBot's, Perenquén's and Ratatron II's are in `ratasim/nezumibot/assets`, `ratasim/perenquen/assets` and
 `ratasim/ratatron2/assets`, under their licences.

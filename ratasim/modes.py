@@ -95,6 +95,16 @@ MODES = {
         ('ratasim koguma --number 11', 'as 10, its fastest run 4 times, back to the start after each'),
         ('ratasim koguma --number 12', 'as 10, known stretches on diagonals (a toy of its maker\'s)'),
     ],
+    'ocelli': [
+        ('ratasim ocelli --mode 1', 'its search to its test goal (2, 5), 0.3 m/s'),
+        ('ratasim ocelli --mode 2', 'its search to its test goal (0, 5), 0.3 m/s'),
+        ('ratasim ocelli --mode 3', 'its search to (7, 7), a cell of the maze\'s goal, 0.7 m/s (default)'),
+        ('ratasim ocelli --mode 4', 'the same at 1.0 m/s'),
+        ('ratasim ocelli --mode 5', 'the same at 1.2 m/s'),
+        ('ratasim ocelli --mode 6', 'its test: five cells straight'),
+        ('ratasim ocelli --mode 7', 'its test: four 90 deg turns left on the spot (8: right)'),
+        ('ratasim ocelli --mode 9', 'its test: three and a half cells, stopping (10: not stopping)'),
+    ],
 }
 
 
