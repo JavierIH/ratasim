@@ -70,6 +70,14 @@ static void advance(uint64_t ns) {
   uint64_t remaining = ns;
   for (;;) {
     const uint64_t t = next_event();
+    // the simulator's turn (msim_run_until) comes where it falls, as an interrupt would: its physics and its
+    // chip's clock keep together, however long the chip's waits
+    if (in_fw && until_ns > now_ns && until_ns < t && until_ns <= now_ns + remaining) {
+      remaining -= until_ns - now_ns;
+      now_ns = until_ns;
+      yield_if_due();
+      continue;
+    }
     if (t > now_ns + remaining) {
       now_ns += remaining;
       remaining = 0;

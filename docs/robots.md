@@ -247,7 +247,8 @@ NiMH AA cells and a 7.4 V boost. About 10 x 8 cm (micromouseonline).
   compare matches (each of its steppers' pulses, each interrupt moving its own compare on), Timer3's (its systick,
   250 Hz, which sets the interrupts on again first thing: its steppers' nest in it), the ADC (13 ADC clocks a
   conversion at its prescaler: 26 µs), Serial1 at 57600 baud. A rising edge on a STEP pin is a step of its motor, its
-  direction its DIR pin's, its size its M0 and M1 pins' microstep mode, counted while its nENABLE is low.
+  direction its DIR pin's, its size its M0 and M1 pins' microstep mode, counted while its nENABLE is low. Its chip
+  hands the simulator its turn at the time asked for, in the middle of a wait too: its physics and its clock together.
   `fw/include/msim.h` makes every pass of a `while` or `for` take 250 ns (its waits in bare loops on what its
   interrupts change); `mouse.cpp` is built without it for its `while`s (a variable declared in one's condition: its
   loops wait in `motion.cpp`'s). Its inline assembly (`getFreeRam`'s `cli`, `sei`) is nothing on the host.
@@ -272,7 +273,9 @@ NiMH AA cells and a 7.4 V boost. About 10 x 8 cm (micromouseonline).
   of its two runs, another finger.
 - **Run:** `ratasim mmkit --maze oshwdem2026 [--search-only] [--goal X Y] [--record out.mp4]`. In the OSHWDEM 2026 maze
   its search reaches the goal at (8, 8) in 258 s, without a touch, and is back at the start at 388 s; its run with turns
-  on the spot then leaves its line in the west column after three cells and ends against its walls.
+  on the spot then goes 45 of its path's 94 cells (11 of its 36 turns) without a touch and loses itself against the
+  east wall at (15, 2): its firmware's runs do not steer by the walls (`spin` leaves its steering off, `mouseRunInplaceTurns`
+  is marked TODO), their turns' errors add up. With a goal close by (`--goal 1 7`) its two runs reach it and come back.
 - **Open:** its runs. The real robot's motors, mass and sensors' places are not published: its torque (what it can
   lose steps at), its mass and its diagonals' angles are assumed.
 
