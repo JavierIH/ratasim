@@ -46,3 +46,7 @@
 [submodule "external/ocelli"]
 	path = external/ocelli
 	url = https://github.com/Kuwamai/micromouse_ocelli
+[submodule "external/ported-micromouse"]
+	path = external/ported-micromouse
+	url = https://github.com/micromouseonline/ported-micromouse
+	branch = develop

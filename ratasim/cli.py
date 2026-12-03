@@ -14,6 +14,7 @@
     ratasim ratatron2 [options]     Ratatron II in a maze: its model only (its firmware not yet)
     ratasim koguma [options]        KOGUMA-CHAN Mk3 in a classic maze
     ratasim ocelli [options]        Ocelli in a classic maze
+    ratasim mmkit [options]         the MMkit (steppers) running PORTed in a classic maze
     ratasim maze-race|drag-race OUT.mp4 [--robots a,b,c]   scenes with any robots (videos)
     ratasim minisumo OUT.mp4 [--robots a,b,c]   a minisumo bout, all at once on one dohyo, then its podium (a video)
     ratasim crash|loop OUT.mp4 [options]   scenes with Ratatron and ZoroBot3 (videos)
@@ -51,6 +52,7 @@ COMMANDS = {     # batch ... real-ir: Ratatron's studies, its maker's tools (doc
     'ratatron2': 'ratasim.ratatron2.run',
     'koguma': 'ratasim.koguma.run',
     'ocelli': 'ratasim.ocelli.run',
+    'mmkit': 'ratasim.mmkit.run',
     'zorobot': 'ratasim.zorobot.run',
     'crash': 'ratasim.scenes.crash',
     'loop': 'ratasim.scenes.loop',

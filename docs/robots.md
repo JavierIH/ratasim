@@ -225,6 +225,57 @@ the floor.
   skid (its braking torque past their grip at 50 g) another 40 mm. Its real mass, its tyres' grip and its fronts'
   readings measured would tell how far the real robot was from this.
 
+## MMkit
+
+<img src="images/robots/mmkit.jpg" width="220" align="right">
+
+The MMkit, UTAD's and Globaltronic's stepper micromouse (Portugal), running the PORTed micromouse firmware by Peter
+Harrison ([micromouseonline/ported-micromouse](https://github.com/micromouseonline/ported-micromouse), branch
+`develop`, MIT: a submodule, nothing copied here). The kit's own design is not published: its model is ours, drawn
+from the PORTed repository's photo (`doc/MMKit-micromouse.jpg`) and its block diagram.
+
+An Arduino Leonardo's ATmega32U4 at 16 MHz, two 1.8° steppers driven by DRV8834s (half steps), one on each wheel with
+no gears, four IR sensors (two looking ahead, two diagonal, an emitter pin each), a button, a selector, two LEDs, four
+NiMH AA cells and a 7.4 V boost. About 10 x 8 cm (micromouseonline).
+
+- **Firmware:** `external/ported-micromouse` at 45032a2 (2018-01-24): all of `src/` compiled unchanged on the host,
+  copied to the build first with its goal set there (its `maze.h`'s `GOAL`, 0x22 in its repository, its makers' test
+  maze's (2, 2): here the classic maze's (7, 7), `--goal X Y` another). Its `hardware.cpp` includes `NullSerial.h`, its
+  file is `nullserial.h` (`fw/include/NullSerial.h` points at it). Under it, `ratasim/mmkit/fw`: the Arduino core of
+  UKMARSBOT's simulated chip (`fw/arduino`) with the Leonardo's pins and Serial1, and `mchip.cpp`, the ATmega32U4 as
+  its code drives it: its ports B to F (digitalwritefast.h's writes to them), Timer1 counting at 2 MHz with its two
+  compare matches (each of its steppers' pulses, each interrupt moving its own compare on), Timer3's (its systick,
+  250 Hz, which sets the interrupts on again first thing: its steppers' nest in it), the ADC (13 ADC clocks a
+  conversion at its prescaler: 26 µs), Serial1 at 57600 baud. A rising edge on a STEP pin is a step of its motor, its
+  direction its DIR pin's, its size its M0 and M1 pins' microstep mode, counted while its nENABLE is low.
+  `fw/include/msim.h` makes every pass of a `while` or `for` take 250 ns (its waits in bare loops on what its
+  interrupts change); `mouse.cpp` is built without it for its `while`s (a variable declared in one's condition: its
+  loops wait in `motion.cpp`'s). Its inline assembly (`getFreeRam`'s `cli`, `sei`) is nothing on the host.
+- **Steppers:** each wheel on a 200-step motor: its rotor pulled towards the angle of the steps its firmware gave it,
+  `T sin(50 e)` (its 50 pole pairs: the pull peaks a full step behind and turns over past two), T 15 mN·m (assumed: a
+  20 mm stepper's holding torque at its driver's current), damped against its field's speed (its steps' rate over 15 ms;
+  0.003 N·m·s/rad, assumed); disabled, none. Past two full steps behind it slips: steps lost, as a real stepper. Its
+  wheels' 30.9 mm and their 88.9 mm track from its firmware (`STEPS_FOR_ONE_METER` 8248, `STEPS_FOR_360DEG` 2303, half
+  steps of both wheels), its tyres touching the floor at one point each, in their middle (their turns measured on the
+  real robot), friction 1.0 (assumed). Its mass 250 g (assumed: four AA cells, two steppers), its skids 0.3 mm over the
+  floor standing level.
+- **Sensors:** where its photo puts them (assumed): its fronts at ±14 mm, 54 mm ahead of its axle, looking ahead; its
+  diagonals at its nose's corners (±28 mm, 46 mm ahead), 45° out. Its fronts read what its makers measured
+  (`sensors.cpp`: `frontSumTable`, `frontDiffTable`, the sum and difference of the two at each step of distance), the
+  steps placed where its firmware places them: its calibration (its tail against the back wall, its sum 200) and where
+  it stops facing a wall (`adjustFrontDistance`'s step 10), the robot centred, 40 mm apart; past their far end as the
+  distance squared. Its diagonals' light is A / d² and its incidence's cosine (`ratasim/ir.py`), A from its makers'
+  calibration (`LD_CAL`, `RD_CAL` 150 with the robot centred between walls).
+- **Start** (`ui.cpp`): switched on in the start cell, its tail against the back wall (its axle 40 mm behind the
+  cell's centre: its hand start's first move); its selector's SEL1 high (its whole run) or low (`--search-only`); its
+  button; then a finger in front of its right front sensor (its left one clear) for over 50 ms, and away. Before each
+  of its two runs, another finger.
+- **Run:** `ratasim mmkit --maze oshwdem2026 [--search-only] [--goal X Y] [--record out.mp4]`. In the OSHWDEM 2026 maze
+  its search reaches the goal at (8, 8) in 258 s, without a touch, and is back at the start at 388 s; its run with turns
+  on the spot then leaves its line in the west column after three cells and ends against its walls.
+- **Open:** its runs. The real robot's motors, mass and sensors' places are not published: its torque (what it can
+  lose steps at), its mass and its diagonals' angles are assumed.
+
 ## Fujin
 
 <img src="images/robots/fujin.jpg" width="220" align="right">

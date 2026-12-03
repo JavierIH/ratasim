@@ -105,6 +105,11 @@ MODES = {
         ('ratasim ocelli --mode 7', 'its test: four 90 deg turns left on the spot (8: right)'),
         ('ratasim ocelli --mode 9', 'its test: three and a half cells, stopping (10: not stopping)'),
     ],
+    'mmkit': [
+        ('ratasim mmkit', 'its selector at RUN: its search to the goal and back, then its two runs (in-place, smooth turns)'),
+        ('ratasim mmkit --search-only', 'its selector at SEARCH: its search to the goal and back only'),
+        ('ratasim mmkit --goal X Y', 'its goal another cell (its code\'s, set at build time)'),
+    ],
 }
 
 

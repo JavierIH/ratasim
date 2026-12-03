@@ -74,17 +74,17 @@ cells of 180 mm).
 <tr>
 <td align="center" width="33%"><a href="docs/robots.md#ratatron-ii"><img src="docs/images/robots/ratatron2.jpg" width="250"><br><b>Ratatron II</b></a></td>
 <td align="center" width="33%"><a href="docs/robots.md#ocelli"><img src="docs/images/robots/ocelli.jpg" width="250"><br><b>Ocelli</b></a></td>
-<td align="center" width="33%"></td>
+<td align="center" width="33%"><a href="docs/robots.md#mmkit"><img src="docs/images/robots/mmkit.jpg" width="250"><br><b>MMkit</b></a></td>
 </tr>
 <tr>
 <td align="center">by <a href="https://github.com/JavierIH">JavierIH</a> · <a href="https://github.com/JavierIH/ratatron2">repo</a></td>
 <td align="center">by <a href="https://github.com/Kuwamai">Kuwamai</a> · <a href="https://github.com/Kuwamai/micromouse_ocelli">repo</a></td>
-<td align="center"></td>
+<td align="center">by UTAD, Globaltronic · <a href="https://github.com/micromouseonline">Peter Harrison</a> · <a href="https://github.com/micromouseonline/ported-micromouse">repo</a></td>
 </tr>
 <tr>
 <td align="center">STM32F446 · 4 IR · gyro · fan · 4 wheels</td>
 <td align="center">STM32F405 · 4 IR · gyro · 4 wheels</td>
-<td align="center"></td>
+<td align="center">ATmega32U4 · 4 IR · steppers</td>
 </tr>
 </table>
 
@@ -194,6 +194,19 @@ wheels a side on one motor: its mode picked and started with its switches, as it
 goal (0, 5) (mode 2, 0.3 m/s) gets there in 14.3 s. Its search to the maze's goal (mode 3, 0.7 m/s) ends on a post
 after its first turn: its first half cell runs 147 mm, its acceleration to its search speed planned past that half
 cell's end (its firmware's; at 0.3 m/s it is not). Its maker retired it at its first contest, on a wall.
+
+### Running the MMkit
+
+<img src="docs/images/maze-mmkit.jpg" alt="The MMkit searching the OSHWDEM 2026 maze" align="right" width="280">
+
+```sh
+ratasim mmkit --maze oshwdem2026 --record mmkit.mp4
+```
+
+UTAD and Globaltronic's stepper mouse, the Portuguese contests' kit, running Peter Harrison's PORTed firmware on a
+simulated ATmega32U4 (an Arduino Leonardo's): its button, then a finger in front of its right front sensor, as its
+maker starts it. Its steppers are pulled step by step, and lose steps if held back. Its search reaches the goal in
+258 s, without a touch, and is back at 388 s; its run with turns on the spot then leaves its line in the west column.
 
 ### Running Fujin
 
@@ -369,5 +382,6 @@ SHA-256, and stay out of git; ST's library is not used
 Miniskybot's repository is GPL or CC BY-SA (its README; its page CC BY-SA 3.0 ES). Ratatron II's firmware is
 GPLv3, its board and mechanics CC BY-SA 4.0. Ocelli's repository (firmware and KiCad board) is MIT (Kuwamai); its board's
 parts' 3D models, KiCad's library (CC BY-SA 4.0 with an exception for the designs that use them), are downloaded at build
-time. The competition mazes are Peter Harrison's collection ([micromouseonline/mazefiles](https://github.com/micromouseonline/mazefiles)), gathered with its contributors from the contests' own maps; it carries no licence, so it is a submodule and none of its files is copied here. The meshes made from ZoroBot3's, Gamusino's, Bulebule's, Fujin's, Miniskybot's, KERISE v1's, KOGUMA's and Ocelli's CAD stay out of git; NezumiBot's, Perenquén's and Ratatron II's are in `ratasim/nezumibot/assets`, `ratasim/perenquen/assets` and
+time. The PORTed firmware the MMkit runs is MIT (Peter Harrison); the MMkit's own design (UTAD, Globaltronic) is not
+published: its model is ours, drawn from the PORTed repository's photo. The competition mazes are Peter Harrison's collection ([micromouseonline/mazefiles](https://github.com/micromouseonline/mazefiles)), gathered with its contributors from the contests' own maps; it carries no licence, so it is a submodule and none of its files is copied here. The meshes made from ZoroBot3's, Gamusino's, Bulebule's, Fujin's, Miniskybot's, KERISE v1's, KOGUMA's and Ocelli's CAD stay out of git; NezumiBot's, Perenquén's and Ratatron II's are in `ratasim/nezumibot/assets`, `ratasim/perenquen/assets` and
 `ratasim/ratatron2/assets`, under their licences.

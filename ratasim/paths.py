@@ -34,6 +34,7 @@ NEEDS = {
     'kerise': ['external/kerise-v1'],
     'koguma': ['external/KOGUMA.MkIIl'],      # its firmware and STEP
     'ocelli': ['external/ocelli'],            # its firmware and KiCad file
+    'mmkit': ['external/ported-micromouse'],  # its firmware
     'mazes': ['external/mazefiles'],
     'drag-race': _ALL, 'maze-race': _ALL, 'minisumo': _ALL, 'portraits': _ALL,
 }

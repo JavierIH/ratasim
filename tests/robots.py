@@ -2,7 +2,7 @@
 robot per job, in the short check; locally, any of them or all, short or full:
 
     python tests/robots.py [--full] [--maze NAME] [ratatron zorobot gamusino bulebule nezumibot perenquen fujin futura
-                                                  ukmarsbot miniskybot kerise koguma ocelli]
+                                                  ukmarsbot miniskybot kerise koguma ocelli mmkit]
 
 The short check (the default, the CI's) asks each robot only the basics: its firmware builds, it is started as its
 makers start it (its start sequence printed: Ratatron's search, ZoroBot3's and Fujin's "started: True", Bulebule's
@@ -58,7 +58,8 @@ CI = os.environ.get('GITHUB_ACTIONS') == 'true'
 # cell take in the OSHWDEM 2026 maze (the stopwatch's start: Futura 1.4 s, Perenquén 2.9, UKMARSBOT 3.7, KERISE v1 4.5,
 # KOGUMA 5.3, NezumiBot 6.2, Ratatron 6.8, Gamusino 7.8, ZoroBot3 8.9, Fujin 11.0, Bulebule 18.0)
 SHORT_S = {'ratatron': 12, 'zorobot': 14, 'gamusino': 13, 'bulebule': 23, 'nezumibot': 11, 'perenquen': 8,
-           'fujin': 16, 'futura': 6, 'ukmarsbot': 9, 'miniskybot': 10, 'kerise': 10, 'koguma': 11, 'ocelli': 10}
+           'fujin': 16, 'futura': 6, 'ukmarsbot': 9, 'miniskybot': 10, 'kerise': 10, 'koguma': 11, 'ocelli': 10,
+           'mmkit': 6}
 
 
 def note(kind, text):
@@ -440,10 +441,25 @@ def ocelli(full):
     return fails
 
 
+def mmkit(full):
+    """Its button, then a hand in front of its right front sensor: its search (PORTed's, on its steppers).
+    Full: its whole run of the maze (its search to the goal and back, its two runs): its search reaches the goal."""
+    if not full:
+        return short(['mmkit'], SHORT_S['mmkit'], clean=True, started='it goes: its search')
+    fails = []
+    out = run(['mmkit', '--headless', '--maze', MAZE, '--max-s', '600'])
+    common(out, fails, clean=False)
+    if 'it goes: its search' not in out:
+        fails.append('not started')
+    if 'its search at the goal' not in out:
+        fails.append('its search did not reach the goal')
+    return fails
+
+
 ROBOTS = {'ratatron': ratatron, 'zorobot': zorobot, 'gamusino': gamusino, 'bulebule': bulebule,
           'nezumibot': nezumibot, 'perenquen': perenquen, 'fujin': fujin,
           'futura': futura, 'ukmarsbot': ukmarsbot, 'miniskybot': miniskybot, 'kerise': kerise, 'koguma': koguma,
-          'ocelli': ocelli}
+          'ocelli': ocelli, 'mmkit': mmkit}
 
 
 def contract(name):
