@@ -189,13 +189,17 @@ the floor.
   `while` or `for` take 50 ns, so that they come in the middle of them, as on the chip. Its `M_PI` is its own (a
   `const float` in `global.c`; math.h's undefined for its files).
 - **Model:** its KiCad board (`circuit_diagram/ocelli/ocelli.kicad_pcb`), read at build time
-  (`ratasim/ocelli/cad.py`): its outline (its encoders' two boards' blanks behind its rear edge left out), black as
-  its photo, and every footprint's 3D model as KiCad places it, from KiCad's library downloaded at build time as
-  UKMARSBOT's (`ukmarsbot/cad.py`), tessellated with gmsh. What its KiCad file does not have, its maker's Fusion 360
-  model unpublished, drawn from its blog's drawings (part 4) and its photo: its motors (8 mm cans, 16 mm long, across
-  it with a 0.1 mm gap over its board), their white printed mounts, its white wheels and gears with black tyres, its
-  pinions, its encoders' boards by its front wheels, its phototransistors, its switches, and its battery (its size
-  assumed). Collisions: its board's outline from its bottom to its motors' top (walls only), its four tyres, two
+  (`ratasim/ocelli/cad.py`): its outline (its encoders' two boards' blanks behind its rear edge left out), its top
+  face drawn from its layers (`ratasim/kicad_pcb.py`, KOGUMA's too: its tracks and pour under its black mask, its pads
+  tinned, its silkscreen white with its parts' references, its name and its logo), and every footprint's 3D model as
+  KiCad places it, from KiCad's library downloaded at build time as UKMARSBOT's (`ukmarsbot/cad.py`), tessellated
+  with gmsh. What its KiCad file does not have, its maker's Fusion 360 model unpublished, drawn from its blog's
+  drawings (part 4) and its photo: its motors (8 mm cans, 16 mm long, across it with a 0.1 mm gap over its board;
+  their brass flanges, their black end caps and leads at its centre), their white printed mounts (a lobe round each
+  wheel's bearing and one round its motor, a tab screwed to its board), its gears (module 0.3: a 13-tooth pinion on
+  each motor between the 38-tooth gears of its two wheels a side, turning with them), its wheels (white hubs, black
+  tyres), its encoders' boards on its mounts facing its front wheels' shafts, its phototransistors, its switches, and
+  its battery, a silver LiPo pouch across its rear half with its red and black leads to BT1 (its size assumed). Collisions: its board's outline from its bottom to its motors' top (walls only), its four tyres, two
   skids under its board's ends.
 - **Sensors:** each emitter's tip and axis from its footprint (its fronts at its flanks, 5° out; its sides crossed at
   its nose, 58° out). What each reads is light A / d² over its spot (`ratasim/ir.py`, a Gaussian of ±7.5° at half
@@ -232,7 +236,11 @@ the floor.
 The MMkit, UTAD's and Globaltronic's stepper micromouse (Portugal), running the PORTed micromouse firmware by Peter
 Harrison ([micromouseonline/ported-micromouse](https://github.com/micromouseonline/ported-micromouse), branch
 `develop`, MIT: a submodule, nothing copied here). The kit's own design is not published: its model is ours, drawn
-from the PORTed repository's photo (`doc/MMKit-micromouse.jpg`) and its block diagram.
+from the PORTed repository's photo (`doc/MMKit-micromouse.jpg`) and its block diagram: its green board (its tracks,
+pads, vias and silkscreen drawn as its photo shows them), its two black steppers back to back with its maker's label,
+their aluminium brackets and bolts, its wheels' three black O-rings on turned aluminium hubs, its steppers' leads
+(black, green, blue, red) to their two white connectors at its tail, its ATmega32U4, its battery tray with two AA
+cells (green and copper, one each way), its red and green 5 mm LEDs, its red selector, its button.
 
 An Arduino Leonardo's ATmega32U4 at 16 MHz, two 1.8° steppers driven by DRV8834s (half steps), one on each wheel with
 no gears, four IR sensors (two looking ahead, two diagonal, an emitter pin each), a button, a selector, two LEDs, four

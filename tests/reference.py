@@ -42,6 +42,8 @@ ROBOTS = {
     'miniskybot': (['miniskybot'], 25),
     'kerise': (['kerise'], 30),
     'koguma': (['koguma'], 30),
+    'ocelli': (['ocelli'], 25),
+    'mmkit': (['mmkit'], 30),
 }
 
 

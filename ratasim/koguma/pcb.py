@@ -18,7 +18,8 @@ import os
 
 import numpy as np
 
-from ..kerise.cad import _kid, _kids, _sexp, _xy
+from ..kerise.cad import _kid, _kids
+from ..kicad_pcb import Pcb, at as _at
 from . import config as K
 
 PCB = os.path.join(K.KOGUMA_DIR, 'hardware', 'ecad', 'KOGUMA-CHAN.MkII_v2.kicad_pcb')
@@ -29,224 +30,15 @@ MASK, COPPER, GOLD, SILK, DRILL = (16, 16, 18), (34, 34, 37), (206, 168, 92), (2
 EDGE_RGB = (40, 40, 38)                 # its edges: the FR-4 under its mask
 PCB_THICK_MM = 1.0
 
-_BOARD = None
-
-
-def board():
-    global _BOARD
-    if _BOARD is None:
-        with open(PCB, encoding='utf-8') as f:
-            _BOARD = _sexp(f.read())
-    return _BOARD
-
-
-def _rot(x, y, deg):
-    """A footprint's point rotated as KiCad does (its angles counter-clockwise on screen, y down)."""
-    a = math.radians(deg)
-    return x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
-
-
-def _at(node):
-    at = _kid(node, 'at')
-    return float(at[1]), float(at[2]), (float(at[3]) if len(at) > 3 else 0.0)
-
-
-def _width(g):
-    s = _kid(g, 'stroke')
-    w = _kid(s, 'width') if s else _kid(g, 'width')
-    return float(w[1]) if w else 0.12
-
-
-def _arc3(a, m, b, step=6.0):
-    """Points along the arc from a through m to b."""
-    (ax, ay), (mx, my), (bx, by) = a, m, b
-    d = 2 * (ax * (my - by) + mx * (by - ay) + bx * (ay - my))
-    if abs(d) < 1e-9:
-        return [a, b]
-    ux = ((ax * ax + ay * ay) * (my - by) + (mx * mx + my * my) * (by - ay) + (bx * bx + by * by) * (ay - my)) / d
-    uy = ((ax * ax + ay * ay) * (bx - mx) + (mx * mx + my * my) * (ax - bx) + (bx * bx + by * by) * (mx - ax)) / d
-    r = math.hypot(ax - ux, ay - uy)
-    t0, tm, t1 = (math.atan2(p[1] - uy, p[0] - ux) for p in (a, m, b))
-    span = (t1 - t0) % (2 * math.pi)
-    if (tm - t0) % (2 * math.pi) > span:          # through m the other way round
-        span -= 2 * math.pi
-    n = max(2, int(abs(math.degrees(span)) / step))
-    return [(ux + r * math.cos(t0 + span * i / n), uy + r * math.sin(t0 + span * i / n)) for i in range(n + 1)]
-
-
-def main_frame():
-    """Its main board's extent in KiCad (x0, y0, x1, y1) mm: its Edge.Cuts above its encoder boards."""
-    pts = []
-    for g in board()[1:]:
-        if isinstance(g, list) and g[0] in ('gr_line', 'gr_arc') and _kid(g, 'layer')[1] == 'Edge.Cuts':
-            p = [_xy(_kid(g, k)) for k in ('start', 'mid', 'end') if _kid(g, k)]
-            if max(y for _, y in p) < MAIN_MAX_Y:
-                pts += _arc3(*p) if len(p) == 3 else p
-    xs, ys = zip(*pts)
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-def footprints():
-    """Its footprints on its main board: (library name, reference, side 'F' or 'B', (x, y, rotation), node)."""
-    out = []
-    for f in _kids(board(), 'footprint'):
-        x, y, rot = _at(f)
-        if y > MAIN_MAX_Y:
-            continue
-        ref = next((p[2] for p in _kids(f, 'property') if p[1] == 'Reference'), '')
-        out.append((f[1], ref, _kid(f, 'layer')[1][0], (x, y, rot), f))
-    return out
-
-
-def pads(f, at):
-    """A footprint's pads: (shape, (x, y) KiCad, rotation, (w, h), drill, layers)."""
-    x, y, rot = at
-    out = []
-    for p in _kids(f, 'pad'):
-        px, py, prot = _at(p)
-        dx, dy = _rot(px, py, rot)
-        drill = _kid(p, 'drill')
-        d = float(drill[1]) if drill and len(drill) > 1 and drill[1] != 'oval' else 0.0
-        size = _kid(p, 'size')
-        out.append((p[3], (x + dx, y + dy), prot if len(_kid(p, 'at')) > 3 else rot,
-                    (float(size[1]), float(size[2])), d, _kid(p, 'layers')[1:]))
-    return out
-
-
-# ---- its faces ---------------------------------------------------------------------------------------------------
-def _silk(side):
-    """What its silkscreen draws on a side: ('seg', points, width), ('circle', c, r, width), ('poly', points),
-    ('text', text, (x, y), angle, height, mirrored)."""
-    layer = f'{side}.SilkS'
-    out = []
-
-    def shape(g, place):
-        kind = g[0].split('_')[1]
-        w = _width(g)
-        fill = _kid(g, 'fill')
-        filled = fill is not None and fill[1] in ('yes', 'solid')
-        if kind == 'line':
-            out.append(('seg', [place(_xy(_kid(g, 'start'))), place(_xy(_kid(g, 'end')))], w))
-        elif kind == 'arc':
-            out.append(('seg', [place(p) for p in _arc3(*(_xy(_kid(g, k)) for k in ('start', 'mid', 'end')))], w))
-        elif kind == 'circle':
-            c, e = place(_xy(_kid(g, 'center'))), place(_xy(_kid(g, 'end')))
-            out.append(('circle', c, math.dist(c, e), 0 if filled else w))
-        elif kind == 'rect':
-            (ax, ay), (bx, by) = _xy(_kid(g, 'start')), _xy(_kid(g, 'end'))
-            pts = [place(p) for p in ((ax, ay), (bx, ay), (bx, by), (ax, by), (ax, ay))]
-            out.append(('poly', pts) if filled else ('seg', pts, w))
-        elif kind == 'poly':
-            pts = [place(_xy(p)) for p in _kids(_kid(g, 'pts'), 'xy')]
-            out.append(('poly', pts) if filled else ('seg', pts + pts[:1], w))
-
-    def text(t, s, place):
-        if _kid(t, 'hide') or 'hide' in t or not s or s.startswith('${'):
-            return
-        tx, ty, angle = _at(t)
-        eff = _kid(t, 'effects')
-        h = float(_kid(_kid(eff, 'font'), 'size')[1])
-        j = _kid(eff, 'justify')
-        out.append(('text', s, place((tx, ty)), angle, h, bool(j and 'mirror' in j)))
-
-    for g in board()[1:]:
-        if isinstance(g, list) and g[0].startswith('gr_') and _kid(g, 'layer') and _kid(g, 'layer')[1] == layer:
-            shape(g, lambda p: p)
-    for _name, _ref, _side, (x, y, rot), f in footprints():
-        def place(p, x=x, y=y, rot=rot):
-            dx, dy = _rot(p[0], p[1], rot)
-            return x + dx, y + dy
-        for g in f[1:]:
-            if not isinstance(g, list) or not _kid(g, 'layer') or _kid(g, 'layer')[1] != layer:
-                continue
-            if g[0] in ('fp_line', 'fp_arc', 'fp_circle', 'fp_rect', 'fp_poly'):
-                shape(g, place)
-            elif g[0] in ('property', 'fp_text'):
-                text(g, g[2], place)
-    return out
+_PCB = Pcb(PCB, max_y=MAIN_MAX_Y, px_mm=PX_MM,
+           colours=dict(mask=MASK, copper=COPPER, pad=GOLD, silk=SILK, drill=DRILL))
+board, main_frame, footprints, pads = _PCB.board, _PCB.frame, _PCB.footprints, _PCB.pads
 
 
 def textures(out):
-    """pcb_top.png and pcb_bottom.png: each face as KiCad's top view draws it; returns its frame (KiCad mm)."""
-    from PIL import Image, ImageDraw, ImageFont
-    x0, y0, x1, y1 = main_frame()
-    x0, y0, x1, y1 = x0 - 0.5, y0 - 0.5, x1 + 0.5, y1 + 0.5
-    size = (int(round((x1 - x0) * PX_MM)), int(round((y1 - y0) * PX_MM)))
-    b = board()
-
-    def px(p):
-        return (p[0] - x0) * PX_MM, (p[1] - y0) * PX_MM
-
-    vias = [(_xy(_kid(v, 'at')), float(_kid(v, 'size')[1]), float(_kid(v, 'drill')[1])) for v in _kids(b, 'via')]
-    for face, side in (('top', 'F'), ('bottom', 'B')):
-        img = Image.new('RGB', size, MASK)
-        d = ImageDraw.Draw(img)
-
-        def line(pts, w, colour):
-            r = max(w * PX_MM / 2, 0.6)
-            q = [px(p) for p in pts]
-            d.line(q, fill=colour, width=max(1, int(round(2 * r))))
-            for cx, cy in q:
-                d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=colour)
-
-        def disc(c, r, colour):
-            (cx, cy), r = px(c), r * PX_MM
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=colour)
-
-        # its copper, under its mask
-        for z in _kids(b, 'zone'):
-            for fp in _kids(z, 'filled_polygon'):
-                if _kid(fp, 'layer')[1] == f'{side}.Cu':
-                    d.polygon([px(_xy(p)) for p in _kids(_kid(fp, 'pts'), 'xy')], fill=COPPER)
-        for s in _kids(b, 'segment'):
-            if _kid(s, 'layer')[1] == f'{side}.Cu':
-                line([_xy(_kid(s, 'start')), _xy(_kid(s, 'end'))], float(_kid(s, 'width')[1]), COPPER)
-        for c, dia, _drill in vias:
-            disc(c, dia / 2, COPPER)
-        # its pads, where its mask opens
-        for _name, _ref, _side, at, f in footprints():
-            for shape, c, rot, (w, h), drill, layers in pads(f, at):
-                if not any(lay in (f'{side}.Cu', '*.Cu') for lay in layers):
-                    continue
-                if shape == 'circle':
-                    disc(c, w / 2, GOLD)
-                elif shape == 'oval' or (shape == 'roundrect' and min(w, h) < 0.6):
-                    r = min(w, h) / 2
-                    a, e = _rot((w / 2 - r) if w > h else 0, (h / 2 - r) if h >= w else 0, rot)
-                    line([(c[0] - a, c[1] - e), (c[0] + a, c[1] + e)], 2 * r, GOLD)
-                else:
-                    corners = [_rot(sx * w / 2, sy * h / 2, rot) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                    d.polygon([px((c[0] + a, c[1] + e)) for a, e in corners], fill=GOLD)
-                if drill:
-                    disc(c, drill / 2, DRILL)
-        for c, _dia, drill in vias:
-            disc(c, drill / 2, DRILL)
-        # its silkscreen
-        for it in _silk(side):
-            if it[0] == 'seg':
-                line(it[1], it[2], SILK)
-            elif it[0] == 'poly':
-                d.polygon([px(p) for p in it[1]], fill=SILK)
-            elif it[0] == 'circle':
-                (cx, cy), r = px(it[1]), it[2] * PX_MM
-                if it[3]:
-                    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=SILK, width=max(1, int(round(it[3] * PX_MM))))
-                else:
-                    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=SILK)
-            else:
-                _kind, s, c, angle, h, mirror = it
-                font = ImageFont.load_default(size=max(6, int(round(h * PX_MM / 0.72))))
-                box = font.getbbox(s)
-                glyphs = Image.new('L', (box[2] + 4, box[3] + 4), 0)
-                ImageDraw.Draw(glyphs).text((2, 2), s, font=font, fill=255)
-                glyphs = glyphs.crop(glyphs.getbbox() or (0, 0, 1, 1))
-                if mirror:
-                    glyphs = glyphs.transpose(Image.FLIP_LEFT_RIGHT)
-                glyphs = glyphs.rotate(-angle if mirror else angle, expand=True, resample=Image.BICUBIC)
-                cx, cy = px(c)
-                img.paste(SILK, (int(round(cx - glyphs.width / 2)), int(round(cy - glyphs.height / 2))), glyphs)
-        img.save(os.path.join(out, f'pcb_{face}.png'))
-    return x0, y0, x1, y1
+    """pcb_top.png and pcb_bottom.png: each face as KiCad's top view draws it (ratasim/kicad_pcb.py; its board's own
+    texts left out); returns its frame (KiCad mm)."""
+    return _PCB.textures(out, 'pcb', texts=False)
 
 
 # ---- its parts ---------------------------------------------------------------------------------------------------

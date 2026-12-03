@@ -45,3 +45,35 @@ def maze_xml(maze):
     floor = (f'<geom name="floor" type="plane" pos="{_f(side / 2, side / 2, 0)}" size="{_f(side / 2 + 0.3, side / 2 + 0.3, 0.05)}" '
              f'material="floor" condim="3" friction="0.05 0.001 0.0001"/>')
     return floor + '\n'.join(geoms)
+
+
+def wire_xml(points, r_mm, rgba, cls, n=14):
+    """A cable through these control points (mm, its body's frame): a Bezier curve in n capsules of radius r_mm,
+    geoms of class cls (visual)."""
+    def at(t):
+        pts = [tuple(p) for p in points]
+        while len(pts) > 1:
+            pts = [tuple(a[i] + (b[i] - a[i]) * t for i in range(3)) for a, b in zip(pts, pts[1:])]
+        return pts[0]
+    curve = [at(k / n) for k in range(n + 1)]
+    return ''.join(f'<geom class="{cls}" type="capsule" fromto="{_f(*(v * MM for v in a + b))}" size="{r_mm * MM:.6g}" '
+                   f'rgba="{rgba}"/>' for a, b in zip(curve, curve[1:]))
+
+
+def torus_mesh_xml(name, big_mm, small_mm, nu=36, nv=10):
+    """A torus around x (an O-ring, a tyre's round edge): its mesh asset, its vertices and faces (mm to m)."""
+    import math
+    v, f = [], []
+    for i in range(nu):
+        a = 2 * math.pi * i / nu
+        for j in range(nv):
+            b = 2 * math.pi * j / nv
+            rr = big_mm + small_mm * math.cos(b)
+            v.append((small_mm * math.sin(b), rr * math.cos(a), rr * math.sin(a)))
+    for i in range(nu):
+        for j in range(nv):
+            a, b = i * nv + j, ((i + 1) % nu) * nv + j
+            c, d = ((i + 1) % nu) * nv + (j + 1) % nv, i * nv + (j + 1) % nv
+            f += [(a, b, c), (a, c, d)]
+    return (f'<mesh name="{name}" vertex="{" ".join(_f(*(c * MM for c in p)) for p in v)}" '
+            f'face="{" ".join(" ".join(map(str, t)) for t in f)}"/>')

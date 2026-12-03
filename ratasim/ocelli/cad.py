@@ -1,13 +1,14 @@
 """Ocelli's meshes from its KiCad file (the submodule external/ocelli, circuit_diagram/ocelli): its board, its outline
 from its Edge.Cuts (its encoders' two boards' blanks behind its rear edge left out: on the robot they stand by its
-front wheels), black as its photo; every footprint's 3D model as KiCad places it (KiCad's library, downloaded at
+front wheels), black as its photo, its top face drawn from its KiCad file (ratasim/kicad_pcb.py: its tracks and pour
+under its black mask, its pads tinned, its silkscreen white, as its photo); every footprint's 3D model as KiCad places it (KiCad's library, downloaded at
 build time as UKMARSBOT's: ukmarsbot/cad.py's placements, sources and tessellations), merged per colour, in the robot
 frame (mm). Its motors, their mounts, its wheels and gears, its battery: not in its KiCad file, its maker's Fusion 360
 model unpublished; drawn in model.py from its blog's drawings and its photo.
 
     python -m ratasim.ocelli.cad        # makes them again
 
-Writes MESHES/<n>.stl and MESHES/manifest.json: [{"file", "rgba", "parts"}].
+Writes MESHES/<n>.stl, MESHES/pcb_top.obj and .png, and MESHES/manifest.json: [{"file", "rgba", "parts"[, "texture"]}].
 """
 import json
 import os
@@ -20,6 +21,9 @@ from . import config as O
 MESHES = os.path.join(O.BUILD, 'meshes')
 BOARD_RGB = (24, 24, 26)                # its solder mask, black (its photo)
 LED_RGB = (40, 40, 42)                  # its emitters: KiCad's model is clear; its photo's are in black caps
+# Its top face's colours (its photo): a black mask, its copper a shade lighter under it, tinned pads, white silkscreen
+PCB_COLOURS = dict(mask=(22, 22, 24), copper=(40, 40, 43), pad=(196, 196, 192), silk=(236, 236, 232), drill=(8, 8, 8))
+PCB_PX_MM = 20
 
 
 def outline():
@@ -40,11 +44,12 @@ def outline():
     return out
 
 
-def _extrude(poly, z0, z1):
+def _extrude(poly, z0, z1, top=True):
     from ..ukmarsbot.model import _triangulate
     tris = []
     for a, b, c in _triangulate(poly):
-        tris.append([(*poly[a], z1), (*poly[b], z1), (*poly[c], z1)])
+        if top:
+            tris.append([(*poly[a], z1), (*poly[b], z1), (*poly[c], z1)])
         tris.append([(*poly[a], z0), (*poly[c], z0), (*poly[b], z0)])
     for i in range(len(poly)):
         p, q = poly[i - 1], poly[i]
@@ -78,9 +83,28 @@ def parts():
     return out
 
 
+def board_top(out):
+    """pcb_top.png, its top face from its KiCad file, and pcb_top.obj, that face (its outline at its top) with UVs on
+    it; its manifest's entry."""
+    from ..kicad_pcb import Pcb
+    from ..ukmarsbot.model import _triangulate
+    fx0, fy0, fx1, fy1 = Pcb(O.KICAD_PCB, px_mm=PCB_PX_MM, colours=PCB_COLOURS).textures(out, 'pcb')
+    poly = outline()
+    with open(os.path.join(out, 'pcb_top.obj'), 'w') as f:
+        for x, y in poly:
+            f.write(f'v {x:.4f} {y:.4f} {O.BOARD_TOP_MM:.4f}\n')
+        for x, y in poly:                   # KiCad's x along our y, its y along our x (config.to_robot)
+            kx, ky = y + O.ORIGIN_KICAD[0], x + O.ORIGIN_KICAD[1]
+            f.write(f'vt {(kx - fx0) / (fx1 - fx0):.5f} {1 - (ky - fy0) / (fy1 - fy0):.5f}\n')
+        for t in _triangulate(poly):
+            a, b, c = (i + 1 for i in t)
+            f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
+    return {'file': 'pcb_top.obj', 'rgba': [1, 1, 1, 1], 'parts': ['board top'], 'texture': 'pcb_top.png'}
+
+
 def build(out=MESHES):
     from ..zorobot.cad import write_stl
-    groups = {BOARD_RGB: [('board', _extrude(outline(), O.BOARD_Z_MM, O.BOARD_TOP_MM))]}
+    groups = {BOARD_RGB: [('board', _extrude(outline(), O.BOARD_Z_MM, O.BOARD_TOP_MM, top=False))]}
     for ref, name, rgb, t in parts():
         groups.setdefault(rgb, []).append((f'{ref} {name}', t))
     os.makedirs(out, exist_ok=True)
@@ -90,6 +114,7 @@ def build(out=MESHES):
         write_stl(os.path.join(out, f), np.concatenate([t for _, t in items]))
         manifest.append({'file': f, 'rgba': [round(c / 255, 3) for c in rgb] + [1],
                          'parts': sorted({n for n, _ in items})})
+    manifest.append(board_top(out))
     json.dump(manifest, open(os.path.join(out, 'manifest.json'), 'w'), indent=1)
     print(f'Ocelli: {sum(len(v) for v in groups.values())} pieces, {len(manifest)} meshes in {out}')
     return out
@@ -98,7 +123,8 @@ def build(out=MESHES):
 def ensure(out=MESHES):
     """The meshes' directory, made first if missing or older than this file, config.py or its board."""
     m = os.path.join(out, 'manifest.json')
-    sources = [__file__, O.__file__, O.KICAD_PCB]
+    from .. import kicad_pcb
+    sources = [__file__, O.__file__, O.KICAD_PCB, kicad_pcb.__file__]
     if os.path.exists(m) and os.path.getmtime(m) >= max(map(os.path.getmtime, sources)):
         return out
     try:
