@@ -232,7 +232,8 @@ the floor.
 By [Team Raiju](https://raiju.team/robot/fujin/v1) ([marcoabensur](https://github.com/marcoabensur),
 [d-nery](https://github.com/d-nery), [sadikneipp](https://github.com/sadikneipp)) ·
 [team-raiju/fujin](https://github.com/team-raiju/fujin) (no licence file: nothing of it is copied here, everything is
-made from the submodule at build time)
+made from the submodule at build time). No licence is published: this development belongs to its authors, licence
+unknown.
 
 - **Firmware:** `external/fujin/firmware` at its makers' last commit (29543c8, 2026-10-16, four after its `RCX_2026` tag), C++23: its application (main loop, state machine,
   services, flood fill, movement profiles and control) compiled unchanged, its `main()` renamed. Its firmware is split
@@ -359,7 +360,7 @@ photodiodes), an MPU6500 gyro and accelerometer, a buzzer, a button and four LED
 
 By [Green Ye](https://micromouseusa.com) for UCLA IEEE's micromouse programme ·
 [Project Futura](https://micromouseusa.com/?page_id=1342) (no licence given; no repository: its files are its page's
-downloads)
+downloads). No licence is published: this development belongs to its author, licence unknown.
 
 The kit mouse of Project Futura (2014): a pre-made mouse lent to UCLA IEEE's returning members, to learn the software
 on it before making their own. Its page gives its firmware template, its schematic (V1.1), its Gerber files, its
@@ -492,7 +493,7 @@ By the [UK Micromouse and Robotics Society](https://ukmars.org/projects/ukmarsbo
 <img src="images/robots/gamusino.jpg" width="220" align="right">
 
 By [turmandreams](https://github.com/turmandreams) · [turmandreams/gamusino](https://github.com/turmandreams/gamusino)
-(no licence file)
+(no licence file; its author allows Ratasim to use it)
 
 - **Model:** the Blender export in its repository (`external/gamusino/gamusino_3d/gamusino.glb`), read at build time
   (`ratasim/gamusino/cad.py`): its parts per body and material, its PCB's silkscreen as a texture, its fabrication
