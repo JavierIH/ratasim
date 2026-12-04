@@ -90,8 +90,8 @@ cells of 180 mm).
 
 Each robot's firmware comes from its own repository, a submodule of `external/` pinned to a commit (Futura's, which
 has none, from its page at build time, pinned by its hash); its authors are credited in [robots.md](docs/robots.md),
-with what was taken from where. Which of them reach the goal of the OSHWDEM 2026 maze, in which mode and in what
-time: [oshwdem2026.md](docs/oshwdem2026.md).
+with what was taken from where. Which of them reach the goal in the simulator, in its default maze, in which mode and in
+what time: [simulated-times.md](docs/simulated-times.md).
 
 ## Getting started
 

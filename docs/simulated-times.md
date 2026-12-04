@@ -1,8 +1,10 @@
-# The OSHWDEM 2026 maze: who reaches the goal
+# Simulated times: who reaches the goal
 
-Every robot in ratasim, each of its modes, in the OSHWDEM 2026 maze (`ratasim ROBOT --maze oshwdem2026`, as its
-makers start it, its default seed), measured on 2026-12-04 (main at 53b5392). For each robot that reaches the goal,
-its best mode: the fastest run that reaches it. Sorted by that run's time.
+Every robot in ratasim, each of its modes, in the simulator, in its default maze (`ratasim ROBOT --maze oshwdem2026`,
+a copy of that contest's maze layout; as its makers start it, its default seed), measured on 2026-12-04 (main at
+53b5392). These are the simulator's times, not a contest's: none of these runs took place at OSHWDEM or at any other
+event, and they say nothing of how the real robots did there. For each robot that reaches the goal, its best mode:
+the fastest run that reaches it. Sorted by that run's time.
 
 The time is the stopwatch's (`ratasim/stopwatch.py`): from the robot leaving the start cell to it entering a goal
 cell, as a contest's timer takes it. A speed run's time is that run's alone, after its own search (its search's time
