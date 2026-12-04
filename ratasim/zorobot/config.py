@@ -39,24 +39,19 @@ IR_SENSORS = {          # firmware index: (x, y), direction
     'SR': (3, (-14.10, 42.93), 37.1),
 }
 # Its side sensors where its CAD has them. Its firmware takes a side wall as lost when the side distance passes 115 mm
-# (SENSOR_SIDE_DETECTION) and then counts its axle 116 mm (right) and 110 (left) before the end of the cell
-# (run_straight, LEFT/RIGHT_WALL_LOSS_TO_SENSING_POINT_DISTANCE, measured on the robot by its makers). As the CAD has
-# them they lose a wall's end, standing still, with the axle 111 (right) and 115.5 mm (left) before it (+-2 deg give
-# the makers' numbers exactly; their beam's width does not move it, 3 mm a degree does), and the searches reach the
-# goal in every maze tried (ratasim matrix, 7 mazes); +-2 deg broke one (OSHWDEM 2026's).
+# (SENSOR_SIDE_DETECTION) and then counts its axle 116 mm before the end of the cell (run_straight,
+# WALL_LOSS_TO_SENSING_POINT_DISTANCE at 1056343; its later firmware, 116 right and 110 left, measured on the robot by
+# its makers). As the CAD has them they lose a wall's end, standing still, with the axle 111 (right) and 115.5 mm
+# (left) before it, and the searches reach the goal in every maze tried (ratasim matrix, 7 mazes, its later firmware).
 SIDE_FORWARD_DEG = {'SL': float(os.environ.get('ZOROBOT_SL_FORWARD_DEG', '0')),
                     'SR': float(os.environ.get('ZOROBOT_SR_FORWARD_DEG', '0'))}
 for _n, _s in (('SL', -1), ('SR', 1)):
     IR_SENSORS[_n] = IR_SENSORS[_n][:2] + (IR_SENSORS[_n][2] + _s * SIDE_FORWARD_DEG[_n],)
-# Its side sensors seeing from where it will be this much later (s). Its firmware since 2026 lets go of a wall 6-8 ms
-# after its reading crosses (WALL_DETECT_RELEASE_COUNT, an EMA, a median of three: c83c6e6, 18e21af): about 9 mm a m/s
-# in the simulator, which at its runs' 2 m/s put the losses at 90 and 97 mm and began its turns late (its 90 deg
-# turns to the right ended 23-34 mm outside; ratasim turns). With the same firmware the real robot's turns end centred
-# with 110/116: it does not lose those mm at speed, or sees the ends earlier, as KOGUMA's maker measured on his (6 mm
-# a m/s, its cause unknown to him: ratasim/koguma/config.py, MEASURED_SIDE_LEAD_S). 8 ms, its firmware's delay: its
-# turns' exits 16 to 8.9 mm rms (219 turns, 7 mazes, speeds 1-3) and its speed runs on known mazes at the goal in 25
-# of 63 (7 mazes, speeds 1-3, seeds 1-3; 12 before); 6 ms (KOGUMA's) a little fewer.
-SIDE_LEAD_S = float(os.environ.get('ZOROBOT_SIDE_LEAD_S', '0.008'))
+# Its side sensors seeing from where it will be this much later (s). Its later firmware (c83c6e6, 18e21af) lets go of
+# a wall 6-8 ms after its reading crosses (WALL_DETECT_RELEASE_COUNT, an EMA, a median of three), and with it the
+# real robot's turns still end centred: with that firmware its side sensors saw 8 ms ahead here (its turns' exits 16
+# to 8.9 mm rms in 7 mazes). Its firmware at 1056343 lets go of a wall as soon as its reading crosses: none.
+SIDE_LEAD_S = float(os.environ.get('ZOROBOT_SIDE_LEAD_S', '0'))
 IR_Z_MM = 2.66              # the emitters' height over the axle (11.75 over the board)
 BOARD_FRONT_MM = 51.23      # the board's outline from the axle: a semicircle in front
 TIRE_CAD_RADIUS_MM = 11.56  # less than the firmware's 12.44 (below): the visual tire is scaled to it

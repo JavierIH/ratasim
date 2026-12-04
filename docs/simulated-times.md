@@ -3,8 +3,9 @@
 Every robot in ratasim, each of its modes, in the simulator, in its default maze (`ratasim ROBOT --maze oshwdem2026`,
 a copy of that contest's maze layout; as its makers start it, its default seed), measured on 2026-12-04 (main at
 53b5392). These are the simulator's times, not a contest's: none of these runs took place at OSHWDEM or at any other
-event, and they say nothing of how the real robots did there. For each robot that reaches the goal, its best mode:
-the fastest run that reaches it. Sorted by that run's time.
+event, and they say nothing of how the real robots did there. ZoroBot3 measured again the same day with its firmware
+back at 1056343 (2026-03; with its makers' latest, 8b71701, its best was 7.81 s, at speed 1). For each robot that
+reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
 
 The time is the stopwatch's (`ratasim/stopwatch.py`): from the robot leaving the start cell to it entering a goal
 cell, as a contest's timer takes it. A speed run's time is that run's alone, after its own search (its search's time
@@ -14,8 +15,8 @@ between runs is not one).
 
 | # | Robot | Best mode | Time | Its search | That run |
 |---:|---|---|---:|---:|---|
-| 1 | KOGUMA-CHAN Mk3 | mode 0 No.9: its search with its fan, then its fastest run (`--number 9`) | **6.52 s** | 49.7 s | grazes a post (10, 9) by the goal |
-| 2 | ZoroBot3 | its exploration, then its speed run at speed 1 (`--run --speed 1`) | **7.81 s** | 73.8 s | clean (its exploration grazes 12 walls) |
+| 1 | ZoroBot3 | its exploration, then its speed run at speed 5 (`--run`, its makers' menu) | **5.13 s** | 64.2 s | grazes a post (9, 9) by the goal (its exploration grazes 12 walls) |
+| 2 | KOGUMA-CHAN Mk3 | mode 0 No.9: its search with its fan, then its fastest run (`--number 9`) | **6.52 s** | 49.7 s | grazes a post (10, 9) by the goal |
 | 3 | Fujin | its medium search, then its medium speed run with diagonals (`--mode medium --run --run-speed medium --run-mode diagonals`) | **8.97 s** | 66.6 s | clean (its search grazes one wall) |
 | 4 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
 | 5 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
@@ -45,9 +46,9 @@ reaches the goal is 156.4 s after it first left its start cell (75.0 s from its 
 | | No.8 (its slalom search, then its fastest run) | its search 86.6 s; its fastest run stopped by its fail-safe at (9, 0) |
 | | No.9, 10, 12 (its search with its fan, then its fastest run) | 6.52 s, 6.53 s, 6.57 s (its searches 49.7, 48.2, 47.9 s); each grazes the post (10, 9) by the goal (No.10 also (4, 4)) |
 | | No.11 (as 10, its fastest run 4 times) | its search 48.0 s; its first fastest run stopped by its fail-safe at (9, 0) |
-| ZoroBot3 | its exploration, then its speed run at speed 1 with diagonals | 7.81 s (its exploration 73.8 s) |
-| | at speed 1 with turns of 90 and 180 deg (`--solve 0`); at speeds 2, 3, 4, 5 either way | its exploration only: its speed runs end on walls and posts |
-| | `--known`, speeds 1 to 5, either way | none reach it (speed 1: a post at (10, 1)) |
+| ZoroBot3 | its exploration, then its speed run with diagonals at speed 5 / 4 | 5.13 s / 5.57 s (its exploration 64.2 s) |
+| | at speeds 1, 2, 3 | its exploration only: its speed runs end on a post, (13, 1) or (15, 4) |
+| | `--known --speed 5` | 5.12 s |
 | Fujin | its search: slow / medium / fast | 104.9 s / 66.6 s / hits a wall at 17 s |
 | | its medium search, then its speed run: slow (smooth, diagonals, time) | 21.74 s, 21.24 s, 21.24 s |
 | | medium (smooth, diagonals, time) | 9.36 s, 8.97 s, 8.99 s |

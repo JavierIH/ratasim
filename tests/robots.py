@@ -183,8 +183,8 @@ def zorobot(full):
     if not full:
         return short(['zorobot'], SHORT_S['zorobot'], clean=False, started='started: True')
     fails = []
-    # its speed run at speed 1 (normal): at 2-5 it ends on a post in OSHWDEM 2026 (docs/robots.md, ZoroBot3's Open)
-    out = run(['zorobot', '--headless', '--maze', MAZE, '--speed', '1', '--max-s', '400']
+    # its speed run at speed 5 (haki), its makers' at OSHWDem 2026; at 1-3 it ends on a post there (docs/robots.md)
+    out = run(['zorobot', '--headless', '--maze', MAZE, '--max-s', '400']
               + ([] if SEARCH_ONLY else ['--run']))
     common(out, fails, clean=False)
     if 'started: True' not in out:
