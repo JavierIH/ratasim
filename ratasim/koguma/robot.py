@@ -275,7 +275,8 @@ class KRobot(MazeBody):
         return self.fw.state
 
     def leds(self):
-        """Its LEDs: LED1..LED8 (bits 0-7), its front LEDs (8-11), its emitters (12-13)."""
+        """Its LEDs as they look (kchip.c: each lit if on for half of the last whole ms): LED1..LED8 (bits 0-7), its
+        front LEDs (8-11); its emitters (12-13) as they are."""
         return self.fw.lib.ksim_leds()
 
     def shows(self):

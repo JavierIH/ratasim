@@ -206,6 +206,7 @@ static int switch_pressed;
 
 // ---- GPIO -------------------------------------------------------------------------------------------------------------
 static void gpio_changed(GPIO_TypeDef *port, uint16_t pins, uint32_t before);
+static void leds_track(void);
 
 void HAL_GPIO_Init(GPIO_TypeDef *port, GPIO_InitTypeDef *init) {
   for (int pin = 0; pin < 16; pin++) {
@@ -433,6 +434,7 @@ static uint8_t imu_byte(uint8_t out) {
 
 static void gpio_changed(GPIO_TypeDef *port, uint16_t pins, uint32_t before) {
   uint32_t now = port->ODR;
+  leds_track();
   struct { GPIO_TypeDef *p; uint16_t pin; int enc; } cs[3] = {{ENC_L_PORT, ENC_L_PIN, 0}, {ENC_R_PORT, ENC_R_PIN, 1}, {IMU_PORT, IMU_PIN, 2}};
   for (int k = 0; k < 3; k++) {
     if (port != cs[k].p || !(pins & cs[k].pin)) continue;
@@ -673,8 +675,8 @@ double ksim_buzzer(void) {
   return 90e6 / ((double)t->PSC + 1) / ((double)t->ARR + 1);
 }
 // LED1..LED8 (PB12-15, PB4-7) in bits 0-7, the front LEDs LEDF1..LEDF4 (PA3, PC15, PC14, PC13) in 8-11, the
-// emitters (PA1: FL and R, PA0: L and FR) in 12-13
-uint32_t ksim_leds(void) {
+// emitters (PA1: FL and R, PA0: L and FR) in 12-13: as its pins are now
+static uint32_t leds_raw(void) {
   static const uint16_t b[8] = {GPIO_PIN_12, GPIO_PIN_13, GPIO_PIN_14, GPIO_PIN_15, GPIO_PIN_4, GPIO_PIN_5, GPIO_PIN_6, GPIO_PIN_7};
   uint32_t out = 0;
   for (int i = 0; i < 8; i++)
@@ -686,6 +688,45 @@ uint32_t ksim_leds(void) {
   if (GPIOA->ODR & GPIO_PIN_1) out |= 1u << 12;
   if (GPIOA->ODR & GPIO_PIN_0) out |= 1u << 13;
   return out;
+}
+// Its LEDs as they look: each lit if it was on for half of the last whole millisecond or more. Its main loop clears
+// LED1-8 and sets them again on every pass (UI.c: LED_program_number, LED_program_mode), each write a HAL call that may
+// end the firmware's turn: its pins, read between two of them, show its number half written. Its emitters' bits
+// (12-13) as they are now.
+#define LED_SEEN_NS 1000000ull
+static uint32_t led_raw, led_seen;
+static uint64_t led_since_ns, led_window_ns, led_on_ns[12];   // led_raw since led_since_ns; each one's time on in its window
+static void leds_account(uint64_t t) {
+  for (int i = 0; i < 12; i++)
+    if (led_raw & (1u << i)) led_on_ns[i] += t - led_since_ns;
+  led_since_ns = t;
+}
+static void leds_roll(void) {   // close the whole windows up to now; led_raw has not changed since led_since_ns
+  if (now_ns - led_window_ns < LED_SEEN_NS) return;
+  led_window_ns += LED_SEEN_NS;
+  leds_account(led_window_ns);
+  led_seen = 0;
+  for (int i = 0; i < 12; i++) {
+    if (2 * led_on_ns[i] >= LED_SEEN_NS) led_seen |= 1u << i;
+    led_on_ns[i] = 0;
+  }
+  if (now_ns - led_window_ns >= LED_SEEN_NS) {   // whole windows after it with nothing changed
+    led_seen = led_raw & 0xFFFu;
+    led_window_ns += (now_ns - led_window_ns) / LED_SEEN_NS * LED_SEEN_NS;
+    led_since_ns = led_window_ns;
+  }
+}
+static void leds_track(void) {
+  uint32_t raw = leds_raw();
+  if (raw == led_raw) return;
+  leds_roll();
+  leds_account(now_ns);
+  led_raw = raw;
+}
+uint32_t ksim_leds(void) {
+  leds_track();
+  leds_roll();
+  return led_seen | (led_raw & 0x3000u);
 }
 uint32_t ksim_console(char *buffer, uint32_t size) {
   uint32_t n = tx_len < size ? tx_len : size;
