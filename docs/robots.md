@@ -615,9 +615,10 @@ By [Bulebots](https://github.com/Bulebots) (the Bulebule contributors) ·
 - **Sensors:** its four IR pairs where its model puts them; the light back is its own calibration (`config.h`)
   inverted for the distance each ray of the beam would read (five rays across a gaussian beam: a wall that fills it
   reads as calibrated, a post that fills part of it farther), with noise; its gyro at 16.4 LSB per deg/s, with noise.
-- **Physics, assumed (nothing measured):** 110 g, its centre of mass 4 mm ahead of its axles; Faulhaber 15 mm
-  coreless motors (its docs name the maker and the IE2-512 encoders, not the motor): a 6 V one, 10 000 rpm free and
-  1.5 A stall at 6 V, on its 9 V converters; its 15:60 gears; tire friction 1.0; a 1S battery at 3.9 V.
+- **Motors** (its docs, `docs/source/building.rst`): a pair of Faulhaber 1524B009SR with IE2-512 encoders, their
+  makers' figures at their 9 V: 10.6 Ω, 10 000 rpm free at 9 mA (8.5 mN·m/A); on its 9 V converters, its 15:60 gears.
+- **Physics, assumed (nothing measured):** 110 g, its centre of mass 4 mm ahead of its axles; its tires' friction
+  1.0 (Slot.it PT18, its docs: "suitable for smooth and clean surfaces"); a 1S battery at 3.9 V.
 - **Run:** `ratasim bulebule --maze oshwdem2026 [--run] [--force-steps 3] [--erase-flash] [--console] [--record
   out.mp4]`: started as its makers do (`main.c`, mmlib's `hmi.c`), with its button and a hand: a press wakes it; with
   a maze saved, a short one reuses it (a run), a long one discards it; a long one picks the classic goal, short
@@ -627,7 +628,11 @@ By [Bulebots](https://github.com/Bulebots) (the Bulebule contributors) ·
   in 102 s, its path saved.
 - **Open:** in its turns at speed its four wheels slide outwards (a skid-steer pulling 0.46 g on the assumed grip):
   each turn ends some 10 mm off its line. Exploring, its walls bring it back; its speed run's diagonals (`--run`)
-  have no walls to follow, and it touches a post and stops (its own collision detection) on its way to the goal.
+  have no walls to follow, and it touches a post and stops (its own collision detection) on its way to the goal: at
+  its boot's 0.25 N on post (10, 1) at 23.5 s, at 0.15 and 0.2 N (its turns slower) later, on posts (4, 3) and
+  (4, 4). Its gyro keeps its heading on its plan (traced: within 0.1° after its last turn); its position drifts, its
+  centre sliding out some 6° in each turn (as a skid-steer does: its axles 22.3 mm apart, a turn of 100 mm radius).
+  How much is its tires' (their grip, their stiffness): not published.
   Exploring, it touches its start cell's back wall once, reversing into its start position.
 
 ## NezumiBot

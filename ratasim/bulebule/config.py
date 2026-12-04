@@ -60,16 +60,19 @@ MOTOR_Z = AXLE_Z + MOTOR_SHIFT      # its motors' axis
 PCB_TOP = MOTOR_Z - MOUNT[2] / 2    # the mounts stand on the board
 PCB_BOTTOM = PCB_TOP - PCB_THICK    # 3.25 mm over the floor
 
+# ---- Its motors ------------------------------------------------------------------------------------------------
+# Its motors: a pair of Faulhaber 1524B009SR with IE2-512 encoders (its docs, docs/source/building.rst: "Motors and
+# encoders"), their makers' figures at 22 C and their 9 V: 10.6 ohm, 10 000 rpm free at 9 mA. Driven from its 9 V
+# converters
+MOTOR_KE = (9.0 - 0.009 * 10.6) / (10000 * 2 * math.pi / 60)    # V s/rad = N m/A: 8.50 mN m/A
+MOTOR_R_OHM = 10.6
+MOTOR_FRICTION_NM = MOTOR_KE * 0.009                            # its free current's torque
+MOTOR_ROTOR_INERTIA = 6.5e-8                    # kg m^2 (Faulhaber's 1524 SR: 0.65 g cm^2)
+
 # ---- Assumed (nothing measured) ---------------------------------------------------------------------------------
 TIRE_FRICTION = 1.0
 BATTERY = (38.0, 30.0, 8.0)         # a LiPo on its motors (photos); 1S by its firmware's limits (3.3 V)
 BATTERY_V = 3.9                     # read by ADC2 through its divider by 2 (voltage.c)
-# Its motors: Faulhaber 15 mm coreless with IE2-512 encoders (its docs name the maker and the encoder, not the
-# motor): a 6 V one, 10 000 rpm free and 1.5 A stall at 6 V, 30 mA free; driven from its 9 V converters.
-MOTOR_KE = 6.0 / (10000 * 2 * math.pi / 60)    # V s/rad
-MOTOR_R_OHM = 6.0 / 1.5
-MOTOR_FRICTION_NM = MOTOR_KE * 0.030
-MOTOR_ROTOR_INERTIA = 6.5e-8                    # kg m^2
 GEAR_EFFICIENCY = 0.8
 # Its IR pairs: lit minus dark, its calibration inverted for each ray's hit (the distance its firmware would give
 # it), the beam's mean: a wall filling the beam reads as its calibration says, a post less, as it fills less of it
