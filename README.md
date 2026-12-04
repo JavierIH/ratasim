@@ -373,10 +373,10 @@ Ratasim is free software under the GNU General Public License v3 or later (`LICE
 robot keeps its authors' licence, as below, and what is a submodule or is downloaded at build time is not relicensed.
 
 Every robot belongs to its authors (above); their repositories are submodules and nothing of them is copied here.
-ZoroBot3, Bulebule and NezumiBot are GPLv3; Gamusino's, Fujin's, KERISE v1's and KOGUMA's repositories carry no licence (Gamusino's, KERISE's and KOGUMA's authors allow Ratasim to use them; Fujin's and Futura's development belongs to their authors, licence unknown); Perenquén's design is CC BY-SA
+ZoroBot3, Bulebule and NezumiBot are GPLv3; Gamusino's, Fujin's, KERISE v1's and KOGUMA's repositories carry no licence, nor does Futura's page (their authors allow Ratasim to use them); Perenquén's design is CC BY-SA
 4.0 (Javier Baliñas), its firmware and its library aversive4dspic (Droids Corporation, Microb Technology, Eirbot,
 Eurobotics Engineering) GPLv2+; Gamusino's gyro library, STM32duino LSM6DSR (STMicroelectronics, BSD-3), is
-downloaded at build time. Futura's page (Green Ye, micromouseusa.com) gives no licence: its firmware template, its
+downloaded at build time. From Futura's page (Green Ye, micromouseusa.com), its firmware template, its
 controller sample, its board's Gerber files and its printed parts are downloaded at build time, pinned by their
 SHA-256, and stay out of git; ST's library is not used
 (`ratasim/futura/fw` simulates the part of its API the template calls). Fujin's team's photos of its board
