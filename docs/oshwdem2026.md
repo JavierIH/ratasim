@@ -1,60 +1,75 @@
 # The OSHWDEM 2026 maze: who reaches the goal
 
 Every robot in ratasim, each of its modes, in the OSHWDEM 2026 maze (`ratasim ROBOT --maze oshwdem2026`, as its
-makers start it, its default seed), measured on 2026-12-03 (main at 4041772). For each robot that reaches the goal,
+makers start it, its default seed), measured on 2026-12-04 (main at 53b5392). For each robot that reaches the goal,
 its best mode: the fastest run that reaches it. Sorted by that run's time.
 
 The time is the stopwatch's (`ratasim/stopwatch.py`): from the robot leaving the start cell to it entering a goal
 cell, as a contest's timer takes it. A speed run's time is that run's alone, after its own search (its search's time
-is given apart). No robot here is given the maze beforehand (`--known` runs are left out). Wall touches are the
-simulator's contacts with walls and posts during that run (a robot resting against its start cell's back wall
+is given apart). No robot here is given the maze beforehand (`--known` runs, below, do no better). Wall touches are
+the simulator's contacts with walls and posts during that run (a robot resting against its start cell's back wall
 between runs is not one).
 
 | # | Robot | Best mode | Time | Its search | That run |
 |---:|---|---|---:|---:|---|
-| 1 | KOGUMA-CHAN Mk3 | mode 0 No.9: its search with its fan, then its fastest run | **6.52 s** | 49.7 s | grazes a post (10, 9) by the goal |
-| 2 | ZoroBot3 | its exploration, then its speed run at speed 1 (`--run --speed 1`) | **7.81 s** | 73.8 s | clean (its exploration grazes 15 walls) |
-| 3 | Fujin | its medium search, then its medium speed run with diagonals | **8.97 s** | 66.6 s | clean (its search grazes one wall) |
-| 4 | Ratatron | its search, then race 2.6 RACE | **25.13 s** | 122.5 s | clean |
-| 5 | KERISE v1 | its search, then its two runs more (its third run) | **34.56 s** | 84.3 s | clean |
-| 6 | Bulebule | its exploration | **71.15 s** | 71.1 s | clean |
-| 7 | NezumiBot | its wall following, the left wall (`--hand left`) | **110.15 s** | | grazes 2 posts |
-| 8 | UKMARSBOT | function 2: its search | **125.26 s** | 125.3 s | grazes 2 walls |
-| 9 | Perenquén | its wall following, the left wall (`--side left`) | **156.4 s** ¹ | | grazes walls and posts 11 times |
-| 10 | MMkit | its search (selector SEL1 high) | **258.45 s** | 258.5 s | clean |
+| 1 | KOGUMA-CHAN Mk3 | mode 0 No.9: its search with its fan, then its fastest run (`--number 9`) | **6.52 s** | 49.7 s | grazes a post (10, 9) by the goal |
+| 2 | ZoroBot3 | its exploration, then its speed run at speed 1 (`--run --speed 1`) | **7.81 s** | 73.8 s | clean (its exploration grazes 12 walls) |
+| 3 | Fujin | its medium search, then its medium speed run with diagonals (`--mode medium --run --run-speed medium --run-mode diagonals`) | **8.97 s** | 66.6 s | clean (its search grazes one wall) |
+| 4 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
+| 5 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
+| 6 | Bulebule | its exploration at 0.40 N (`--force-steps 6`) | **57.25 s** | 57.2 s | clean |
+| 7 | Perenquén | its wall following, the left wall (`--side left`) | **65.0 s** ² | | grazes 2 walls and a post |
+| 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **110.0 s** | | grazes a post (its second time there; its first 110.15 s, 2 posts) |
+| 9 | UKMARSBOT | function 2: its search | **125.26 s** | 125.3 s | grazes 2 walls |
+| 10 | MMkit | its search (selector SEL1 high) | **258.45 s** | 258.5 s | clean ³ |
 
-¹ It goes back through its start cell twice on the way, and the stopwatch starts again each time (its third run
-reaches the goal in 75.0 s): 156.4 s is from its first start.
+¹ After its search, each of its runs faster than the one before: 41.37, 34.56, 31.10, 29.61 and 29.16 s; the next
+one cut by the time limit (below), at 481 s simulated.
+
+² A wall follower: on and on along the left wall, back through its start cell (the stopwatch starts again there) and
+through the goal. 65.0 s is its fifth time from its start cell to the goal, at 480 s simulated. The first time it
+reaches the goal is 156.4 s after it first left its start cell (75.0 s from its third time through it), the second
+85.5 s.
+
+³ Its runs after its search not reached within the time limit: it reaches the goal at 262 s simulated, after about
+7 min, and its way back is cut. On 2026-12-03 its runs lost themselves (their firmware does not steer by the walls).
 
 ## Each robot's modes
 
 | Robot | Mode | At the goal |
 |---|---|---|
 | KOGUMA-CHAN Mk3 | No.1, 2, 3 (its slalom search, 500 mm/s, no fan) | 86.6 s |
-| | No.4, 5, 6, 7, 11 (its search with its fan, 1000 mm/s) | 47.9 to 50.0 s |
-| | No.8 (its slalom search, then its fastest run) | its search 86.6 s; its fastest run does not reach it |
-| | No.9, 10, 12 (its search with its fan, then its fastest run) | 6.52 s, 6.53 s, 6.57 s (its searches 47.9 to 49.7 s); a post grazed |
-| ZoroBot3 | its exploration, then its speed run at speed 1 | 7.81 s (its exploration 73.8 s) |
-| | the same at speeds 2, 3, 4, 5 | its exploration only: its speed runs hit walls |
-| Fujin | its search: slow / medium / fast | 104.9 s / 66.6 s / hits a wall at 20 s |
-| | its medium search, then its speed run: slow (diagonals, smooth) | 21.24 s, 21.74 s |
-| | medium (diagonals, smooth) | 8.97 s, 9.36 s |
-| | fast, super (diagonals, smooth) | do not reach it |
+| | No.4, 5, 6, 7 (its search with its fan, 1000 mm/s) | 47.9 to 50.0 s |
+| | No.8 (its slalom search, then its fastest run) | its search 86.6 s; its fastest run stopped by its fail-safe at (9, 0) |
+| | No.9, 10, 12 (its search with its fan, then its fastest run) | 6.52 s, 6.53 s, 6.57 s (its searches 49.7, 48.2, 47.9 s); each grazes the post (10, 9) by the goal (No.10 also (4, 4)) |
+| | No.11 (as 10, its fastest run 4 times) | its search 48.0 s; its first fastest run stopped by its fail-safe at (9, 0) |
+| ZoroBot3 | its exploration, then its speed run at speed 1 with diagonals | 7.81 s (its exploration 73.8 s) |
+| | at speed 1 with turns of 90 and 180 deg (`--solve 0`); at speeds 2, 3, 4, 5 either way | its exploration only: its speed runs end on walls and posts |
+| | `--known`, speeds 1 to 5, either way | none reach it (speed 1: a post at (10, 1)) |
+| Fujin | its search: slow / medium / fast | 104.9 s / 66.6 s / hits a wall at 17 s |
+| | its medium search, then its speed run: slow (smooth, diagonals, time) | 21.74 s, 21.24 s, 21.24 s |
+| | medium (smooth, diagonals, time) | 9.36 s, 8.97 s, 8.99 s |
+| | fast, super (smooth, diagonals, time) | do not reach it |
+| | its slow search, then its speed run with diagonals: medium / fast, super | 8.99 s / do not reach it |
+| | `--known`: slow, medium (smooth, diagonals, time) / fast, super | 21.77, 21.20, 21.30 s; 9.37, 9.01, 9.01 s / do not reach it |
 | Ratatron | its search | 122.5 s |
-| | then race 2.1 LEFT FOLLOWER / 2.2 RIGHT FOLLOWER | 133.3 s / does not reach it |
+| | then race 2.1 LEFT FOLLOWER / 2.2 RIGHT FOLLOWER (three times to the goal in 900 s) | 133.1 to 133.3 s / 171.8 to 172.3 s |
 | | race 2.3 NO CURVES / 2.4 SAFE RACE / 2.5 MID RACE / 2.6 RACE | 45.64 s / 32.77 s / 26.99 s / 25.13 s |
-| KERISE v1 | its search, then two runs more | 84.3 s, 41.37 s, 34.56 s |
-| Bulebule | its exploration | 71.15 s |
-| | its run on the path it saved (`--run`) | does not reach it: a post at (10, 1) |
-| NezumiBot | its wall following, left / right | 110.15 s / 157.0 s (its second run, after 16 touches) |
-| UKMARSBOT | function 2, its search / function 3, its left wall follower | 125.26 s / 137.9 s ² |
-| Perenquén | its wall following, left / right | 156.4 s / does not reach it in 300 s |
-| MMkit | its search, then its run with turns on the spot and its smooth run | its search 258.45 s; its runs lose themselves (their firmware does not steer by the walls) |
+| KERISE v1 | its search, then its runs | 84.3 s, then 41.37, 34.56, 31.10, 29.61, 29.16 s (the last grazes 3 walls) |
+| Bulebule | its exploration at 0.25 N (its boot's), 0.30, 0.35, 0.40 N (`--force-steps 3` to `6`) | 71.15 s, 65.62 s, 61.33 s, 57.25 s |
+| | at 0.45, 0.50, 0.60 N (`--force-steps 7, 8, 10`) | do not reach it: they hit a wall and stop, 25 to 31 s in |
+| | its run on the path it saved (`--run`) | does not reach it: a post on the way |
+| NezumiBot | its wall following, left / right | 110.15 s, 110.0 s / 157.0 s (260.2 s from its first start), 152.3 s; grazing |
+| | `--party` (swapping hands) | does not reach it |
+| UKMARSBOT | function 2, its search / function 3, its left wall follower | 125.26 s / 137.92 s (clean) |
+| Perenquén | its wall following, left / right | 156.4 s, then 85.5 s, 65.0 s ² / 338.9 s from its first start (81.1 s from its last); grazing |
+| | `--speed 1000 --gain 100`, `--speed 1500 --gain 200`, either side | do not reach it: against a wall |
+| MMkit | its search, then its run with turns on the spot and its smooth run | its search 258.45 s ³ |
 | Ocelli | mode 3, 4, 5 (its search to (7, 7) at 0.7, 1.0, 1.2 m/s) | do not reach it: a post or a wall within 15 to 19 s |
 | | mode 1, 2 (its searches to its test goals, (2, 5) and (0, 5)) | not the maze's goal |
 | Gamusino, Futura, Miniskybot | their sketches: moves and demos, no maze solving | |
+| Ratatron II | its model only, no firmware yet | |
 
-² Measured before UKMARSBOT's chip clock was fixed (4041772); its search's time is after it (125.22 s before).
-
-How these were run: `ratasim ROBOT --headless --maze oshwdem2026` with each mode's options, up to 300 to 700
-simulated seconds each; Ratatron's races and Bulebule's run on the flash its search left.
+How these were run: `ratasim ROBOT --headless --maze oshwdem2026` with each mode's options, up to 300 to 900
+simulated seconds each and 7.5 min of the computer's time (`timeout 450`), six at a time; Ratatron's races and
+Bulebule's run on the flash its search left.
