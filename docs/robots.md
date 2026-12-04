@@ -289,8 +289,9 @@ NiMH AA cells and a 7.4 V boost. About 10 x 8 cm (micromouseonline).
 
 By [Team Raiju](https://raiju.team/robot/fujin/v1) ([marcoabensur](https://github.com/marcoabensur),
 [d-nery](https://github.com/d-nery), [sadikneipp](https://github.com/sadikneipp)) ·
-[team-raiju/fujin](https://github.com/team-raiju/fujin) (no licence file; its authors allow Ratasim to use it:
-nothing of it is copied here, everything is made from the submodule at build time)
+[team-raiju/fujin](https://github.com/team-raiju/fujin) (no licence file: nothing of it is copied here, everything is
+made from the submodule at build time). No licence is published: this development belongs to its authors, licence
+unknown.
 
 - **Firmware:** `external/fujin/firmware` at its makers' last commit (29543c8, 2026-10-16, four after its `RCX_2026` tag), C++23: its application (main loop, state machine,
   services, flood fill, movement profiles and control) compiled unchanged, its `main()` renamed. Its firmware is split
