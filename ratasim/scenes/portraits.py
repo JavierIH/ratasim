@@ -31,10 +31,10 @@ ROBOTS = {      # file: prefix, camera distance (m), azimuth, elevation[, the he
     'ratatron2': ('r2_', 0.20, 215, -30),
     'koguma': ('kg_', 0.20, 215, -30),
     'ocelli': ('oc_', 0.135, 215, -32),
-    'mmkit': ('mk_', 0.20, 215, -32, 0.015),
+    'mmkit': ('mk_', 0.23, 215, -32, 0.015),
 }
 SHADOW_CLIP = {'kerise': 0.15}   # its shadows' map over less than the scene (m): the small ones' shadows without steps
-BEHIND = {'ratatron2': 0.012}    # its middle that far ahead of its origin (m): put that much behind, in the middle
+BEHIND = {'ratatron2': 0.012, 'mmkit': 0.022}     # its middle that far ahead of its origin (m): put that much behind
 SKY = 'rgb1="0.17 0.18 0.21" rgb2="0.04 0.04 0.05"'          # a dark studio
 STUDIO = ('<geom name="floor" type="plane" size="4 4 0.1" rgba="0.10 0.11 0.13 1" condim="3" friction="0.05 0.001 0.0001"/>'
           # the camera looks from +x +y (azimuth 215): the key light from its upper left (the shadow falls behind the

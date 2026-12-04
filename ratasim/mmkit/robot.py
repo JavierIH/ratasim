@@ -53,9 +53,15 @@ def front_tables():
 def front_index(mm):
     """Its tables' step for a front sensor mm from the wall ahead (along its axis): their calibration (its tail against
     the back wall: sum 200, step 68.5) and where its firmware stops facing a wall (adjustFrontDistance: step 10), the
-    robot centred, 40 mm apart (its start: config.START_BACK_MM)."""
-    centred = RC.CELL_MM / 2 - RC.WALL_MM / 2 - M.IR_SENSORS['LF'][2][1]
-    return 10 + (mm - centred) * (68.5 - 10) / M.START_BACK_MM
+    robot centred. Along its axis these are TAIL_BACK_MM / sin(its axis) apart: 54.8 mm for its 58.5 steps, a step
+    about a millimetre (its makers' calibration sheet, doc/front-sensor-calibration.xlsx: its "distance", 1 to
+    127)."""
+    return 10 + (mm - FRONT_CENTRED_MM) / FRONT_MM_PER_STEP
+
+
+_FRONT_SIN = abs(math.sin(math.radians(M.IR_SENSORS['LF'][3])))
+FRONT_CENTRED_MM = (RC.CELL_MM / 2 - RC.WALL_MM / 2 - M.IR_SENSORS['LF'][2][1]) / _FRONT_SIN
+FRONT_MM_PER_STEP = M.TAIL_BACK_MM / _FRONT_SIN / (68.5 - 10)
 
 
 def gains():
@@ -64,9 +70,9 @@ def gains():
     out = {}
     for name, (_, _, (x, y), deg) in M.IR_SENSORS.items():
         a = math.radians(deg)
-        if name in ('LF', 'RF'):            # its tail against the back wall: its axle START_BACK_MM behind the centre
+        if name in ('LF', 'RF'):            # its tail against the back wall: its axle TAIL_BACK_MM behind the centre
             c = abs(math.sin(a))
-            d = (half + M.START_BACK_MM - y) / c
+            d = (half + M.TAIL_BACK_MM - y) / c
         else:                               # centred: to the side wall
             c = abs(math.cos(a))
             d = (half - abs(x)) / c
@@ -169,7 +175,7 @@ class MRobot(MazeBody):
         sign = 1 if name == 'LF' else -1
         if i >= len(sums) - 1:
             k = len(sums) - 1
-            far = mm - (i - k) * M.START_BACK_MM / (68.5 - 10)          # the mm of its tables' far end
+            far = mm - (i - k) * FRONT_MM_PER_STEP                     # the mm of its tables' far end
             n = (sums[k] + sign * diffs[k]) / 2 * (far / mm) ** 2
         else:
             j = max(i, 0.0)

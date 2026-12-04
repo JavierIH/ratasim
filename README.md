@@ -206,9 +206,9 @@ ratasim mmkit --maze oshwdem2026 --record mmkit.mp4
 
 UTAD and Globaltronic's stepper mouse, the Portuguese contests' kit, running Peter Harrison's PORTed firmware on a
 simulated ATmega32U4 (an Arduino Leonardo's): its button, then a finger in front of its right front sensor, as its
-maker starts it. Its steppers are pulled step by step, and lose steps if held back. Its search reaches the goal in
-258 s, without a touch, and is back at 388 s; its run with turns on the spot then goes half its path, 45 cells, and
-loses itself: its firmware's runs do not steer by the walls.
+maker starts it. Its steppers are pulled step by step, and lose steps if held back; its body and sensors measured
+from its one photo. Its search reaches the goal in 257 s, touching twice as it turns on the spot, and is back at 384 s; its run with
+turns on the spot then loses itself: its firmware's runs do not steer by the walls.
 
 ### Running Fujin
 

@@ -231,16 +231,20 @@ the floor.
 
 The MMkit, UTAD's and Globaltronic's stepper micromouse (Portugal), running the PORTed micromouse firmware by Peter
 Harrison ([micromouseonline/ported-micromouse](https://github.com/micromouseonline/ported-micromouse), branch
-`develop`, MIT: a submodule, nothing copied here). The kit's own design is not published: its model is ours, drawn
-from the PORTed repository's photo (`doc/MMKit-micromouse.jpg`) and its block diagram: its green board (its tracks,
-pads, vias and silkscreen drawn as its photo shows them), its two black steppers back to back with its maker's label,
-their aluminium brackets and bolts, its wheels' three black O-rings on turned aluminium hubs, its steppers' leads
-(black, green, blue, red) to their two white connectors at its tail, its ATmega32U4, its battery tray with two AA
-cells (green and copper, one each way), its red and green 5 mm LEDs, its red selector, its button.
+`develop`, MIT: a submodule, nothing copied here). The kit's own design is not published: its model is ours, made
+from the PORTed repository's one photo (`doc/MMKit-micromouse.jpg`), measured: `python -m ratasim.mmkit.photo` solves
+its camera (its focal length from its EXIF; its pose from its right wheel's hub, a circle of its wheels' size, and its
+brackets' four nuts) and back-projects its points onto planes of known height, each with its error (a Monte Carlo
+over all it assumes). Its green board (its wheels in cut-outs; its tracks, pads, vias and silkscreen drawn as its photo
+shows them), its two black steppers back to back with its maker's label, their aluminium brackets bent out under
+four nuts beside its wheels, its wheels' three black O-rings on turned aluminium hubs, its steppers' leads (black,
+green, blue, red) to their two white connectors at its tail, its ATmega32U4, its battery holder with four AA cells two
+by two (green and copper, in series) and the dark bar along its front, its four sensors in black sleeves, its red and
+green 5 mm LEDs, its black selector, its button.
 
 An Arduino Leonardo's ATmega32U4 at 16 MHz, two 1.8° steppers driven by DRV8834s (half steps), one on each wheel with
 no gears, four IR sensors (two looking ahead, two diagonal, an emitter pin each), a button, a selector, two LEDs, four
-NiMH AA cells and a 7.4 V boost. About 10 x 8 cm (micromouseonline).
+NiMH AA cells and a 7.4 V boost. 104 x 97 mm (its photo; micromouseonline's "10 x 8 cm" is not its size).
 
 - **Firmware:** `external/ported-micromouse` at 45032a2 (2018-01-24): all of `src/` compiled unchanged on the host,
   copied to the build first with its goal set there (its `maze.h`'s `GOAL`, 0x22 in its repository, its makers' test
@@ -262,26 +266,42 @@ NiMH AA cells and a 7.4 V boost. About 10 x 8 cm (micromouseonline).
   0.003 N·m·s/rad, assumed); disabled, none. Past two full steps behind it slips: steps lost, as a real stepper. Its
   wheels' 30.9 mm and their 88.9 mm track from its firmware (`STEPS_FOR_ONE_METER` 8248, `STEPS_FOR_360DEG` 2303, half
   steps of both wheels), its tyres touching the floor at one point each, in their middle (their turns measured on the
-  real robot), friction 1.0 (assumed). Its mass 250 g (assumed: four AA cells, two steppers), its skids 0.3 mm over the
-  floor standing level.
-- **Sensors:** where its photo puts them (assumed): its fronts at ±14 mm, 54 mm ahead of its axle, looking ahead; its
-  diagonals at its nose's corners (±28 mm, 46 mm ahead), 45° out. Its fronts read what its makers measured
-  (`sensors.cpp`: `frontSumTable`, `frontDiffTable`, the sum and difference of the two at each step of distance), the
-  steps placed where its firmware places them: its calibration (its tail against the back wall, its sum 200) and where
-  it stops facing a wall (`adjustFrontDistance`'s step 10), the robot centred, 40 mm apart; past their far end as the
-  distance squared. Its diagonals' light is A / d² and its incidence's cosine (`ratasim/ir.py`), A from its makers'
-  calibration (`LD_CAL`, `RD_CAL` 150 with the robot centred between walls).
-- **Start** (`ui.cpp`): switched on in the start cell, its tail against the back wall (its axle 40 mm behind the
-  cell's centre: its hand start's first move); its selector's SEL1 high (its whole run) or low (`--search-only`); its
-  button; then a finger in front of its right front sensor (its left one clear) for over 50 ms, and away. Before each
-  of its two runs, another finger.
+  real robot), friction 1.0 (assumed). Its mass 250 g (assumed: four AA cells, two steppers), its centre of mass
+  22.5 mm ahead of its axle (where its photo puts its cells, 47 mm ahead; their masses assumed), its skids 0.3 mm over
+  the floor standing level.
+- **Body** (its photo, measured): its board 97.4 mm across (±1.6), from its tail 29.5 mm behind its axle (±0.9) to its
+  front 74 mm ahead (±2.5: its front corners' arcs, r 31.5 mm; its front edge is hidden behind its battery), its
+  wheels in cut-outs (their size assumed); its brackets' nuts at (±41.4, ±21.2) mm; its top cells' axes 17.6 mm apart,
+  47 mm ahead of its axle, 50.8 mm long (a check of the scale: an AA cell's 50.5); its steppers' top 21 mm across (a 20 mm
+  stepper's).
+- **Sensors** (its photo, measured): its fronts at its front corners in black sleeves 10 mm across, their open ends at
+  (±45.9, 56.2) mm (±1.5, ±1.8), toed out: a 10 mm cylinder fits its right one's outline as well from 64° to 80° from
+  its x axis (worse past 82°), and its firmware's front walls (each front over 20, its calibration 100) rule out less
+  than 78°: there they would read a corridor's side walls ahead as a wall. So 80°, toed out 10°. Its diagonals nearer
+  its middle and further ahead, their emitters at (±31.8, 69.9) mm (±1.1, ±2.3), looking out at 38° ± 8° from its x
+  axis: they see the front wall of the cell they are centred in, as its firmware's note says (`parameters.h`). All at
+  10 mm over the floor (their sleeves' axes, ±1.5). Its fronts read what its makers measured (`sensors.cpp`:
+  `frontSumTable`, `frontDiffTable`, the sum and difference of the two at each step of distance), the steps placed
+  where its firmware places them: its calibration (its tail against the back wall, its sum 200) and where it stops
+  facing a wall (`adjustFrontDistance`'s step 10), the robot centred: along their axes 54.8 mm apart for its 58.5
+  steps, 0.94 mm a step (its makers' calibration sheet, `doc/front-sensor-calibration.xlsx`, counts its "distance"
+  from 1 to 127); past their far end as the distance squared. Its diagonals' light is A / d² and its incidence's
+  cosine (`ratasim/ir.py`), A from its makers' calibration (`LD_CAL`, `RD_CAL` 150 with the robot centred between
+  walls).
+- **Start** (`ui.cpp`): switched on in the start cell, its axle 40 mm behind the cell's centre, its tail 14 mm off the
+  back wall: its hand start's first move is 40 mm "to the cell centre" (`mouse.cpp`). Its fronts' calibration is its
+  makers' with its tail against the back wall (`parameters.h`), 54 mm behind the centre. Its selector's SEL1 high
+  (its whole run) or low (`--search-only`); its button; then a finger in front of its right front sensor (its left one
+  clear) for over 50 ms, and away. Before each of its two runs, another finger.
 - **Run:** `ratasim mmkit --maze oshwdem2026 [--search-only] [--goal X Y] [--record out.mp4]`. In the OSHWDEM 2026 maze
-  its search reaches the goal at (8, 8) in 258 s, without a touch, and is back at the start at 388 s; its run with turns
-  on the spot then goes 45 of its path's 94 cells (11 of its 36 turns) without a touch and loses itself against the
-  east wall at (15, 2): its firmware's runs do not steer by the walls (`spin` leaves its steering off, `mouseRunInplaceTurns`
-  is marked TODO), their turns' errors add up. With a goal close by (`--goal 1 7`) its two runs reach it and come back.
-- **Open:** its runs. The real robot's motors, mass and sensors' places are not published: its torque (what it can
-  lose steps at), its mass and its diagonals' angles are assumed.
+  its search reaches the goal at (8, 8) in 257 s and is back at the start at 384 s, touching twice as it turns on the
+  spot 7 to 10 mm off a cell's middle (at (5, 7) and (9, 10)): its front corners sweep 77 mm out from its axle (its
+  photo's board), the cell gives it 84. In OSHWDEM 2019's maze, the goal in 270 s, touching once as it turns round
+  there. Its run with turns on the spot then loses itself against the walls at (3, 11), 13 s after it goes: its
+  firmware's runs do not steer by the walls (`spin` leaves its steering off, `mouseRunInplaceTurns` is marked TODO),
+  their turns' errors add up. With a goal close by (`--goal 1 7`) its two runs reach it and come back, touching once.
+- **Open:** its runs. The real robot's motors and mass are not published: its torque (what it can lose steps at)
+  and its mass are assumed; its sensors' angles are measured within ±6° to ±8° only (one photo, 960 px across).
 
 ## Fujin
 

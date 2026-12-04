@@ -1,7 +1,7 @@
-"""The MMkit in the simulator, running Peter Harrison's PORTed firmware: switched on in the start cell, its tail against
-the back wall, its selector set, its button pressed and a hand in front of its right front sensor, as its maker
-starts it; then its search to the goal and back, and (its selector's SEL1 high, the default) its two runs, each after
-a hand: in-place turns, then smooth turns. Optionally records a video.
+"""The MMkit in the simulator, running Peter Harrison's PORTed firmware: switched on in the start cell, its axle 40 mm
+behind its middle (its hand start's move to it), its selector set, its button pressed and a hand in front of its right
+front sensor, as its maker starts it; then its search to the goal and back, and (its selector's SEL1 high, the default)
+its two runs, each after a hand: in-place turns, then smooth turns. Optionally records a video.
 
     ratasim mmkit [--maze oshwdem2026] [--search-only] [--headless] [--record out.mp4] [--max-s N] [--echo]
 
