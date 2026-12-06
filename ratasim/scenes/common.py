@@ -24,7 +24,7 @@ from ..ukmarsbot import config as KC, model as KM   # noqa: E402
 from ..miniskybot import config as MC, model as MM_   # noqa: E402
 from ..kerise import config as EC, model as EM   # noqa: E402
 from ..ratatron2 import model as R2M   # noqa: E402
-from ..koguma import model as KGM   # noqa: E402
+from ..koguma import config as KGC, model as KGM   # noqa: E402
 from ..ocelli import model as OCM   # noqa: E402
 from ..mmkit import model as MKM   # noqa: E402
 
@@ -57,6 +57,8 @@ ROBOTS = {
                        r=MC.WHEEL_RADIUS_MM * MM, mass=MC.MASS_KG),
     'kerise': dict(prefix='e_', flag='kerise', name='KERISE v1', colour=(255, 175, 130), r=EC.WHEEL_RADIUS_MM * MM,
                    mass=EC.MASS_KG),
+    'koguma': dict(prefix='kg_', flag='koguma', name='KOGUMA', colour=(150, 255, 210), r=KGC.WHEEL_RADIUS_MM * MM,
+                   mass=KGC.MASS_KG),
 }
 
 
