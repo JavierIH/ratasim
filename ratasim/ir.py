@@ -56,6 +56,13 @@ class Hits:
         self.group = np.zeros(6, np.uint8)
         self.group[wall_group] = 1
         self.geom = np.zeros(1, np.int32)
+        self.normal = np.zeros(3)
+        try:        # mj_ray gives the face's normal since MuJoCo 3.5
+            mujoco.mj_ray(model, data, np.zeros(3), np.array([1.0, 0.0, 0.0]), self.group, 1, body, self.geom,
+                          self.normal)
+            self.with_normal = True
+        except TypeError:
+            self.with_normal = False
 
     def length(self, origin, direction):
         """A ray's length to the first wall or post (mm)."""
@@ -63,7 +70,17 @@ class Hits:
         return d / 0.001 if d >= 0 else self.far
 
     def __call__(self, origin, direction):
-        """A ray's length to the first wall or post (mm) and the cosine between it and that face's normal."""
+        """A ray's length to the first wall or post (mm) and the cosine between it and that face's normal (mj_ray's;
+        before MuJoCo 3.5, the box's face it hits found here: the same, bit for bit)."""
+        if not self.with_normal:
+            return self._box_face(origin, direction)
+        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.group, 1, self.body, self.geom, self.normal)
+        if d < 0:
+            return self.far, 1.0
+        n = self.normal
+        return d / 0.001, abs(n[0] * direction[0] + n[1] * direction[1] + n[2] * direction[2])
+
+    def _box_face(self, origin, direction):
         d = mujoco.mj_ray(self.model, self.data, origin, direction, self.group, 1, self.body, self.geom)
         if d < 0:
             return self.far, 1.0
