@@ -377,8 +377,8 @@ unknown.
 - **Run:** `ratasim fujin --maze oshwdem2026 [--mode slow|medium|fast] [--headless] [--record out.mp4]`: started as
   its makers do, with its two buttons (button 2: search; button 1 held: its speeds, stepped with button 2; held: its
   exploration; held: it waits) and a hand in front of its front sensors, read for 0.4 s; two seconds' beep and it
-  goes. Slow (0.3 m/s, no fan) searches the OSHWDEM 2026 maze clean: the goal in 104.9 s, back at 174 s; medium (its
-  fan on) the goal in 66.5 s and back. Fast not yet (a wall read as none at (5,8)).
+  goes. Slow (0.3 m/s, no fan) searches the OSHWDEM 2026 maze clean: the goal in 105.4 s, back at 175 s; medium (its
+  fan on) the goal in 66.8 s and back. Fast not yet (a wall read as none at (5,8)).
 - **Speed runs:** `--run` (after its search) or `--known` (no search: the maze written in its EEPROM, as its search
   saves it, every wall known): put back in the start cell and started from its menu as its makers do
   (`fsm/states/run.cpp`: from idle, button 2 twice; button 1 held: its run's speeds, button 2 stepping custom, slow,
@@ -386,9 +386,12 @@ unknown.
   hard-coded (a fixed test sequence of its makers'); held: its map, the one saved at its search's end or its backup,
   saved at the goal; held: it waits for a hand). `--run-speed`, `--run-mode`, `--backup`. Its custom speeds come from
   its EEPROM, which its BLE app fills: here it has none, and its run does not start. On the OSHWDEM 2026 maze slow
-  reaches the goal in 21.2 s (diagonals, time; 21.7 smooth), four seeds in four; medium in 9.0 s (diagonals, time,
-  four in four; smooth 9.35 s, three in four: its three turns in a row at (3,4)-(4,3) end 5 mm late with one seed);
-  fast and super end on posts in the south rows (columns 13-15, rows 0-2: chains of 45 deg turns with no walls).
+  reaches the goal in 21.3 s (diagonals, time; 21.8 smooth), four seeds in four; medium in 9.0 s (diagonals, time,
+  four in four); smooth in 9.38 s, but with some seeds its turns end late, on wall_v_5_3 after its three turns in a
+  row at (3,4)-(4,3) or on post (9, 8) by the goal: it sees a wall's end later than its makers' calibration has it
+  (its start wall break, 45 mm on its left and 50 on its right at medium), and its correction there sets it back 6
+  to 9 mm (4 to 7 with seven rays alone, whose steps tripped its slope's threshold early); fast and super end on
+  posts in the south rows (columns 13-15, rows 0-2: chains of 45 deg turns with no walls).
 
 ## KERISE v1
 
