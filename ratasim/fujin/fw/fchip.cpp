@@ -36,14 +36,20 @@ static ucontext_t sim_ctx, fw_ctx;
 static char *fw_stack;
 static uint8_t in_fw, state;
 
+// The simulator's turn (fsim_run_until) comes where it falls, in the middle of a long wait too: its physics and
+// its chip's clock keep together.
 void advance(uint64_t ns) {
-    now_ns += ns;
-    while (now_ns >= next_systick_ns) {     // SysTick_Handler
-        next_systick_ns += SYSTICK_NS;
-        systicks++;
-        soft_timer::tick();
+    const uint64_t end = now_ns + ns;
+    for (;;) {
+        now_ns = in_fw && until_ns > now_ns && until_ns < end ? until_ns : end;
+        while (now_ns >= next_systick_ns) {     // SysTick_Handler
+            next_systick_ns += SYSTICK_NS;
+            systicks++;
+            soft_timer::tick();
+        }
+        if (in_fw && now_ns >= until_ns) swapcontext(&fw_ctx, &sim_ctx);
+        if (now_ns >= end) return;
     }
-    if (in_fw && now_ns >= until_ns) swapcontext(&fw_ctx, &sim_ctx);
 }
 
 void wait_until(uint64_t t) {

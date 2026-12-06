@@ -322,7 +322,9 @@ unknown.
   its own conversion (`a / ln(raw + c) - b`, both ways), its wall readings at its own thresholds (230 mm at the
   sides, 205 mm ahead, its 30 mm wall confirmation and its wall breaks), its buttons' short and long presses, its
   EEPROM (erased at each boot), its LEDs and buzzer; its BLE sends nothing. `fchip.cpp` runs its loop in a coroutine
-  on a simulated clock, SysTick at 2 kHz (its soft timer, its control loop's tick). What it runs: its search, from
+  on a simulated clock, SysTick at 2 kHz (its soft timer, its control loop's tick), and yields to the simulator at
+  the time it asked for, in the middle of a long wait too (its EEPROM's reads at boot ran it 10 ms ahead of its
+  physics before). What it runs: its search, from
   the start to the goal and back, its map in its EEPROM.
 - **Model:** its STEP, `boards/Fujin_V1/Fujin_Body_Full.step` (its board with every component, its printed frame,
   motors, gears, Mini-Z wheels and fan), tessellated with gmsh at build time (`ratasim/fujin/cad.py`, as ZoroBot3's)
