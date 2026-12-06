@@ -6,7 +6,7 @@ motors' duties to torques, its fan's to downforce, one physics step.
 Its motors (config.py, its firmware's own model): a DC motor at the wheel, torque = KT * (V - KT * w) / R, V its duty
 times the battery's voltage; its gears' friction as the wheel joint's; its tyres' scrub turning in place a torque on its
 body.
-Its IR sensors: each emitter's beam to the first wall (three rays across its spot); the side ones read it scaled to
+Its IR sensors: each emitter's spot on the first walls (config.py, IR_BEAM); the side ones read it scaled to
 its firmware's references with the robot centred in a cell (its mm are not the beam's), the front ones the beam itself.
 """
 import ctypes as C

@@ -339,10 +339,16 @@ unknown.
   ahead. Each sees its emitter's spot (SFH 4550, +-3 deg: a Gaussian of 2.5 deg) as seven rays across it, each ray's
   light (its firmware's raw counts at its length, through its own conversion) times the cosine of its incidence over
   its calibration's, summed and back to mm: the share of the spot a wall, a wall's end or a post takes, and a face at
-  a slant returns less. The side readings scaled to its firmware's references with the robot centred in a cell, read
-  from its firmware (185.40 mm left, 176.37 right since 086fc9e; 180 and 165 before). Where its runs correct their
-  odometry at a side wall's end (`apply_wall_break_correction`), its makers' logs find it off by -3 mm on average
-  (-18 to +22), the simulated one by +2 (-5 to +10). Without the cosine (three rays' lengths, a harmonic mean, before)
+  a slant returns less. Where two of its rays straddle a wall's end, its spot is drawn again with rays 0.5 deg apart
+  and the edge found between them (`ratasim/ir.py`, `fine`): its reading then rises smoothly past a wall's end, as a
+  real spot's does (within 2.5 mm of 241 rays). With its seven rays alone it rose in steps of 10 to 80 mm, and its
+  slow search's wall's end (a side reading over 210 mm, or its slope over 40) fell on one step or the next as its
+  noise did, 11 mm apart: in OSHWDEM 2019's maze, at (9,13), its search then turned early, ended its turn 17 mm off
+  its cell's middle and saw no wall west of (8,14) (with half of its seeds). The side readings scaled to its
+  firmware's references with the robot centred in a cell, read from its firmware (185.40 mm left, 176.37 right since
+  086fc9e; 180 and 165 before). Where its runs correct their odometry at a side wall's end
+  (`apply_wall_break_correction`), its makers' logs find it off by -3 mm on average (-18 to +22), the simulated one
+  by +2 (-5 to +10, with seven rays). Without the cosine (three rays' lengths, a harmonic mean, before)
   a far wall at a slant (entering a cell with a wall ahead and none at a side) read 224-228 mm, under its 230
   threshold, where its own patterns (`analog_sensors.cpp`) read 270. With `FUJIN_LOG_WALLS` set its BSP prints every
   wall reading of its search; after a search, `its map:` gives the walls of its saved map not in the maze.

@@ -131,8 +131,12 @@ IR_NOISE_MM = 0.8
 # summed: the share of the spot a wall, a wall's end or a post takes, and a face at a slant returns less. Across only
 # (the spot's height: a wall fills it; the floor's share is in its calibration). Without the cosine (before: three rays'
 # lengths, a harmonic mean) a far wall at a slant read as near as a square one (its search saw walls that
-# were not there); at 1.5 deg (fitted to outcomes before) its side sensors saw wall ends late.
-IR_BEAM = Beam(2.5, offsets=(-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0))
+# were not there); at 1.5 deg (fitted to outcomes before) its side sensors saw wall ends late. Where two of its rays
+# straddle a wall's end, its spot is drawn again with rays 0.5 deg apart and the edge found between them (ir.py, fine):
+# with its seven rays alone its side sensors' readings rose past a wall's end in steps of 10 to 80 mm, and its slow
+# search's wall's end (a reading over 210 mm, or its slope over 40) fell on one step or the next as its noise did, 11 mm
+# apart (OSHWDEM 2019's (9,13): its search turned early, 17 mm off its cell's middle, and saw no wall west of (8,14)).
+IR_BEAM = Beam(2.5, offsets=(-6.0, -4.0, -2.0, 0.0, 2.0, 4.0, 6.0), fine=0.5)
 IR_MODEL = (4000.0, 440.0, 0.0)
 # Its LSM6DSR: the real bias off the one its firmware subtracts, the noise at its 2.1 kHz.
 GYRO_BIAS_DPS = GYRO_BIAS_SET_DPS + 0.03
