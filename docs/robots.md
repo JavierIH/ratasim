@@ -387,11 +387,20 @@ unknown.
   saved at the goal; held: it waits for a hand). `--run-speed`, `--run-mode`, `--backup`. Its custom speeds come from
   its EEPROM, which its BLE app fills: here it has none, and its run does not start. On the OSHWDEM 2026 maze slow
   reaches the goal in 21.3 s (diagonals, time; 21.8 smooth), four seeds in four; medium in 9.0 s (diagonals, time,
-  four in four); smooth in 9.38 s, but with some seeds its turns end late, on wall_v_5_3 after its three turns in a
-  row at (3,4)-(4,3) or on post (9, 8) by the goal: it sees a wall's end later than its makers' calibration has it
-  (its start wall break, 45 mm on its left and 50 on its right at medium), and its correction there sets it back 6
-  to 9 mm (4 to 7 with seven rays alone, whose steps tripped its slope's threshold early); fast and super end on
-  posts in the south rows (columns 13-15, rows 0-2: chains of 45 deg turns with no walls).
+  four in four; seeds 0-7 of time and 0-5 of diagonals all at the goal); smooth in 9.38 s, but with some seeds on
+  wall_v_5_2 or wall_v_5_3, after its turn into (4,3) going south, or on post (9, 8) by the goal. That turn is its
+  firmware's, not the simulator's: smooth makes its two left turns at (3,4) one 180 deg turn
+  (`algorithms/movement_planner.cpp`, `get_smooth_movements`) and leaves the right turn after it as it is; a turn
+  after a turn starts as soon as the first ends (`services/navigation.cpp`, `set_movement`: its travel before it is
+  minus the first's end, under 0), and its medium 180 ends 41.68 mm into the next cell where its 90 starts 3.03 mm
+  before it: 44.7 mm late (slow 15, fast 64, super 77, the same in its makers' last commit). The simulated turn ends
+  41 to 43 mm off its column's middle (east) with every seed, along wall_v_5_2: which seeds touch it is chance.
+  Its side sensors see a wall's end later than its makers' calibration has it (its start wall break, 45 mm on its
+  left and 50 on its right at medium): its correction there sets it back 6 to 9 mm. Its makers' logs say why: without
+  its fan theirs set it back as much (+8 to +10 mm, as the simulated one), with its fan on some 10 mm less at the same
+  speed and the same calibration (its side readings the same with and without it, within 4.5 mm); what its fan
+  changes there is not known, and the simulated one does not. Fast and super end on posts in the south rows
+  (columns 13-15, rows 0-2: chains of 45 deg turns with no walls).
 
 ## KERISE v1
 
