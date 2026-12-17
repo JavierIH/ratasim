@@ -62,10 +62,18 @@ By [OPRobots](https://oprobots.org) · [OPRobots/ZoroBot3](https://github.com/OP
   crosses. (Its later one waits 6-8 ms, a hysteresis, an EMA and a median of three: with it its side sensors saw 8 ms
   ahead here, `ZOROBOT_SIDE_LEAD_S`, as the real robot's turns end centred with it.)
 - **Start:** its tail against the start cell's back wall, as its firmware counts it (MOVE_START). In the cell's middle
-  its searches in Portugal 2025's final, the stairs and br2025 did not reach the goal; against the wall, with its later
-  firmware, in 7 mazes tried they all did.
+  its searches in Portugal 2025's final, the stairs and br2025 did not reach the goal; against the wall they all do
+  (with this firmware, in 8 mazes and 2 seeds: 16 of 16).
 - **Wall touches:** in its exploration they are its tail against the wall behind it: in a dead end it turns round
   and backs onto that wall to square up (move_back()).
+- **In other mazes** (`ratasim matrix`, 2026-12-17, this firmware, seeds 0 and 1): its speed runs at 1-5 after its
+  exploration reach the goal in 46 of 80 (Portugal 2025's final 9 of 10, the stairs 10, the spiral 7, UK 2026
+  Hazlemere 7, APEC 2026 6, br2025 4, OSHWDEM 2026 3, All Japan 2025's expert final 0); alone (`--known`) 49 of 80.
+  Its fastest at the goal, either way: Portugal 2.60 s (speed 5), UK 2026 4.50 s (5), APEC 2026 5.14 s (5),
+  OSHWDEM 2026 5.12 s (5). Its turns exit 7 to 13 mm outward on average in each maze (`ratasim turns`; its 90 deg
+  ones 12-13 mm), entering on their line (0-2 mm): where its 90 deg turns end, against where they start, scatters
+  from -18 to +25 mm of a symmetric turn's at speed 1, its yaw's dynamics (its inertia is not measured). In All Japan 2025's three 45 deg turns in a row, each about 15 mm out, leave its 135 deg turn at (12,6) on
+  post (13,6).
 - **Open:** at speeds 1-3 its speed runs in OSHWDEM 2026 end on a post where they chain diagonals and 45 deg turns
   with no wall to resync on (at (13,1) and (15,4)), as before 2026-11-26 with this firmware. With its later firmware
   they failed there at 2-5 (from column 15 down and along rows 0-2) and in APEC 2026 at (8,2), where its 45 deg turn
