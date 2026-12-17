@@ -163,7 +163,7 @@ diodes, SFH 229FA photodiodes through op-amps), a 4-cell LiPo; turns up to 2.4 m
 - **In other mazes** (`ratasim matrix`, 2026-12-17, seeds 0 and 1): its searches (No.1, No.4) reach the goal in all
   8 mazes tried (OSHWDEM 2026, the spiral, the stairs, Portugal 2025's final, All Japan 2025's expert final, APEC 2026,
   br2025 day 1, UK 2026 Hazlemere), 32 of 32; its runs after them (No.8, 9, 10) in 19 of 48: br2025 (2.6 s), the
-  stairs, UK 2026 (5.73 s, No.8 and 9) and OSHWDEM 2026 (6.52 s, 3 of 6); none in Portugal, All Japan, APEC or the
+  stairs, UK 2026 (5.73 s, No.8 and 9) and OSHWDEM 2026 (6.52 s, 4 of 6); none in Portugal, All Japan, APEC or the
   spiral.
 
 ## Ocelli
