@@ -1,5 +1,6 @@
 """What shows a robot running its firmware in a maze, every robot's: a video (Recorder), MuJoCo's window (Viewer),
-both at once (Both)."""
+both at once (Both). Both with the HUD beside the run by default (ratasim/hud.py: the robot, its run and stopwatch, the
+maze with its trail, its firmware's console); --no-hud: as before it."""
 import math
 import os
 import subprocess
@@ -15,15 +16,23 @@ class Recorder:
     line, its LEDs and the stopwatch (.clock). The robot: .model, .data, .maze, .pose() (mm, deg) and .fw.time_ms().
     led: its LED's colour now (r, g, b from 0 to 1), or a list of them (a row of LEDs, as Ratatron's six).
     A reset (a new boot: its firmware's clock from 0 again) goes on recording from there.
-    camera 'fixed': the whole maze from above its south side, still, up to 1920x1080 (no corner view)."""
+    camera 'fixed': the whole maze from above its south side, still, up to 1920x1080 (no corner view).
+    hud: the HUD's column on its right (ratasim/hud.py), up to 1920x1080, in place of the corner view and the title."""
 
-    def __init__(self, robot, path, title, width=1280, height=720, fps=30, speed=1.0, led=None, camera='follow'):
+    def __init__(self, robot, path, title, width=1280, height=720, fps=30, speed=1.0, led=None, camera='follow',
+                 hud=True):
         self.r, self.fps, self.speed, self.fixed = robot, fps, speed, camera == 'fixed'
-        if self.fixed:      # as large as its model's offscreen buffer allows
+        if self.fixed or hud:      # as large as its model's offscreen buffer allows
             width = min(1920, robot.model.vis.global_.offwidth)
             height = min(width * 9 // 16, robot.model.vis.global_.offheight)
+        self.hud = None
+        view_w = width
+        if hud:
+            from .hud import Hud
+            self.hud = Hud(robot, title, led)
+            view_w = width - self.hud.column(height).shape[1]
         m = robot.model
-        self.big = mujoco.Renderer(m, height, width)
+        self.big = mujoco.Renderer(m, height, view_w)
         self.small = mujoco.Renderer(m, 300, 300)
         self.cam, self.top = mujoco.MjvCamera(), mujoco.MjvCamera()
         side = robot.maze.size * 0.18
@@ -60,6 +69,12 @@ class Recorder:
             for i in range(3):
                 look[i] = 0.8 * look[i] + 0.2 * target[i] if look.any() else target[i]
         self.big.update_scene(r.data, self.cam)
+        if self.hud:
+            import numpy as np
+            self.hud.status, self.hud.clock, self.hud.speed = self.status, self.clock, speed
+            frame = np.concatenate([self.big.render(), self.hud.column(self.h)], axis=1)
+            self.ff.stdin.write(np.ascontiguousarray(frame).tobytes())
+            return
         frame = Image.fromarray(self.big.render())
         self.trail.append((x, y))
         if not self.fixed:
@@ -96,54 +111,249 @@ class Recorder:
             self.clock.draw(d, 0, 64)
         self.ff.stdin.write(frame.tobytes())
 
+    def heard(self, line):
+        if self.hud:
+            self.hud.heard(line)
+
+    def say(self, text):
+        if self.hud:
+            self.hud.say(text)
+
     def close(self):
         self.ff.stdin.close()
         self.ff.wait()
 
 
-class Viewer:
-    """MuJoCo's window on the run, paced to the clock (the waits between runs at 8x; speed 0: as fast as it goes; .speed
-    can change on the way). Same calls as Recorder. key_callback: its keys (MuJoCo's keycodes); follow: its camera
-    on the robot."""
+class Paced:
+    """A window's pace: the run kept to the wall clock at .speed (the waits between runs at 8x; speed 0: as fast as
+    it goes; .speed can change on the way)."""
+
+    def _pace_init(self, speed):
+        self.speed = speed
+        self.wall0, self.sim0, self.rate = time.monotonic(), self.r.fw.time_ms(), speed
+
+    def _pace(self, fast, now, t):
+        """The rate now; sleeps what the run is ahead of the clock."""
+        rate = 8.0 if fast else self.speed
+        if rate != self.rate or t < self.sim0:      # re-anchor the clock when the pace changes, or after a reset
+            self.wall0, self.sim0, self.rate = now, t, rate
+        if rate > 0:
+            ahead = (t - self.sim0) / 1000.0 / rate - (now - self.wall0)
+            if ahead > 0.002:
+                time.sleep(min(ahead, 0.05))
+            elif ahead < -0.5:                      # slower than asked: do not try to catch up
+                self.wall0, self.sim0 = now, t
+        return rate
+
+
+class Viewer(Paced):
+    """MuJoCo's window on the run (--no-hud), paced to the clock. Same calls as Recorder. key_callback: its keys
+    (MuJoCo's keycodes); follow: its camera on the robot. No text on it: in MuJoCo 4.0.1 its passive window's
+    set_texts and set_images wait for good (from the thread that syncs it) or a second each (from another)."""
 
     def __init__(self, robot, speed=1.0, key_callback=None, follow=False):
         import mujoco.viewer
-        self.r, self.speed, self.status, self.clock, self.follow = robot, speed, '', None, follow
+        self.r, self.status, self.clock, self.follow = robot, '', None, follow
         before = set(threading.enumerate())
         self.v = mujoco.viewer.launch_passive(robot.model, robot.data, key_callback=key_callback)
         self.threads = [t for t in threading.enumerate() if t not in before]     # its window's
         side = robot.maze.size * 0.18
         self.v.cam.lookat[:] = (side / 2, side / 2, 0)
         self.v.cam.distance, self.v.cam.elevation, self.v.cam.azimuth = side * 1.25, -70, 90
-        self.wall0, self.sim0, self.rate, self.last = time.monotonic(), robot.fw.time_ms(), speed, 0.0
+        self.last = 0.0
+        self._pace_init(speed)
 
     def maybe_frame(self, fast=False):
         if not self.v.is_running():
             raise SystemExit('window closed')
-        rate = 8.0 if fast else self.speed
         now, t = time.monotonic(), self.r.fw.time_ms()
-        if rate != self.rate or t < self.sim0:      # re-anchor the clock when the pace changes, or after a reset
-            self.wall0, self.sim0, self.rate = now, t, rate
         if now - self.last > 1 / 60:
             if self.follow:
                 x, y, _ = self.r.pose()
                 self.v.cam.lookat[:] = (x / 1000, y / 1000, 0)
-            if self.clock:
-                self.v.set_texts(self.clock.overlay())
             self.v.sync()
             self.last = now
-        if rate <= 0:
-            return
-        ahead = (t - self.sim0) / 1000.0 / rate - (now - self.wall0)
-        if ahead > 0.002:
-            time.sleep(min(ahead, 0.05))
-        elif ahead < -0.5:                          # slower than asked: do not try to catch up
-            self.wall0, self.sim0 = now, t
+        self._pace(fast, now, t)
+
+    def heard(self, line):
+        pass
+
+    def say(self, text):
+        pass
 
     def close(self):
         self.v.close()
         for t in self.threads:      # let its window finish: at the interpreter's exit it would crash in glfw
             t.join(3)
+
+
+# Tk's keys as MuJoCo's (GLFW's) keycodes, for a key_callback
+TK_KEYS = {'Prior': 266, 'Next': 267, 'End': 269, 'Home': 268, 'Up': 265, 'Down': 264, 'Left': 263, 'Right': 262, 'space': 32,
+           'Return': 257, 'Escape': 256, 'BackSpace': 259, 'Tab': 258}
+
+
+class Window(Paced):
+    """The run in a window of its own with the HUD on its right (ratasim/hud.py), paced to the clock. Its 3D view is
+    drawn offscreen (as the video's) by a thread of its own, from a copy of the robot's state, 30 times a second at
+    most: the run goes on meanwhile. Its camera: drag to turn it, right-drag (or shift-drag) to move it, the wheel to
+    zoom; f follows the robot or not. Same calls as Recorder; key_callback and follow as Viewer's."""
+
+    FPS, HUD_HZ = 30, 15
+
+    def __init__(self, robot, speed=1.0, key_callback=None, follow=False, title='', led=None):
+        import queue
+        import tkinter as tk
+        from .hud import Hud
+        self.r, self.status, self.clock, self.follow, self.keys = robot, '', None, follow, key_callback
+        self.hud = Hud(robot, title, led)
+        self.root = tk.Tk()
+        self.root.title(f'ratasim · {self.hud.name}')
+        self.root.configure(bg='#04040a')
+        off = robot.model.vis.global_
+        self.h = min(off.offheight, 900, int(self.root.winfo_screenheight() * 0.8))
+        self.w = int(self.h * 16 / 9)
+        self.root.geometry(f'{self.w}x{self.h}')
+        self.label = tk.Label(self.root, bd=0, bg='#04040a')
+        self.label.pack(fill='both', expand=True)
+        self.root.protocol('WM_DELETE_WINDOW', self._closed)
+        self.closed = False
+        m = robot.model
+        self.cam = mujoco.MjvCamera()
+        side = robot.maze.size * 0.18
+        self.cam.lookat[:] = (side / 2, side / 2, 0)
+        self.cam.distance, self.cam.elevation, self.cam.azimuth = side * 1.25, -70, 90
+        self.scene = mujoco.MjvScene(m, maxgeom=100)        # for mjv_moveCamera only
+        self.drag = None
+        self.label.bind('<ButtonPress>', self._press)
+        self.label.bind('<B1-Motion>', lambda e: self._move(e, 1))
+        self.label.bind('<B3-Motion>', lambda e: self._move(e, 3))
+        self.label.bind('<MouseWheel>', lambda e: self._zoom(-e.delta / 120))
+        self.label.bind('<Button-4>', lambda e: self._zoom(-1))
+        self.label.bind('<Button-5>', lambda e: self._zoom(1))
+        self.root.bind('<Key>', self._key)
+        self.last = self.hud_last = 0.0
+        self.col = None
+        self.jobs, self.frames = queue.Queue(1), queue.Queue(1)
+        self.busy = False
+        self.copy = mujoco.MjData(m)
+        self.thread = threading.Thread(target=self._render, daemon=True)
+        self.thread.start()
+        self._pace_init(speed)
+
+    # ---- its input -------------------------------------------------------------------------------------------------
+    def _closed(self):
+        self.closed = True
+
+    def _press(self, e):
+        self.drag = (e.x, e.y)
+
+    def _move(self, e, button):
+        if self.drag is None:
+            return
+        dx, dy = e.x - self.drag[0], e.y - self.drag[1]
+        self.drag = (e.x, e.y)
+        action = mujoco.mjtMouse.mjMOUSE_MOVE_V if button == 3 or e.state & 0x1 else mujoco.mjtMouse.mjMOUSE_ROTATE_V
+        h = max(1, self.label.winfo_height())
+        mujoco.mjv_moveCamera(self.r.model, action, dx / h, dy / h, self.scene, self.cam)
+
+    def _zoom(self, steps):
+        mujoco.mjv_moveCamera(self.r.model, mujoco.mjtMouse.mjMOUSE_ZOOM, 0, -0.05 * steps, self.scene, self.cam)
+
+    def _key(self, e):
+        if e.keysym == 'f':
+            self.follow = not self.follow
+        if self.keys:
+            code = TK_KEYS.get(e.keysym, ord(e.char.upper()) if len(e.char) == 1 else None)
+            if code is not None:
+                self.keys(code)
+
+    # ---- its frames ------------------------------------------------------------------------------------------------
+    def _render(self):
+        """Its thread: each job (its state's copy, the camera, the size, the HUD's column) to a frame."""
+        import numpy as np
+        ren, size = None, None
+        cam = mujoco.MjvCamera()
+        while True:
+            job = self.jobs.get()
+            if job is None:
+                break
+            (vw, h), (lookat, dist, elev, azim), col = job
+            if size != (vw, h):
+                if ren is not None:
+                    ren.close()
+                ren, size = mujoco.Renderer(self.r.model, h, vw), (vw, h)
+            cam.lookat[:], cam.distance, cam.elevation, cam.azimuth = lookat, dist, elev, azim
+            ren.update_scene(self.copy, cam)
+            frame = np.concatenate([ren.render(), col], axis=1)
+            self.frames.put(frame)
+        if ren is not None:
+            ren.close()
+
+    def maybe_frame(self, fast=False):
+        if self.closed:
+            raise SystemExit('window closed')
+        now, t = time.monotonic(), self.r.fw.time_ms()
+        self._show()
+        if not self.busy and now - self.last > 1 / self.FPS:
+            self._job(now)
+            self.last = now
+        self.hud.speed = self._pace(fast, now, t)
+
+    def _job(self, now):
+        off = self.r.model.vis.global_
+        w, h = self.label.winfo_width(), self.label.winfo_height()
+        if w < 320 or h < 240:      # not shown yet
+            w, h = self.w, self.h
+        h = min(h, off.offheight)
+        if self.col is None or self.col.shape[0] != h or now - self.hud_last > 1 / self.HUD_HZ:
+            self.hud.status, self.hud.clock = self.status, self.clock
+            self.col = self.hud.column(h)
+            self.hud_last = now
+        vw = max(64, min(w - self.col.shape[1], off.offwidth))
+        if self.follow:
+            x, y, _ = self.r.pose()
+            look, target = self.cam.lookat, (x / 1000, y / 1000, 0.0)
+            for i in range(3):
+                look[i] = 0.8 * look[i] + 0.2 * target[i]
+        mujoco.mj_copyData(self.copy, self.r.model, self.r.data)
+        cam = (self.cam.lookat.copy(), self.cam.distance, self.cam.elevation, self.cam.azimuth)
+        self.busy = True
+        self.jobs.put(((vw, h), cam, self.col))
+
+    def _show(self):
+        """Its last frame, if its thread has one, to the window; the window's events."""
+        import queue
+        from PIL import Image, ImageTk
+        try:
+            frame = self.frames.get_nowait()
+        except queue.Empty:
+            if time.monotonic() - self.last > 0.05:
+                self.root.update()
+            return
+        self.busy = False
+        self.photo = ImageTk.PhotoImage(Image.fromarray(frame))
+        self.label.configure(image=self.photo)
+        self.root.update()
+
+    def heard(self, line):
+        self.hud.heard(line)
+
+    def say(self, text):
+        self.hud.say(text)
+
+    def close(self):
+        import queue
+        for q in (self.frames, self.jobs):      # its thread not left waiting on either
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                pass
+        self.jobs.put(None)
+        self.thread.join(2)
+        try:
+            self.root.destroy()
+        except Exception:       # already gone
+            pass
 
 
 class Both:
@@ -162,6 +372,14 @@ class Both:
         for p in self.parts:
             p.maybe_frame(fast)
 
+    def heard(self, line):
+        for p in self.parts:
+            p.heard(line)
+
+    def say(self, text):
+        for p in self.parts:
+            p.say(text)
+
     def close(self):
         for p in self.parts:
             p.close()
@@ -173,6 +391,7 @@ def add_view_args(p):
     p.add_argument('--record-speed', type=float, default=1.0, help='the pace of window and video (x real time)')
     p.add_argument('--camera', choices=('follow', 'fixed'), default='follow',
                    help="the video's camera: following the robot, or the whole maze from above, still")
+    p.add_argument('--no-hud', action='store_true', help='no HUD beside the run (window and video), as before it')
     p.add_argument('--trace', metavar='NPZ', help='no window: its joints every 10 ms to this file (ratasim/trace.py)')
     from .start import add_start_arg
     add_start_arg(p)
@@ -185,27 +404,40 @@ def no_screen():
 def make_view(robot, a, title, led=None, clock=None):
     """What shows the run: a video and MuJoCo's window (--record; no window with --headless), else (--headless, or no screen) nothing.
     clock: a Stopwatch it shows. --trace: its run to a file (ratasim/trace.py), no window and no video."""
+    hud = not getattr(a, 'no_hud', False)
     if a.trace:
         from .trace import Tracer
         view = Tracer(robot, a.trace)
     elif a.record and (a.headless or no_screen()):
-        view = Recorder(robot, a.record, title, speed=a.record_speed, led=led, camera=a.camera)
+        view = Recorder(robot, a.record, title, speed=a.record_speed, led=led, camera=a.camera, hud=hud)
     elif a.record:
-        view = Both(Recorder(robot, a.record, title, speed=a.record_speed, led=led, camera=a.camera),
-                    Viewer(robot, speed=a.record_speed))
+        view = Both(Recorder(robot, a.record, title, speed=a.record_speed, led=led, camera=a.camera, hud=hud),
+                    window(robot, a.record_speed, hud, title, led))
     elif a.headless:
         return None
     elif no_screen():
         print('no screen (DISPLAY): running headless')
         return None
     else:
-        view = Viewer(robot, speed=a.record_speed)
+        view = window(robot, a.record_speed, hud, title, led)
     view.clock = clock
     return view
+
+
+def window(robot, speed, hud, title, led, key_callback=None, follow=False):
+    """The window on a run: with the HUD (Window), or MuJoCo's own (--no-hud: Viewer; also without tkinter)."""
+    if hud:
+        try:
+            import tkinter  # noqa: F401
+        except ImportError:
+            print("no tkinter (on Debian and Ubuntu: apt install python3-tk): MuJoCo's window, without the HUD")
+            return Viewer(robot, speed, key_callback=key_callback, follow=follow)
+        return Window(robot, speed, key_callback=key_callback, follow=follow, title=title, led=led)
+    return Viewer(robot, speed, key_callback=key_callback, follow=follow)
 
 
 def time_limit(a, view, default):
     """--max-s if given; else none with a window (it runs until it is closed), else the robot's default."""
     if a.max_s is not None:
         return a.max_s
-    return math.inf if isinstance(view, Viewer) else default
+    return math.inf if isinstance(view, (Viewer, Window)) else default

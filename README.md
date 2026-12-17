@@ -137,11 +137,21 @@ simulated robot whose turns end off is off the real one, whether or not it reach
 ### Every robot's options
 
 Every robot's runner (`ratasim/runner.py`) takes, besides its own modes (`ratasim ROBOT --help`): `--maze`,
-`--headless`, `--record OUT.mp4` (`--record-speed`, `--camera fixed`), `--trace OUT.npz`, `--start`, `--max-s`,
+`--headless`, `--record OUT.mp4` (`--record-speed`, `--camera fixed`), `--no-hud`, `--trace OUT.npz`, `--start`, `--max-s`,
 `--log` and `--echo` (what its firmware prints, to a file or the terminal) and `--console`: after its makers' start,
 each line typed goes to its firmware as over its serial port or Bluetooth (`--port PATH`: that port also as a
 pseudo-terminal, for a terminal program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` are the
 simulator's. A robot whose firmware reads no serial port says so. Ratatron's console is its own (below).
+
+### The window and its HUD
+
+![ZoroBot3's speed run in the window, its HUD on the right](docs/images/hud-window.jpg)
+
+A run opens in a window with a HUD beside it, in the robot monitor's look (`ratasim/hud.py`): the robot (its name,
+maker, chip and LEDs), what it is doing and its stopwatch, the maze with its trail and its time, pose, cell and speed,
+and its firmware's console (the simulator's own lines in magenta). Drag to turn the camera, right-drag (or shift-drag)
+to move it, the wheel to zoom, `f` to follow the robot. Its videos (`--record`) carry the same HUD, at 1920x1080.
+`--no-hud`: MuJoCo's own window and the videos as before (1280x720, the maze in a corner).
 
 ### Running Ratatron
 

@@ -31,7 +31,7 @@ from .. import paths   # noqa: E402
 from .firmware import STATE_NAMES, build   # noqa: E402
 from .config import start as ratatron_start   # noqa: E402
 from ..maze import Maze, maze_path   # noqa: E402
-from ..recorder import Both, Recorder, Viewer, no_screen   # noqa: E402
+from ..recorder import Both, Recorder, no_screen, window   # noqa: E402
 from .robot import HEADINGS, Robot   # noqa: E402
 from ..runner import open_port   # noqa: E402
 from ..stopwatch import Stopwatch   # noqa: E402
@@ -61,11 +61,14 @@ class Session:
         self.clock = Stopwatch(self.maze, goal=[(3, 2)] if args.practice else None)   # the firmware's default goal
         self.starting, self.start_until = None, 0     # its start sequence's steps, and the end of its current wait
         self.viewer = None
+        self.view = None
 
     def start(self, steps):
         def say(text):
             print(f'## [{self.robot.fw.time_ms() / 1000:8.3f}] {text}', flush=True)
             self.status = text[:48]
+            if self.view:
+                self.view.say(text)
         self.starting, self.start_until = actions(self.robot, steps, say), self.robot.fw.time_ms()
 
     def start_step(self):
@@ -139,6 +142,8 @@ class Session:
         if self.log:
             self.log.write(text)
         for line in text.splitlines(keepends=True):
+            if self.view and not line.startswith('@'):     # its pose reports are for the monitor
+                self.view.heard(line)
             if line.startswith(('== ', 'Goal reached', 'Optimal fast', 'At the start', 'End:', 'START mode')):
                 self.status = line.strip()[:48]
             if line.startswith('@P') and len(line) >= 5:
@@ -226,11 +231,13 @@ class Session:
             return Tracer(r, a.trace)
         parts = []
         if a.record:
-            parts.append(Recorder(r, a.record, 'Ratatron', speed=a.record_speed, led=self.leds, camera=a.camera))
+            parts.append(Recorder(r, a.record, 'Ratatron', speed=a.record_speed, led=self.leds, camera=a.camera,
+                                  hud=not a.no_hud))
         if not a.headless and no_screen():
             print('no screen (DISPLAY): running headless', flush=True)
         elif not a.headless:
-            self.viewer = Viewer(r, speed=self.speed, key_callback=self.key, follow=a.follow)
+            self.viewer = window(r, self.speed, not a.no_hud, 'Ratatron', self.leds, key_callback=self.key,
+                                 follow=a.follow)
             parts.append(self.viewer)
         if not parts:
             return None
@@ -241,7 +248,7 @@ class Session:
     def run(self):
         """Until :quit, the end (--until-idle, --max-s) or the window closed. The window paces the run at --speed;
         without it, the loop does. Recording, the waits between runs go at 8x."""
-        view = self.make_view()
+        view = self.view = self.make_view()
         r = self.robot
         wall0, sim0 = time.monotonic(), r.fw.time_ms()
         try:
@@ -294,6 +301,7 @@ def make_parser():
     p.add_argument('--no-pty', action='store_true', help='no serial port for the monitor')
     p.add_argument('--poses', action='store_true', help='print the true pose at every firmware pose report')
     p.add_argument('--follow', action='store_true', help='the viewer camera follows the robot')
+    p.add_argument('--no-hud', action='store_true', help='no HUD beside the run (window and video), as before it')
     p.add_argument('--record', metavar='MP4', help='record a video (ffmpeg); with the window, both at once')
     p.add_argument('--record-speed', type=float, default=1.0, help='video speed while the robot runs (x real time)')
     p.add_argument('--camera', choices=('follow', 'fixed'), default='follow',

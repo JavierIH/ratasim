@@ -31,6 +31,12 @@ class Tracer:
         self.pose.append(self.r.pose())
         self.qpos.append(np.concatenate([q[a:a + n] for _, a, n in self.joints]))
 
+    def heard(self, line):      # a view's calls it has nothing to show for
+        pass
+
+    def say(self, text):
+        pass
+
     def close(self):
         np.savez_compressed(self.path, t=np.array(self.t, np.int64), pose=np.array(self.pose, np.float32),
                             qpos=np.array(self.qpos, np.float64), names=np.array([j[0] for j in self.joints]),

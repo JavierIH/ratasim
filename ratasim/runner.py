@@ -102,6 +102,8 @@ class Runner:
         print(f'{self.stamp()} {text}')
         if self.rec:
             self.rec.status = text
+            if hasattr(self.rec, 'say'):
+                self.rec.say(text)
 
     def output(self, out):
         """What its firmware printed: to its log, its console's port, echoed and heard() line by line (whole lines:
@@ -119,6 +121,8 @@ class Runner:
             line = line.rstrip('\r')
             if self.echo:
                 self.echo_line(line)
+            if self.rec and hasattr(self.rec, 'heard'):
+                self.rec.heard(line)
             self.heard(line)
 
     def echo_line(self, line):
