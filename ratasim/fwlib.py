@@ -7,6 +7,7 @@ library loaded twice from one path is loaded once, its variables as the last boo
 FirmwareLib and declares its chip's functions (their argtypes and restype) on .lib.
 """
 import ctypes as C
+import fcntl
 import os
 import shutil
 import subprocess
@@ -15,8 +16,13 @@ import tempfile
 
 def make(fw_dir, lib, *variables, jobs=None):
     """Its library made (make -s -C fw_dir, only what a changed source needs), with make's variables ('NAME=value');
-    returns lib, the library's path."""
-    subprocess.run(['make', '-s'] + ([f'-j{jobs}'] if jobs else []) + ['-C', fw_dir] + list(variables), check=True)
+    returns lib, the library's path. One make at a time per build folder (a lock file in lib's): runs started together
+    (ratasim matrix) would otherwise each relink it, and one copy it while another's linker is writing it."""
+    os.makedirs(os.path.dirname(lib) or '.', exist_ok=True)
+    with open(os.path.join(os.path.dirname(lib) or '.', '.make.lock'), 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        subprocess.run(['make', '-s'] + ([f'-j{jobs}'] if jobs else []) + ['-C', fw_dir] + list(variables),
+                       check=True)
     return lib
 
 
