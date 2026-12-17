@@ -160,6 +160,11 @@ diodes, SFH 229FA photodiodes through op-amps), a 4-cell LiPo; turns up to 2.4 m
   the goal in 6.63 s (6.3 to 6.5 s at APEC 2026), a post grazed in its last U-turn. Not yet after its own search
   (No.8, the same run on the map its search makes, its unseen walls as walls): it touches a post in the south rows and
   its fail-safe stops it.
+- **In other mazes** (`ratasim matrix`, 2026-12-17, seeds 0 and 1): its searches (No.1, No.4) reach the goal in all
+  8 mazes tried (OSHWDEM 2026, the spiral, the stairs, Portugal 2025's final, All Japan 2025's expert final, APEC 2026,
+  br2025 day 1, UK 2026 Hazlemere), 32 of 32; its runs after them (No.8, 9, 10) in 19 of 48: br2025 (2.6 s), the
+  stairs, UK 2026 (5.73 s, No.8 and 9) and OSHWDEM 2026 (6.52 s, 3 of 6); none in Portugal, All Japan, APEC or the
+  spiral.
 
 ## Ocelli
 
@@ -409,6 +414,13 @@ unknown.
   speed and the same calibration (its side readings the same with and without it, within 4.5 mm); what its fan
   changes there is not known, and the simulated one does not. Fast and super end on posts in the south rows
   (columns 13-15, rows 0-2: chains of 45 deg turns with no walls).
+- **In other mazes** (`ratasim matrix`, 2026-12-17, seeds 0 and 1, the same 8 mazes as KOGUMA's): its medium
+  search reaches the goal in OSHWDEM 2026, the spiral, the stairs, Portugal 2025 and All Japan 2025 (not APEC 2026,
+  br2025 or UK 2026), and its medium run after it in 7 of 16; alone (`--known`), medium diagonals in 9 of 16 (APEC
+  2026 9.14 s, OSHWDEM 2026, the spiral, the stairs, UK 2026 7.66 s with one seed), smooth in 6, slow diagonals in 11.
+  With its side sensors' spot as seven rays (before 62ac79b) as many reach it, 27 of 48 against 26, in other mazes:
+  medium diagonals in br2025 (3.79 s) but not UK 2026, slow in UK 2026 but not All Japan. Which maze a run passes
+  moves with how its sensors see a wall's end, as with their noise: its runs there are at the edge.
 
 ## KERISE v1
 
