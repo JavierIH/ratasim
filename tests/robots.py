@@ -17,7 +17,7 @@ it).
 
 The full check (--full) is the whole run, as before: it fails when the firmware does not build, stops, or the robot
 does not do its run (Ratatron: the search to the goal and back, then race 2.4 on its map; ZoroBot3: its exploration
-to the goal and back, then its speed run at speed 1 to the goal; Bulebule: its exploration, to the goal and back to its start cell, its path saved; Fujin: its search to
+to the goal and back, then its speed run at speed 1 to the goal; Bulebule: its exploration, to the goal and back to its start cell, its path saved, then its speed run on it to the goal (its way back not checked); Fujin: its search to
 the goal and back, slow and medium, and its slow and medium speed runs (--known) to the goal; UKMARSBOT: its search to the goal and back to the start; NezumiBot and Perenquén: their wall
 following, away from the start; Gamusino: its 1.62 m ahead and its 180 deg turn; Futura: its controller sample's cells and pivots, up
 to the maze's north rows; Miniskybot: through 10 cells, not toppled; KERISE v1: its search to the goal and back
@@ -350,6 +350,19 @@ def bulebule(full):
         fails.append(f'not back in its start cell ({pose})')
     if 'Collision detected' in out:
         fails.append('its firmware detected a collision')
+    if SEARCH_ONLY or fails:
+        return fails
+    # its speed run, then its way back (mmlib's run_back): the way back is not checked (docs/robots.md: it touches
+    # posts and stops)
+    out = run(['bulebule', '--headless', '--maze', MAZE, '--flash', flash, '--run', '--max-s', '60'])
+    common(out, fails, clean=False)
+    goal = re.search(r'stopwatch: run \d+ at the goal', out)
+    if not goal:
+        fails.append('its speed run not at the goal')
+    elif 'Collision detected' in out[:goal.start()]:
+        fails.append('its speed run: its firmware detected a collision before the goal')
+    elif 'Collision detected' in out:
+        note('notice', 'Bulebule: on its way back its firmware detected a collision (not checked)')
     return fails
 
 

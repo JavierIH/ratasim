@@ -363,11 +363,21 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
         name = f'wheel_{"l" if s < 0 else "r"}{"" if f > 0 else "2"}'
         x, y = s * WHEEL_X, f * B.AXIS_SEPARATION / 2
         vis = ''.join(_visual(e) for e in man if e['body'] == name)
+        tire = f'<geom name="{p}tire_{name[6:]}" class="btire" type="cylinder" size="{_f((B.WHEEL_RADIUS + B.TIRE_SINK) * MM, B.CONTACT_W / 2 * MM)}" euler="0 90 0" mass="0.004"/>'
+        if separate_contacts():
+            tire = tire.replace('class="btire"', 'class="btire" contype="0" conaffinity="0"')
         wheels += f'''
       <body name="{p}{name}" pos="{_f(x * MM, y * MM, B.AXLE_Z * MM)}">
         <joint name="{p}{name}" type="hinge" axis="-1 0 0" armature="1e-6"/>
-        <geom name="{p}tire_{name[6:]}" class="btire" type="cylinder" size="{_f(B.WHEEL_RADIUS * MM, B.CONTACT_W / 2 * MM)}" euler="0 90 0" mass="0.004"/>
+        {tire}
         {vis}
+      </body>'''
+        if separate_contacts():
+            cy = f * B.CONTACT_HALF
+            wheels += f'''
+      <body name="{p}c{name}" pos="{_f(x * MM, cy * MM, B.AXLE_Z * MM)}">
+        <joint name="{p}c{name}" type="hinge" axis="-1 0 0" armature="1e-7"/>
+        <geom name="{p}ctire_{name[6:]}" class="btire" type="cylinder" size="{_f((B.WHEEL_RADIUS + B.TIRE_SINK) * MM, B.CONTACT_W / 2 * MM)}" euler="0 90 0" mass="0.0005"/>
       </body>'''
     m = B.MASS_KG - 0.016
     sites = ''.join(f'<site name="{p}ir_{n}" pos="{_f(*(v * MM for v in xyz))}" size="0.0015" group="4" rgba="1 0 0 0.6"/>'
@@ -375,15 +385,23 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     return f'''
     <body name="{p}robot" pos="{_f(start_xy[0] * RC.CELL_MM * MM, start_xy[1] * RC.CELL_MM * MM, 0)}">
       <freejoint name="{p}robot"/>
-      <inertial pos="{_f(0, 0.004, 0.012)}" mass="{m:.4f}" diaginertia="{_f(9e-5, 6e-5, B.INERTIA_Z)}"/>
+      <inertial pos="{_f(*(v * MM for v in B.COM))}" mass="{m:.4f}" diaginertia="{_f(9e-5, 6e-5, B.INERTIA_Z)}"/>
       <geom name="{p}hull" class="bhull" type="mesh" mesh="b_hull"/>
       {chassis}{sites}{wheels}
     </body>'''
 
 
+def separate_contacts():
+    """Its tyres touch the floor at B.CONTACT_HALF from its axis, not at its axles (where its wheels are drawn)."""
+    return abs(B.CONTACT_HALF - B.AXIS_SEPARATION / 2) > 1e-6
+
+
 def equality_xml(prefix=''):
-    """Each side's rear wheel geared to its front one."""
-    return ''.join(f'<joint joint1="{prefix}wheel_{s}2" joint2="{prefix}wheel_{s}"/>' for s in 'lr')
+    """Each side's rear wheel geared to its front one (and its contact wheels, if apart from them)."""
+    eq = ''.join(f'<joint joint1="{prefix}wheel_{s}2" joint2="{prefix}wheel_{s}"/>' for s in 'lr')
+    if separate_contacts():
+        eq += ''.join(f'<joint joint1="{prefix}cwheel_{w}" joint2="{prefix}wheel_{w[0]}"/>' for w in ('l', 'l2', 'r', 'r2'))
+    return eq
 
 
 def scene_xml(maze):

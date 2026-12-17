@@ -287,7 +287,7 @@ ratasim bulebule --maze oshwdem2026 --record bulebule.mp4
 ```
 
 Its firmware on a simulated STM32F103 explores to the centre and back, saving the path in flash; `--run` races from
-there (it does not reach the goal yet: [robots.md](docs/robots.md#bulebule)).
+there to the goal in 15.6 s (its way back does not get home yet: [robots.md](docs/robots.md#bulebule)).
 
 ### Running NezumiBot
 

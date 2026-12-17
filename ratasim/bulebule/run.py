@@ -43,9 +43,9 @@ def main(argv=None):
     p.add_argument('--force-steps', type=int, default=3)
     p.add_argument('--erase-flash', action='store_true', help='forget the saved path first')
     p.add_argument('--flash', default=FLASH_FILE, help=f'its flash page between runs (default {FLASH_FILE})')
-    add_common_args(p, max_s=300, seed=False, what='the firmware')
+    add_common_args(p, max_s=300, what='the firmware')
     a = p.parse_args(argv)
-    run = BRun(BRobot(Maze.load(maze_path(a.maze)), flash_file=a.flash, erase=a.erase_flash), a)
+    run = BRun(BRobot(Maze.load(maze_path(a.maze)), seed=a.seed, flash_file=a.flash, erase=a.erase_flash), a)
     r = run.r
     saved, start_pose = r.fw.maze_saved(), r.pose()
     run.start(B.start(a.run, saved, a.force_steps))

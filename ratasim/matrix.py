@@ -41,7 +41,7 @@ RUNS = {
                 for s in ('slow', 'medium', 'fast', 'super') for k in ('diagonals', 'smooth')],
     'kerise': [('search', [], 300, True)],
     'ukmarsbot': [('search', [], 400, True)],
-    'bulebule': [('search', ['--erase-flash'], 300, False)],
+    'bulebule': [('search', ['--erase-flash'], 300, True)],
 }
 FLASH = ('ratatron', 'bulebule')     # their flash in a file: one each run
 

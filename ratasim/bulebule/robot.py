@@ -141,6 +141,7 @@ class BRobot(MazeBody):
         self.ray_group = np.zeros(6, np.uint8)
         self.ray_group[WALL_GROUP] = 1
         self.ray_geom = np.zeros(1, np.int32)
+        self._cos = {}
         self.r = B.WHEEL_RADIUS * MM
         self.hand = Hand(self.model, self.data)
         self.button_until = 0
@@ -186,6 +187,16 @@ class BRobot(MazeBody):
         d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
         return d / MM if d >= 0 else B.IR_FAR_MM
 
+    def _incidence_cos(self, origin, direction, length_mm):
+        """The cosine between the last ray and the face it hit (a box's: the maze's walls and posts); 1 for others."""
+        g = int(self.ray_geom[0])
+        if g < 0 or length_mm >= B.IR_FAR_MM or self.model.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX:
+            return 1.0
+        r = self.data.geom_xmat[g].reshape(3, 3)
+        local = r.T @ (origin + direction * length_mm * MM - self.data.geom_xpos[g])
+        axis = int(np.argmax(np.abs(local) / self.model.geom_size[g]))
+        return abs(float(np.dot(direction, r[:, axis])))
+
     def beam_m(self, name):
         """Each of the beam's rays as the distance its firmware's calibration gives for that length of beam (m): as
         it was calibrated, the sides facing a side wall (to its face, from the robot's axis), the fronts facing a
@@ -198,18 +209,22 @@ class BRobot(MazeBody):
         sid = self.sites[name]
         p = self.data.site_xpos[sid]
         rot = self.data.site_xmat[sid].reshape(3, 3)
-        out = []
+        out, self._cos[name] = [], []
         for k in RAYS:
             a = math.radians(deg + k * B.IR_BEAM_DEG)
-            length = min(self._ray(p, rot @ np.array([math.cos(a), math.sin(a), 0.0])), B.IR_FAR_MM)
+            d = rot @ np.array([math.cos(a), math.sin(a), 0.0])
+            length = min(self._ray(p, d), B.IR_FAR_MM)
             out.append(max(base + length * along, 1.0) * MM)
+            self._cos[name].append(self._incidence_cos(p, d, length) / along)
         return out
 
     def light(self, name):
-        """The light its emitter adds: its calibration's for each ray's distance, the beam's mean (a wall that fills
-        it reads as its calibration says, a post that fills part of it less)."""
+        """The light its emitter adds: its calibration's for each ray's distance, by its incidence's cosine against its
+        calibration's (a matte wall's), the beam's mean (a wall that fills it reads as its calibration says, a post
+        that fills part of it less, a wall seen aslant less)."""
         a, b = B.SENSOR_AB[name]
-        return float(np.dot(RAY_WEIGHTS, [math.exp(min(a / (d + b), 8.4)) for d in self.beam_m(name)]))
+        beam = self.beam_m(name)
+        return float(np.dot(RAY_WEIGHTS, [math.exp(min(a / (d + b), 8.4)) * c for d, c in zip(beam, self._cos[name])]))
 
     def distance_m(self, name):
         """What its firmware reads now, without noise (m)."""

@@ -42,6 +42,10 @@ MOTOR_SHIFT = 1.5                   # the motor's axis over the wheels' axles
 MOUNT = (6.0, 40.0, 15.0)           # x, y, z: on the board's waist edges, the motor through its middle
 RIM_D, RIM_W, HUB_D, HUB_W = 19.0, 5.0, 14.8, 3.0
 CONTACT_W = 6.0                     # the tires' collision width, centred on the firmware's wheel separation
+# Its tyres sink into the floor 0.036 mm standing (MuJoCo's soft contact), more running: its wheels' axles that much
+# lower than its firmware's radius (8.32 um a count), its encoders counting 0.27% more than it travels. Its contact
+# cylinders that much bigger: its encoders within 0.1% on its runs' straights (traced)
+TIRE_SINK = 0.046                   # mm
 BEARING_D = 6.2
 RIM_HOLES, RIM_HOLE_D = 9, 2.5      # MINIHOLES: its face's holes, on the circle between hub and bearing
 RIM_HOLE_R = (HUB_D + BEARING_D) / 4
@@ -70,12 +74,18 @@ MOTOR_FRICTION_NM = MOTOR_KE * 0.009                            # its free curre
 MOTOR_ROTOR_INERTIA = 6.5e-8                    # kg m^2 (Faulhaber's 1524 SR: 0.65 g cm^2)
 
 # ---- Assumed (nothing measured) ---------------------------------------------------------------------------------
-TIRE_FRICTION = 1.0
+# Its tyres' grip and where each one's contact patch pushes, unmeasured: fitted to its speed run on the OSHWDEM 2026
+# maze (at the goal with 7 noise seeds of 8 at 1.1 and 9.2 mm; 2-6 of 8 at 0.95-1.15 and 9.0-9.3; 0-2 at 8.5, 9.5 and
+# under its axles, 11.15)
+TIRE_FRICTION = 1.1
+CONTACT_HALF = 9.2                  # mm ahead of and behind its motors' axis (its axles at 11.15: AXIS_SEPARATION / 2)
 BATTERY = (38.0, 30.0, 8.0)         # a LiPo on its motors (photos); 1S by its firmware's limits (3.3 V)
 BATTERY_V = 3.9                     # read by ADC2 through its divider by 2 (voltage.c)
 GEAR_EFFICIENCY = 0.8
+COM = (0.0, 4.0, 12.0)              # its centre of mass (mm): ahead of its motors' axis, over the floor
 # Its IR pairs: lit minus dark, its calibration inverted for each ray's hit (the distance its firmware would give
-# it), the beam's mean: a wall filling the beam reads as its calibration says, a post less, as it fills less of it
+# it), the beam's mean: a wall filling the beam reads as its calibration says, a post less, as it fills less of it;
+# each ray's light by its incidence's cosine (a matte wall's), against its calibration's (a side wall, a front one)
 IR_DARK = 120                       # counts, emitter off (the maze's lighting)
 IR_NOISE = 0.01                     # of the light back (gaussian), and 3 counts on every reading
 IR_FAR_MM = 400.0

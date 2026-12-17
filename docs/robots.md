@@ -673,27 +673,34 @@ By [Bulebots](https://github.com/Bulebots) (the Bulebule contributors) ·
   battery, the flash page that keeps its maze (kept between runs in `ratasim/bulebule/build/flash.bin`), its button
   and LEDs, its Bluetooth serial (its command line, `--console`; its log, `--echo`, `--log`).
 - **Sensors:** its four IR pairs where its model puts them; the light back is its own calibration (`config.h`)
-  inverted for the distance each ray of the beam would read (five rays across a gaussian beam: a wall that fills it
-  reads as calibrated, a post that fills part of it farther), with noise; its gyro at 16.4 LSB per deg/s, with noise.
+  inverted for the distance each ray of the beam would read, by the cosine of the angle it meets the wall at against
+  its calibration's (a matte wall: a wall seen aslant sends back less), five rays across a gaussian beam (a wall that
+  fills it reads as calibrated, a post that fills part of it farther), with noise; its gyro at 16.4 LSB per deg/s,
+  with noise.
 - **Motors** (its docs, `docs/source/building.rst`): a pair of Faulhaber 1524B009SR with IE2-512 encoders, their
   makers' figures at their 9 V: 10.6 Ω, 10 000 rpm free at 9 mA (8.5 mN·m/A); on its 9 V converters, its 15:60 gears.
-- **Physics, assumed (nothing measured):** 110 g, its centre of mass 4 mm ahead of its axles; its tires' friction
-  1.0 (Slot.it PT18, its docs: "suitable for smooth and clean surfaces"); a 1S battery at 3.9 V.
-- **Run:** `ratasim bulebule --maze oshwdem2026 [--run] [--force-steps 3] [--erase-flash] [--console] [--record
-  out.mp4]`: started as its makers do (`main.c`, mmlib's `hmi.c`), with its button and a hand: a press wakes it; with
+- **Physics, assumed (nothing measured):** 110 g, its centre of mass 4 mm ahead of its axles; a 1S battery at 3.9 V.
+  Its tyres (Slot.it PT18, its docs: "suitable for smooth and clean surfaces"), fitted to its speed run (task 18):
+  friction 1.1, each one's contact 9.2 mm ahead of or behind its motors' axis (its axles at 11.15: where a tyre's patch
+  pushes), its contact cylinders 0.046 mm bigger than its wheels (they sink that much into the floor: its encoders
+  counted 0.27% more than it travelled, now within 0.1%). With them its turns end on its firmware's plan, at its
+  position's point (`MOUSE_TAIL`: 11.15 mm ahead of its motors' axis), within 1-4 mm at 0.1 N and 1-7 mm at 0.25 N.
+- **Run:** `ratasim bulebule --maze oshwdem2026 [--run] [--force-steps 3] [--erase-flash] [--seed N] [--console]
+  [--record out.mp4]`: started as its makers do (`main.c`, mmlib's `hmi.c`), with its button and a hand: a press wakes it; with
   a maze saved, a short one reuses it (a run), a long one discards it; a long one picks the classic goal, short
   presses raise its force (0.1 N, +0.05 a press: 3 for its boot's 0.25 N) and a long one takes it; it blinks, waits
   with its LEDs on for a hand in front, and 2 s after the hand goes it calibrates and goes. Exploring (the OSHWDEM
-  2026 maze, 0.25 N): to the centre and on through the cells that could make a shorter path, back to its start cell
-  in 102 s, its path saved.
-- **Open:** in its turns at speed its four wheels slide outwards (a skid-steer pulling 0.46 g on the assumed grip):
-  each turn ends some 10 mm off its line. Exploring, its walls bring it back; its speed run's diagonals (`--run`)
-  have no walls to follow, and it touches a post and stops (its own collision detection) on its way to the goal: at
-  its boot's 0.25 N on post (10, 1) at 23.5 s, at 0.15 and 0.2 N (its turns slower) later, on posts (4, 3) and
-  (4, 4). Its gyro keeps its heading on its plan (traced: within 0.1° after its last turn); its position drifts, its
-  centre sliding out some 6° in each turn (as a skid-steer does: its axles 22.3 mm apart, a turn of 100 mm radius).
-  How much is its tires' (their grip, their stiffness): not published.
-  Exploring, it touches its start cell's back wall once, reversing into its start position.
+  2026 maze, 0.25 N): to the centre (73.4 s) and on through the cells that could make a shorter path, back to its
+  start cell, its path saved at 122.5 s.
+- **Speed run** (`--run`, on the path its exploration saved; OSHWDEM 2026, 0.25 N): to the goal in 15.59 s, with 7
+  noise seeds of 8 (`--seed`; one touches post (9, 9) by the goal). It runs on its encoders and gyro: its diagonals
+  and its turns' starts follow no wall, so a few millimetres matter (13 mm between it and a post on a diagonal). The
+  fit, against 8 seeds: friction 0.95-1.15 and contacts 9.0-9.3 mm reach the goal with 2-7 of them, 8.5 and 9.5 mm with
+  0-2, under its axles (11.15 mm) with none; a centre of mass 8 mm behind its axles (its turns on its plan at 0.25 N,
+  not at 0.1 N) with 1 in 4, and its exploration fails with it.
+- **Open:** its way back from the goal (mmlib's `run_back`, its run's path reversed, no diagonals) touches a post or a
+  wall and stops (its own collision detection) with each of the 8 seeds, in different places. Exploring, OSHWDEM
+  2019's maze: the goal in 78.6 s.
 
 ## NezumiBot
 

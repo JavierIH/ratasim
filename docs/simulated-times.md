@@ -19,9 +19,9 @@ between runs is not one).
 | 1 | ZoroBot3 | its exploration, then its speed run at speed 5 (`--run`, its makers' menu) | **5.13 s** | 64.2 s | grazes a post (9, 9) by the goal (its exploration grazes 12 walls) |
 | 2 | KOGUMA-CHAN Mk3 | mode 0 No.9: its search with its fan, then its fastest run (`--number 9`) | **6.52 s** | 49.7 s | grazes a post (10, 9) by the goal |
 | 3 | Fujin | its medium search, then its medium speed run with diagonals (`--mode medium --run --run-speed medium --run-mode diagonals`) | **9.02 s** | 66.8 s | clean (its search grazes one wall) |
-| 4 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
-| 5 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
-| 6 | Bulebule | its exploration at 0.40 N (`--force-steps 6`) | **57.25 s** | 57.2 s | clean |
+| 4 | Bulebule | its exploration, then its speed run on the path it saved (`--run`, 0.25 N, its boot's) | **15.59 s** | 73.4 s | clean (its way back touches 2 posts and stops) |
+| 5 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
+| 6 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
 | 7 | Perenquén | its wall following, the left wall (`--side left`) | **65.0 s** ² | | grazes 2 walls and a post |
 | 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **110.0 s** | | grazes a post (its second time there; its first 110.15 s, 2 posts) |
 | 9 | UKMARSBOT | function 2: its search | **125.26 s** | 125.3 s | grazes 2 walls |
@@ -37,6 +37,10 @@ reaches the goal is 156.4 s after it first left its start cell (75.0 s from its 
 
 ³ Its runs after its search not reached within the time limit: it reaches the goal at 262 s simulated, after about
 7 min, and its way back is cut. On 2026-12-03 its runs lost themselves (their firmware does not steer by the walls).
+
+⁴ Bulebule measured again on 2026-12-17: its motors as its docs name them (2026-12-05), its tyres fitted to its speed
+run, its IR walls by their incidence (task 18, docs/robots.md). Its exploration at 0.40 N and up, which reached the
+goal before (57.25 s at 0.40 N), hits a wall since its motors' change.
 
 ## Each robot's modes
 
@@ -60,9 +64,9 @@ reaches the goal is 156.4 s after it first left its start cell (75.0 s from its 
 | | then race 2.1 LEFT FOLLOWER / 2.2 RIGHT FOLLOWER (three times to the goal in 900 s) | 133.1 to 133.3 s / 171.8 to 172.3 s |
 | | race 2.3 NO CURVES / 2.4 SAFE RACE / 2.5 MID RACE / 2.6 RACE | 45.64 s / 32.77 s / 26.99 s / 25.13 s |
 | KERISE v1 | its search, then its runs | 84.3 s, then 41.37, 34.56, 31.10, 29.61, 29.16 s (the last grazes 3 walls) |
-| Bulebule | its exploration at 0.25 N (its boot's), 0.30, 0.35, 0.40 N (`--force-steps 3` to `6`) | 71.15 s, 65.62 s, 61.33 s, 57.25 s |
-| | at 0.45, 0.50, 0.60 N (`--force-steps 7, 8, 10`) | do not reach it: they hit a wall and stop, 25 to 31 s in |
-| | its run on the path it saved (`--run`) | does not reach it: a post on the way |
+| Bulebule | its exploration at 0.25 N (its boot's), 0.30, 0.35 N (`--force-steps 3` to `5`) ⁴ | 73.39 s, 69.25 s, 65.85 s |
+| | at 0.40, 0.45, 0.50 N (`--force-steps 6` to `8`) ⁴ | do not reach it: a wall |
+| | its run on the path it saved (`--run`) at 0.25 N / 0.30, 0.35 N ⁴ | 15.59 s / do not reach it: a post |
 | NezumiBot | its wall following, left / right | 110.15 s, 110.0 s / 157.0 s (260.2 s from its first start), 152.3 s; grazing |
 | | `--party` (swapping hands) | does not reach it |
 | UKMARSBOT | function 2, its search / function 3, its left wall follower | 125.26 s / 137.92 s (clean) |
