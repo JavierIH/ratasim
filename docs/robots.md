@@ -699,8 +699,10 @@ By [Bulebots](https://github.com/Bulebots) (the Bulebule contributors) ·
   0-2, under its axles (11.15 mm) with none; a centre of mass 8 mm behind its axles (its turns on its plan at 0.25 N,
   not at 0.1 N) with 1 in 4, and its exploration fails with it.
 - **Open:** its way back from the goal (mmlib's `run_back`, its run's path reversed, no diagonals) touches a post or a
-  wall and stops (its own collision detection) with each of the 8 seeds, in different places. Exploring, OSHWDEM
-  2019's maze: the goal in 78.6 s.
+  wall and stops (its own collision detection) with each of the 8 seeds, in different places. The mazes it ran in
+  (2019, its docs' videos): its exploration reaches the goal in OSHWDEM 2019's (78.6 s) and Portugal 2019's final
+  (54.2 s), its speed run in neither (seeds 0 and 1: OSHWDEM 2019 on post (8, 12) at 21.4 s, Portugal 2019 on (14, 6)
+  at 20.2 s), as before this fit (contacts under its axles, friction 1.0, no sink, no incidence: the same posts).
 
 ## NezumiBot
 
