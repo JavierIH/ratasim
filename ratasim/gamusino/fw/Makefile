@@ -11,7 +11,7 @@ GEN          := $(BUILD)/gen
 LIB          := $(BUILD)/libgamusinofw.so
 DEFS         := -DESP32 -DARDUINO=10819 -DARDUINO_ARCH_ESP32 -DARDUINO_ESP32_DEV
 INC          := -Iarduino -I$(LSM6DSR_DIR)
-CXXFLAGS     := -std=gnu++17 -O2 -g -fPIC -w $(DEFS) $(INC)
+CXXFLAGS     := -std=gnu++17 -O2 -g -fPIC -w $(DEFS) $(INC) -I../../chip
 CFLAGS       := -std=gnu11 -O2 -g -fPIC -w $(DEFS) $(INC)
 
 .PHONY: all clean
@@ -25,7 +25,7 @@ $(GEN)/lsm6dsr_reg.o: $(LSM6DSR_DIR)/lsm6dsr_reg.c
 	@mkdir -p $(GEN)
 	@$(CC) $(CFLAGS) -c -o $@ $<
 
-$(LIB): $(GEN)/sketch.cpp $(GEN)/lsm6dsr_reg.o $(LSM6DSR_DIR)/LSM6DSRSensor.cpp gchip.cpp $(wildcard arduino/*.h)
+$(LIB): $(GEN)/sketch.cpp $(GEN)/lsm6dsr_reg.o $(LSM6DSR_DIR)/LSM6DSRSensor.cpp gchip.cpp ../../chip/core.h $(wildcard arduino/*.h)
 	@$(CXX) $(CXXFLAGS) -shared -Wl,-Bsymbolic -o $@ $(GEN)/sketch.cpp $(LSM6DSR_DIR)/LSM6DSRSensor.cpp gchip.cpp \
 	  $(GEN)/lsm6dsr_reg.o -lm
 

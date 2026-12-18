@@ -15,7 +15,6 @@
 //   encoders        ESP32Encoder: each encoder's counts at the time they are read, from its wheel's angle and speed
 //   NeoPixels       the colours last shown, as the LEDs light them (brightness applied)
 //   Serial          its output buffered for the simulator; input from it
-#include <ucontext.h>
 
 #include <stdarg.h>
 
@@ -24,6 +23,9 @@
 #include "ESP32Encoder.h"
 #include "SPI.h"
 #include "Wire.h"
+#define CORE_STACK_BYTES (1024 * 1024)
+#define CORE_TX_BYTES (1 << 17)
+#include "core.h"     // ratasim/chip: its coroutine on the chip's own clock (core_now_ns), its serial port's output
 
 void setup(void);
 void loop(void);
@@ -35,27 +37,21 @@ void loop(void);
 #define ADC_READ_NS 10000          // analogRead()
 #define NEOPIXEL_BIT_NS 1250       // 800 kHz
 #define NEOPIXEL_RESET_NS 50000
-#define STACK_BYTES (1024 * 1024)
-enum { GSIM_RUNNING = 0, GSIM_HALTED = 2 };
 
 // ---- The coroutine and the clock -------------------------------------------------------------------------------
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint8_t in_fw, state;
-static uint64_t now_ns, until_ns;
 
 static void advance(uint64_t ns) {
-  now_ns += ns;
-  if (in_fw && now_ns >= until_ns) swapcontext(&fw_ctx, &sim_ctx);
+  core_now_ns += ns;
+  if (core_in_fw && core_now_ns >= core_until_ns) swapcontext(&core_fw_ctx, &core_sim_ctx);
 }
 static void wait_until(uint64_t t) {
-  while (now_ns < t) {
-    uint64_t step = (until_ns > now_ns && until_ns < t ? until_ns : t) - now_ns;
-    advance(step ? step : t - now_ns);
+  while (core_now_ns < t) {
+    uint64_t step = (core_until_ns > core_now_ns && core_until_ns < t ? core_until_ns : t) - core_now_ns;
+    advance(step ? step : t - core_now_ns);
   }
 }
 static void fw_entry(void) {
-  in_fw = 1;
+  core_in_fw = 1;
   setup();
   for (;;) {
     loop();
@@ -65,14 +61,14 @@ static void fw_entry(void) {
 
 unsigned long millis(void) {
   advance(CLOCK_READ_NS);
-  return (uint32_t)(now_ns / 1000000u);
+  return (uint32_t)(core_now_ns / 1000000u);
 }
 unsigned long micros(void) {   // 32 bits, as on the chip
   advance(CLOCK_READ_NS);
-  return (uint32_t)(now_ns / 1000u);
+  return (uint32_t)(core_now_ns / 1000u);
 }
-void delay(uint32_t ms) { wait_until(now_ns + (uint64_t)ms * 1000000u); }
-void delayMicroseconds(uint32_t us) { wait_until(now_ns + (uint64_t)us * 1000u); }
+void delay(uint32_t ms) { wait_until(core_now_ns + (uint64_t)ms * 1000000u); }
+void delayMicroseconds(uint32_t us) { wait_until(core_now_ns + (uint64_t)us * 1000u); }
 void yield(void) { advance(LOOP_PASS_NS); }
 
 // ---- Noise ------------------------------------------------------------------------------------------------------
@@ -156,7 +152,7 @@ static double odr_hz(uint8_t ctrl) {  // ODR bits 7:4: 12.5 Hz times 2^(n-1), 1.
 static int16_t saturate(double v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : lround(v)); }
 static void imu_latch(void) {         // a new sample at each period of the gyro's output data rate
   const double odr = odr_hz(regs[0x11]) > 0 ? odr_hz(regs[0x11]) : odr_hz(regs[0x10]);
-  const uint64_t k = odr > 0 ? (uint64_t)(now_ns * 1e-9 * odr) : 0;
+  const uint64_t k = odr > 0 ? (uint64_t)(core_now_ns * 1e-9 * odr) : 0;
   if (k == imu_sample) return;
   imu_sample = k;
   imu_out[0] = 0;   // 25 C
@@ -212,7 +208,7 @@ static int nwheels;
 int64_t ESP32Encoder::getCount(void) {
   for (int i = 0; i < nwheels; i++) {
     if (wheels[i].pin_a != pin_a) continue;
-    const double c = wheels[i].counts + wheels[i].rate * (double)(now_ns - wheels[i].t0);
+    const double c = wheels[i].counts + wheels[i].rate * (double)(core_now_ns - wheels[i].t0);
     const double scale = type == full ? 1.0 : type == half ? 0.5 : 0.25;
     return (int64_t)floor(c * scale) - offset;
   }
@@ -253,12 +249,10 @@ void Adafruit_NeoPixel::show(void) {   // its brightness scales what is sent (Ad
 
 // ---- Serial -----------------------------------------------------------------------------------------------------
 HardwareSerial Serial;
-static char tx[1 << 17];
-static uint32_t tx_len;
 static char rx[4096];
 static uint32_t rx_head, rx_len;
 size_t HardwareSerial::write(uint8_t c) {
-  if (tx_len < sizeof(tx)) tx[tx_len++] = (char)c;
+  core_tx_put((char)c);
   return 1;
 }
 int HardwareSerial::available(void) { return (int)rx_len; }
@@ -308,23 +302,11 @@ extern "C" {
 int gsim_boot(uint64_t seed) {
   rng ^= seed * 0x2545F4914F6CDD1Dull;
   memset(pin_channel, -1, sizeof(pin_channel));
-  fw_stack = (char *)malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  return 1;
+  return core_prepare(fw_entry);
 }
 // Runs the sketch until this time (ns since it was switched on).
-uint8_t gsim_run_until(uint64_t t_ns) {
-  if (state != GSIM_RUNNING) return state;
-  until_ns = t_ns;
-  if (now_ns < until_ns) swapcontext(&sim_ctx, &fw_ctx);
-  return state;
-}
-uint64_t gsim_time_ns(void) { return now_ns; }
+uint8_t gsim_run_until(uint64_t t_ns) { return core_run_until(t_ns); }
+uint64_t gsim_time_ns(void) { return core_now_ns; }
 void gsim_set_encoder(int pin_a, double counts, double counts_per_ns) {   // full-quadrature counts, now
   int i = 0;
   while (i < nwheels && wheels[i].pin_a != pin_a) i++;
@@ -332,7 +314,7 @@ void gsim_set_encoder(int pin_a, double counts, double counts_per_ns) {   // ful
     if (nwheels == 4) return;
     nwheels++;
   }
-  wheels[i] = Wheel{pin_a, counts, counts_per_ns, now_ns};
+  wheels[i] = Wheel{pin_a, counts, counts_per_ns, core_now_ns};
 }
 void gsim_imu(int cs_pin, double gyro_bias_x, double gyro_bias_y, double gyro_bias_z, double gyro_noise_dps,
               double accel_noise_g) {
@@ -361,13 +343,7 @@ double gsim_pin(int pin) {
 uint32_t gsim_led(int i) {   // the colour a NeoPixel shows, 0xRRGGBB
   return i >= 0 && i < nshown ? ((uint32_t)shown[i][0] << 16) | ((uint32_t)shown[i][1] << 8) | shown[i][2] : 0;
 }
-uint32_t gsim_serial_tx(char *buffer, uint32_t size) {
-  const uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t gsim_serial_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
 void gsim_serial_rx(const char *data, uint32_t n) {
   for (uint32_t i = 0; i < n && rx_len < sizeof(rx); i++, rx_len++) rx[(rx_head + rx_len) % sizeof(rx)] = data[i];
 }
