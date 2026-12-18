@@ -8,7 +8,7 @@
 #include "hal.h"
 
 #define CELL_MM 180.0f
-#define MM_PER_TICK 0.0758f     // its encoders, as driven (10 cells): its wheels slip a little, 78.37 um by their size
+#define MM_PER_TICK 0.07837f    // its encoders: 78.37 um of travel a tick
 #define SIDE_MM 71              // a side wall's reading in the middle of a cell
 #define FRONT_MM 55             // the front wall's reading in the middle of a cell
 #define WALL_SIDE_MM 110        // nearer: a side wall

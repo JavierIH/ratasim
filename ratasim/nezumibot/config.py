@@ -45,6 +45,10 @@ MOTOR_FRICTION_NM = 1.2e-4                      # at the motor shaft
 MOTOR_ROTOR_INERTIA = 1e-9                      # kg m^2
 GEAR_EFFICIENCY = 0.7
 TIRE_FRICTION = 0.8
+# Its tyres' grip, their friction stiff (MuJoCo's solreffriction: its time constant, its damping ratio), as ZoroBot3's.
+# With the default soft friction its tyres crept under the drag of its foam pads (0.03 N): its wheels turned 7 % more
+# than it went at 0.5 m/s (ratasim bench nezumibot step), 3 % on its way through a maze.
+TYRE_CREEP = (0.002, 1.0)
 
 
 # ---- Its start (main.c at 64a2f35, 2025-10-04; ratasim/start.py) ---------------------------------------------------

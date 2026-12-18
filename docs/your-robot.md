@@ -25,7 +25,7 @@ ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal --echo
 The example, [ratasim/starter/fw/example/main.c](../ratasim/starter/fw/example/main.c), is a left wall follower in about
 100 lines. It goes cell by cell, holds its heading by its gyro, centres itself between the side walls and squares up
 on front walls. It reaches the goal of `stairs`, and in the other mazes it follows walls for minutes without a
-touch. Its travel per tick is calibrated by driving, as you would on the robot.
+touch.
 
 The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model. The time model is the
 one most robots here use (see section 2). When your robot's body differs, or you want its real chip and SDK, move

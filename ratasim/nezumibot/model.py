@@ -70,6 +70,14 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     </body>'''
 
 
+def tyre_pairs_xml():
+    """Its tyres on the floor as explicit contacts with stiff friction (N.TYRE_CREEP: MuJoCo's solreffriction)."""
+    mu = N.TIRE_FRICTION
+    return '<contact>' + ''.join(
+        f'<pair geom1="tire_{s}" geom2="floor" condim="3" friction="{mu} {mu} 0.005 0.0001 0.0001" '
+        f'solref="0.004 1" solreffriction="{_f(*N.TYRE_CREEP)}"/>' for s in 'lr') + '</contact>'
+
+
 def scene_xml(maze):
     """The maze (Ratatron's, sim/model.py) with NezumiBot alone, for its firmware's runs."""
     centre = maze.size * C.CELL_MM * MM / 2
@@ -100,6 +108,7 @@ def scene_xml(maze):
     {robot_xml()}
     {hand_xml()}
   </worldbody>
+  {tyre_pairs_xml()}
   <actuator>
     <motor name="motor_l" joint="wheel_l"/>
     <motor name="motor_r" joint="wheel_r"/>

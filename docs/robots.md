@@ -733,12 +733,16 @@ Ratatron
   IMU), its Ø30 tyres (measured) 70.4 mm apart, its two foam pads on the floor. Collisions: a box around its body,
   the foam pads, the tyres.
 - **Physics, assumed:** 128 g and its centre of mass estimated by parts, 2S, N20 6 V (30 000 rpm free at 6 V,
-  10 ohm) with 7-pulse encoders (its 78.37 um a tick on Ø30 tyres: 43:1).
+  10 ohm) with 7-pulse encoders (its 78.37 um a tick on Ø30 tyres: 43:1). Its tyres' friction is stiff
+  (`TYRE_CREEP`, as ZoroBot3's). With MuJoCo's soft friction they crept under its foam pads' drag (0.03 N), and its
+  wheels turned 7 % more than it went (`ratasim bench nezumibot step`).
+  Since then: 0.5 %. In 60 s in oshwdem2026, apec2026, japan2019 and stairs, left and right, its touches went from
+  16 to 19 (right in japan2019: 6 to 12; right in oshwdem2026: 8 to 3), and stairs is 0.2 s faster.
 - **Run:** `ratasim nezumibot --maze oshwdem2026 [--hand left|right] [--party] [--record out.mp4]`: started as its
   makers do: held in the air, a hand at a side sensor picks the party (it swaps walls every 3 s after 15 s) and
   another the wall it follows; put down, its start module's START (its remote) starts it 2 s later (with the module
-  waiting, its line low, its wall follower keeps its motors stopped). In 60 s along the left wall it grazes one post
-  (its 2023 firmware none).
+  waiting, its line low, its wall follower keeps its motors stopped). In 60 s along the left wall in oshwdem2026 it
+  grazes two posts (its 2023 firmware none).
 
 ## Perenquén
 
