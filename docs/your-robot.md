@@ -172,6 +172,13 @@ so a faithful simulation ends its turns where the real robot does. Some ways to 
 - `ratasim matrix out --robots yourbot --mazes ...`: its runs in many mazes. A change that helps in one maze only is
   a fit to that maze.
 - `--seed N`: its sensors' noise, to see how close to the edge a run is.
+- `ratasim bench yourbot step|spin|ir`: its motors and sensors alone, with no maze and no firmware, as CSV. Run the
+  same tests on the real robot: both motors at a duty for a second (`--air`: held up), spinning in place, and facing
+  a wall from 10 to 300 mm. Then compare top speed, time constant, current and readings. It works for robots whose
+  motors are `ratasim/motor.py`'s.
+- `--set NAME=VALUE`: try a value (`MOTOR_R_OHM`, `TIRE_FRICTION` ...) on a run or a bench without editing
+  `config.py`. `--trace` and `ratasim trace run.npz run.csv`: its motors, wheels, gyro, IR and, where its robot class
+  gives them (`signals()`), its firmware's inputs and outputs, every 10 ms, beside your robot's own log.
 - The real robot's logs, put next to the simulated robot's (its firmware prints the same lines in both). Fit the
   unmeasured values (tyre friction, the motors' constants, the sensors' response) to those logs rather than to
   whether the run succeeds. [docs/simulator.md](simulator.md) describes how this was done for Ratatron.

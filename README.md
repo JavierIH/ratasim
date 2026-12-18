@@ -239,6 +239,10 @@ speed, its turn rate, each IR sensor's distance to the wall, and, where its robo
 and outputs (the starter and NezumiBot: duties, encoder counts, sensor readings). `ratasim trace OUT.npz OUT.csv`
 turns it into a table to plot or to set beside your robot's own log.
 
+`ratasim bench ROBOT step|spin|ir` puts a robot's motors and sensors on a bench, with no maze and no firmware: both
+motors at a duty (`--duty`, `--air`), spinning in place, or facing a wall from 10 to 300 mm. Its output is CSV, to
+set beside the same tests on the real robot ([ratasim/bench.py](ratasim/bench.py)).
+
 ### The window and its HUD
 
 ![ZoroBot3's speed run in the window, its HUD on the right](docs/images/hud-window.jpg)

@@ -194,6 +194,29 @@ def sets():
     return out
 
 
+@check('the bench: a step and the IR sweep as CSV (the starter)')
+def bench():
+    import io
+    from ratasim import bench as B
+    robot, module, config = B.make('starter')
+    out = []
+    try:
+        step, ir = io.StringIO(), io.StringIO()
+        B.drive(robot, module, config, (0.5, 0.5), 100, False, step)
+        rows = step.getvalue().splitlines()
+        if len(rows) != 152 or not rows[0].startswith('t_ms,'):
+            out.append(f'step: {len(rows)} lines')
+        elif float(rows[100].split(',')[7]) <= 50:
+            out.append(f'step: not moving after 100 ms ({rows[100]})')
+        B.ir(robot, ir)
+        rows = ir.getvalue().splitlines()
+        if len(rows) < 50 or 'nan' in rows[1]:
+            out.append(f'ir: {rows[:2]}')
+    finally:
+        robot.fw.close()
+    return out
+
+
 @check('firmware builds: another source folder, a full build')
 def builds():
     from ratasim.fwlib import make

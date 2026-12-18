@@ -1,0 +1,168 @@
+"""A robot on the bench: its motors and sensors as they are simulated, with no maze and no firmware, to set beside
+the same tests on the real robot. The output is CSV, one row a millisecond (step, spin) or a distance (ir).
+
+    ratasim bench ROBOT step [--duty 0.5] [--ms 1000] [--air] [--out step.csv]   both motors at a duty, then off
+    ratasim bench ROBOT spin [--duty 0.3] [--ms 1000] [--out spin.csv]           in place: left back, right ahead
+    ratasim bench ROBOT ir [--out ir.csv]          facing a wall, 10 to 300 mm off it: each sensor's reading
+
+step and spin: in an empty maze (its outer walls only), each motor driven at the duty for --ms, then at duty 0 for
+half as long (its driver shorting it: braking by its back-EMF), --air held up off the floor. Each row: its wheels'
+speeds (rad/s and mm/s at the tyre), its speed ahead (mm/s), its turn rate (deg/s), each motor's current (A) and
+where it is. ir: its foremost sensor (and its axle) this far from a wall's face ahead (mm), each sensor's distance
+along its axis, and its reading as its robot class gives it to its firmware, if it has one (beam_mm, ir_mm: mm,
+with its noise).
+
+For a robot whose motors are ratasim/motor.py's (ZoroBot3, Bulebule, Futura, Perenquén, NezumiBot, KERISE, Fujin, the
+starter). What its own robot class adds around them (Fujin's rolling drag, a fan's downforce) is not in it.
+"""
+import argparse
+import importlib
+import inspect
+import math
+import os
+import sys
+
+os.environ.setdefault('MUJOCO_GL', 'egl')
+
+import mujoco   # noqa: E402
+
+from . import contract, registry   # noqa: E402
+from .maze import Maze   # noqa: E402
+from .model import MM   # noqa: E402
+
+
+def make(slug):
+    """Its robot in an empty maze, and its robot module."""
+    r = registry.get(slug)
+    if not r:
+        raise SystemExit(f'ratasim bench: no robot {slug!r}')
+    module = importlib.import_module(r.module + '.robot')
+    if not hasattr(module, 'MOTOR'):
+        raise SystemExit(f'ratasim bench: {slug}: its motors are not ratasim/motor.py\'s (bench: ' +
+                         'zorobot, bulebule, futura, perenquen, nezumibot, kerise, fujin, starter)')
+    robot_class, _ = contract.classes(module)
+    return robot_class(Maze(16)), module, importlib.import_module(r.module + '.config')
+
+
+def radius_m(robot, config):
+    if hasattr(robot, 'r'):
+        return robot.r
+    for name in ('WHEEL_RADIUS_MM', 'WHEEL_RADIUS'):
+        if hasattr(config, name):
+            return getattr(config, name) * MM
+    raise SystemExit('ratasim bench: its wheel radius is not known (WHEEL_RADIUS_MM)')
+
+
+def put_down(robot, cell):
+    """In that cell facing north; a robot that is not put down (ZoroBot3) stays in its start cell, facing north."""
+    try:
+        robot.put_down(cell, 0.0)
+    except ValueError:
+        pass
+
+
+def drive(robot, module, config, duties, ms, air, out):
+    """Each motor at its duty for ms, then at 0 for ms / 2: a row each millisecond."""
+    motor = module.MOTOR
+    volts = getattr(config, 'MOTOR_DRIVER_V', None) or robot.battery_v
+    r = radius_m(robot, config)
+    m, d = robot.model, robot.data
+    put_down(robot, (8, 1))
+    a = robot.free_qpos
+    held = None
+    if air:
+        held = d.qpos[a:a + 7].copy()
+        held[2] += getattr(robot, 'LIFT_M', 0.08)
+    out.write('t_ms,duty_l,duty_r,wheel_l_rad_s,wheel_r_rad_s,wheel_l_mm_s,wheel_r_mm_s,speed_mm_s,turn_dps,'
+              'current_l_a,current_r_a,x_mm,y_mm,heading_deg\n')
+    for t in range(int(ms * 1.5) + 1):
+        duty = duties if t < ms else (0.0, 0.0)
+        for _ in range(2):
+            for s, u in zip('lr', duty):
+                d.ctrl[robot.act[s]] = motor.torque(u, volts, d.qvel[robot.wheel_dof[s]])
+            if held is not None:
+                d.qpos[a:a + 7] = held
+                d.qvel[robot.free_dof:robot.free_dof + 6] = 0
+            mujoco.mj_step(m, d)
+        w = [d.qvel[robot.wheel_dof[s]] for s in 'lr']
+        x, y, h = robot.pose()
+        vx, vy = d.qvel[robot.free_dof], d.qvel[robot.free_dof + 1]
+        ahead = (-vx * math.sin(math.radians(h)) + vy * math.cos(math.radians(h))) / MM
+        current = [(max(-1.0, min(1.0, u)) * volts - motor.ke * wi * motor.gear) / motor.r_ohm for u, wi in zip(duty, w)]
+        turn = math.degrees(d.qvel[robot.free_dof + 5])
+        row = [t, *duty, *w, *(wi * r / MM for wi in w), ahead, turn, *current, x, y, h]
+        out.write(','.join(f'{v:.6g}' for v in row) + '\n')
+
+
+def reading(robot):
+    """Its robot class's reading of every sensor (mm): {name: mm}, or {} if it has none."""
+    for name in ('beam_mm', 'ir_mm'):
+        f = getattr(robot, name, None)
+        if f is None:
+            continue
+        if len(inspect.signature(f).parameters) == 1:
+            return {n: f(n) for n in robot.IR_SENSORS}
+        got = f()
+        return dict(got) if isinstance(got, dict) else {}
+    return {}
+
+
+def ir(robot, out):
+    """Facing the north wall, its foremost sensor from 10 mm to 300 mm off its face, in 5 mm steps."""
+    import numpy as np
+    from .model import WALL_GROUP
+    m, d = robot.model, robot.data
+    face = 16 * 180 - 6        # the outer wall's face (mm): 12 mm walls
+    put_down(robot, (8, 15))
+    a = robot.free_qpos
+    d.qpos[a] = 8.5 * 180 * MM      # in the middle of the row of cells
+    mujoco.mj_forward(m, d)
+    names = list(robot.IR_SENSORS)
+    ahead = max(robot.sensor_ray(n)[0][1] for n in names) / MM - d.qpos[a + 1] / MM   # its sensors ahead of its axle
+    group = np.zeros(6, np.uint8)
+    group[WALL_GROUP] = 1
+    geom = np.zeros(1, np.int32)
+    out.write('sensor_to_wall_mm,axle_to_wall_mm,' + ','.join(f'axis_{n}_mm' for n in names) + ',' +
+              ','.join(f'reading_{n}_mm' for n in names) + '\n')
+    for gap in range(10, 305, 5):
+        d.qpos[a + 1] = (face - gap - ahead) * MM
+        d.qvel[:] = 0
+        mujoco.mj_forward(m, d)
+        axis = []
+        for n in names:
+            o, v = robot.sensor_ray(n)
+            dist = mujoco.mj_ray(m, d, o, v, group, 1, robot.body, geom)
+            axis.append(dist / MM if dist >= 0 else float('nan'))
+        got = reading(robot)
+        row = [gap, gap + ahead, *axis, *(got.get(n, float('nan')) for n in names)]
+        out.write(','.join(f'{v:.6g}' for v in row) + '\n')
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='ratasim bench', description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('robot')
+    p.add_argument('test', choices=('step', 'spin', 'ir'))
+    p.add_argument('--duty', type=float, help='each motor\'s duty, 0..1 (step 0.5, spin 0.3)')
+    p.add_argument('--ms', type=int, default=1000, help='how long it is driven (ms)')
+    p.add_argument('--air', action='store_true', help='held up: its wheels in the air')
+    p.add_argument('--out', help='its CSV here (default: the terminal)')
+    a = p.parse_args(argv)
+    robot, module, config = make(a.robot)
+    out = open(a.out, 'w') if a.out else sys.stdout
+    try:
+        if a.test == 'ir':
+            ir(robot, out)
+        else:
+            u = a.duty if a.duty is not None else (0.5 if a.test == 'step' else 0.3)
+            drive(robot, module, config, (u, u) if a.test == 'step' else (-u, u), a.ms, a.air, out)
+    finally:
+        if a.out:
+            out.close()
+            print(f'{a.out}: ratasim bench {a.robot} {a.test}')
+        robot.fw.close()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
