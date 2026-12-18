@@ -399,6 +399,10 @@ instead of the viewer.
 
 ## Tests and CI
 
+`tests/quick.py` checks in a second what needs no simulation: every robot's classes against `ratasim/contract.py`,
+every robot in every list of them (the command line, the HUD, the checks, CI: a robot added or renamed by halves),
+every maze, the stopwatch, `--json` and the firmware builds.
+
 `tests/robots.py` puts each robot in the OSHWDEM 2026 maze and checks what it prints. CI runs the short check, one job
 per robot:
 
