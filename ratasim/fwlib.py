@@ -42,7 +42,7 @@ def make(fw_dir, lib, *variables, jobs=None):
             subprocess.run(['make', '-s'] + (['-B'] if again else []) + ([f'-j{jobs}'] if jobs else [])
                            + ['-C', fw_dir, f'RATASIM={PACKAGE}'] + list(variables), check=True)
         except FileNotFoundError:
-            raise SystemExit("ratasim: 'make' was not found: install make and a C compiler (see README, Install)")
+            raise SystemExit("ratasim: 'make' was not found: install make and a C compiler (see README, Getting started)")
         except subprocess.CalledProcessError as e:
             raise SystemExit(f'ratasim: its firmware did not build (make -C {fw_dir}: exit {e.returncode}); '
                              "make's errors are above")

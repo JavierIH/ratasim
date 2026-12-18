@@ -34,7 +34,7 @@ on to section 2.
 ## 1. Your firmware on a robot that is here
 
 If your robot is one of these, or a fork of one (its firmware changed, the robot the same), point the simulator at
-your firmware's folder. The README's "Your own firmware" has the variable for each robot:
+your firmware's folder. [developers.md](developers.md#your-own-firmware) has the variable for each robot:
 
 ```sh
 ZOROBOT3_DIR=~/src/my-zorobot ratasim zorobot --maze apec2026 --run

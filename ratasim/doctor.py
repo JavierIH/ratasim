@@ -65,7 +65,7 @@ def checks():
         not empty, 'each command asks for the ones it needs; all: git submodule update --init'
     from .zorobot import config as Z
     yield False, "ZoroBot3's STEP", os.path.exists(Z.CAD_STEP), \
-        f'its Onshape document, exported as one STEP file to {Z.CAD_STEP} (README: Getting started)'
+        f'its Onshape document, exported as one STEP file to {Z.CAD_STEP} (docs/developers.md: Installing)'
 
 
 def main(argv=None):

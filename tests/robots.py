@@ -35,7 +35,7 @@ robot and its firmware.
 A robot with a model and no firmware yet is checked by its model (model()): it builds and stands on the floor.
 A robot with no check of its own here (yours, outside this repository: RATASIM_ROBOTS, ratasim/registry.py) gets
 the short check from its package's ROBOT check (its args, short_s, started), for --full too.
-ZoroBot3's meshes need its STEP (not in the repository, README): without it only its firmware is built.
+ZoroBot3's meshes need its STEP (not in the repository, docs/developers.md): without it only its firmware is built.
 """
 import math
 import os
