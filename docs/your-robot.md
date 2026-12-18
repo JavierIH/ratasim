@@ -64,11 +64,16 @@ live in your robot's own repository: ratasim finds it there (below), with no for
   `ratasim/fujin/`), STL files (`ratasim/miniskybot/cad.py`), or its PCB from KiCad (`ratasim/kicad_pcb.py`).
 - `fw/`: its Makefile, which builds the firmware's sources unchanged plus its chip file into a shared library
   (`-Dmain=firmware_main`, `-fPIC -shared`, `-Wl,-Bsymbolic`). `make` is given `RATASIM`, the folder of ratasim's
-  package, for its shared parts (`-I$(RATASIM)/opencm3`). The chip file runs `main()` in a `ucontext`
-  coroutine, as in `nezumibot/fw/nchip.c`: it gives back control whenever the firmware waits (its delays, its
-  polling of the clock), and it calls the firmware's timer interrupts once per simulated millisecond. It also holds
-  what the firmware reads and writes on the chip: PWM, encoders, ADC, GPIO, UART. Python drives it through a few
-  `xsim_*` functions.
+  package, for its shared parts (`-I$(RATASIM)/opencm3`, `-I$(RATASIM)/chip`). The chip file includes
+  `ratasim/chip/core.h`, the core every robot's chip shares. It runs `main()` in a `ucontext` coroutine
+  (`core_boot`). The firmware gives back control whenever it waits: its delays (`core_wait_ms`) and its polling of
+  the clock (`core_poll`). The chip file calls its timer interrupts once per simulated millisecond
+  (`core_isr`, then `core_resume`); `nezumibot/fw/nchip.c` is the shortest example. A chip whose work should
+  take time runs by its own clock in nanoseconds instead (`core_prepare`, `core_run_until`, `core_yield_if_due`), as
+  `fujin/fw/fchip.cpp` and `futura/fw/fchip.c` do. A fault, a reset or the end of `main()` calls `core_halt(why)`,
+  and Python reads why. Its serial output goes through `core_tx_put`/`core_printf` and Python takes it with
+  `core_tx_take`. The chip file adds what the firmware reads and writes on the chip: PWM, encoders, ADC, GPIO.
+  Python drives it through a few `xsim_*` functions. The top of `core.h` shows the pattern.
 - `robot.py`: the robot (its classes `...Robot` and `...Firmware`). It builds the library (`fwlib.make`), boots it (`fwlib.FirmwareLib`), and each millisecond
   passes the sensors' readings in, runs 1 ms of firmware, and turns its PWM into motor torques for MuJoCo. It must
   follow `ratasim/contract.py`: `step()`, `pose()`, `crashed()`, `press()`, `cover()`, `lift()` and, if its start
