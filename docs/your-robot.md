@@ -2,7 +2,34 @@
 
 Ratasim runs a micromouse's own firmware, unchanged, on a simulated chip inside a MuJoCo model of the robot
 ([how-it-works.md](how-it-works.md): a run millisecond by millisecond, and what is not modelled). There
-are two ways to bring yours, depending on how close it is to a robot that is already here.
+are three ways to bring yours, depending on how close it is to a robot that is already here.
+
+## 0. Your firmware on the starter robot
+
+To try your own control code before it has a robot here, use the starter. It is a firmware in C written against
+ratasim's minimal HAL, [ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), with these calls:
+
+- `hal_ms`, `hal_delay_ms`, `hal_on_tick` (a handler every millisecond);
+- `hal_motors` (duty, -1000..1000) and `hal_encoder` (ticks);
+- `hal_ir_mm` (four sensors' distance to a wall), `hal_gyro_dps`;
+- `hal_button`, `hal_led`, `hal_printf`.
+
+It runs in a ready-made body, NezumiBot's. The top of `hal.h` gives its encoders, its sensors' positions and what
+they read in a cell. Implement the same calls on your robot's chip, and one firmware runs on both.
+
+```sh
+ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal --echo
+```
+
+`--fw` builds every `.c` file in that folder, with `hal.h` and its headers on the include path. `main()` is yours.
+The example, [ratasim/starter/fw/example/main.c](../ratasim/starter/fw/example/main.c), is a left wall follower in about
+100 lines. It goes cell by cell, holds its heading by its gyro, centres itself between the side walls and squares up
+on front walls. It reaches the goal of `stairs`, and in the other mazes it follows walls for minutes without a
+touch. Its travel per tick is calibrated by driving, as you would on the robot.
+
+The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model. The time model is the
+one most robots here use (see section 2). When your robot's body differs, or you want its real chip and SDK, move
+on to section 2.
 
 ## 1. Your firmware on a robot that is here
 

@@ -177,7 +177,17 @@ ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run
 ```
 
 When the folder is not the last build's, its firmware is made again in full. The other robots build theirs from a
-fixed folder. How a run works and what is not modelled: [docs/how-it-works.md](docs/how-it-works.md). Bringing a robot
+fixed folder.
+
+A firmware of your own, with no robot here to fork, runs on the starter robot. Write it against a small HAL
+([ratasim/starter/fw/hal.h](ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a button, a
+LED, printf, a millisecond tick), and implement that HAL once on your robot. The same C files then run in the
+simulator, in NezumiBot's body, with no simulated chip to write:
+
+```sh
+ratasim starter                                   # its example: a left wall follower (ratasim/starter/fw/example)
+ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal   # your .c files
+``` How a run works and what is not modelled: [docs/how-it-works.md](docs/how-it-works.md). Bringing a robot
 of your own, in this repository or in yours (`RATASIM_ROBOTS=~/src/yourbot ratasim yourbot`):
 [docs/your-robot.md](docs/your-robot.md).
 

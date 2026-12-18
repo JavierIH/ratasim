@@ -1,0 +1,41 @@
+// ratasim's minimal HAL: what a micromouse's firmware needs of its robot, in a few functions. Write your firmware
+// against it, implement it once on your robot's chip (its timers, PWM, ADC, gyro), and the same firmware runs in the
+// simulator, where ratasim implements it (hal_sim.c, on ratasim/chip/core.h):
+//
+//   ratasim starter --fw ~/src/mybot/firmware      # its .c files built with this hal.h, in the simulated robot
+//
+// The simulated robot is NezumiBot's body (ratasim/nezumibot: N20 motors on a 2S LiPo, Ø30 mm tyres 70.4 mm apart,
+// 78.37 um of travel per encoder tick, 128 g), with ideal distance sensors where its four Sharp IR are:
+//
+//   sensor      where (mm from the axle's centre: x right, y forward)   looks
+//   HAL_FL      (-27.5, 29.1)                                           forward
+//   HAL_SL      (-15.2, 37.3)                                           left, 15 deg forward
+//   HAL_SR      ( 15.2, 37.3)                                           right, 15 deg forward
+//   HAL_FR      ( 27.5, 29.1)                                           forward
+//
+// In a cell's centre, facing along it: a side wall reads about 71 mm, the front wall about 55 mm.
+//
+// Time: hal_ms() counts milliseconds; the tick handler (hal_on_tick) runs every one of them, as an interrupt. In the
+// simulator main() runs until it waits (hal_delay_ms, or a loop that polls hal_ms() or a sensor): computation takes
+// no simulated time, and a loop that never waits hangs it.
+#ifndef RATASIM_HAL_H
+#define RATASIM_HAL_H
+#include <stdint.h>
+
+enum { HAL_LEFT = 0, HAL_RIGHT = 1 };
+enum { HAL_FL = 0, HAL_SL = 1, HAL_SR = 2, HAL_FR = 3 };
+#define HAL_IR_FAR_MM 300       // nothing in the beam (or farther): this
+#define HAL_DUTY_MAX 1000
+
+uint32_t hal_ms(void);                          // milliseconds since it was switched on
+void hal_delay_ms(uint32_t ms);                 // waits ms milliseconds
+void hal_on_tick(void (*handler)(void));        // handler called every millisecond (an interrupt: keep it short)
+
+void hal_motors(int left, int right);           // each motor's duty, -HAL_DUTY_MAX..HAL_DUTY_MAX, forward positive
+int32_t hal_encoder(int side);                  // HAL_LEFT or HAL_RIGHT: ticks since it was switched on, forward +
+int hal_ir_mm(int sensor);                      // HAL_FL ...: the distance to a wall along its beam, mm
+float hal_gyro_dps(void);                       // its turn rate, deg/s, positive to the left
+int hal_button(void);                           // 1 while its button is pressed
+void hal_led(int on);
+int hal_printf(const char *fmt, ...);           // its serial port (printf is this one in the simulator)
+#endif

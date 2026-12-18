@@ -1,0 +1,72 @@
+// ratasim's minimal HAL (hal.h) in the simulator: the firmware's main() on ratasim/chip/core.h (a coroutine that
+// gives back control whenever it waits), its tick handler every simulated millisecond, and what the robot
+// (starter/robot.py) sets and reads through the ssim_* functions at the end.
+#include "hal.h"
+
+#define CORE_YIELD_CALLS 8
+#include "core.h"
+
+static void (*tick_handler)(void);
+static int duty[2], led, button;
+static int32_t encoder[2];
+static int ir[4] = {HAL_IR_FAR_MM, HAL_IR_FAR_MM, HAL_IR_FAR_MM, HAL_IR_FAR_MM};
+static float gyro;
+
+static int clamp(int v) { return v > HAL_DUTY_MAX ? HAL_DUTY_MAX : v < -HAL_DUTY_MAX ? -HAL_DUTY_MAX : v; }
+
+uint32_t hal_ms(void) {
+  core_poll();
+  return core_tick;
+}
+void hal_delay_ms(uint32_t ms) {
+  const uint32_t start = core_tick;
+  while (core_tick - start < ms) core_yield();
+}
+void hal_on_tick(void (*handler)(void)) { tick_handler = handler; }
+void hal_motors(int left, int right) {
+  duty[HAL_LEFT] = clamp(left);
+  duty[HAL_RIGHT] = clamp(right);
+}
+int32_t hal_encoder(int side) {
+  core_poll();
+  return side == HAL_LEFT || side == HAL_RIGHT ? encoder[side] : 0;
+}
+int hal_ir_mm(int sensor) {
+  core_poll();
+  return sensor >= 0 && sensor < 4 ? ir[sensor] : HAL_IR_FAR_MM;
+}
+float hal_gyro_dps(void) {
+  core_poll();
+  return gyro;
+}
+int hal_button(void) {
+  core_poll();
+  return button;
+}
+void hal_led(int on) { led = on != 0; }
+int hal_printf(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int n = core_vprintf(fmt, ap);
+  va_end(ap);
+  return n;
+}
+
+// ---- Simulator API ----
+int ssim_boot(void) { return core_boot(); }
+uint8_t ssim_step(void) {       // one millisecond: its tick handler, then main() until it waits
+  if (core_state != CORE_RUNNING) return core_state;
+  core_tick++;
+  if (tick_handler) core_isr(tick_handler);
+  return core_resume();
+}
+uint32_t ssim_time_ms(void) { return core_tick; }
+void ssim_set_inputs(int32_t left, int32_t right, int fl, int sl, int sr, int fr, float gyro_dps) {
+  encoder[HAL_LEFT] = left, encoder[HAL_RIGHT] = right;
+  ir[HAL_FL] = fl, ir[HAL_SL] = sl, ir[HAL_SR] = sr, ir[HAL_FR] = fr;
+  gyro = gyro_dps;
+}
+void ssim_set_button(int pressed) { button = pressed != 0; }
+int ssim_motor(int side) { return side == HAL_LEFT || side == HAL_RIGHT ? duty[side] : 0; }
+int ssim_led(void) { return led; }
+uint32_t ssim_uart_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
