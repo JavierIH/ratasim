@@ -25,11 +25,14 @@ from ..ir import Hits
 from .. import tyre
 from ..model import MM, WALL_GROUP
 from ..fwlib import FirmwareLib, make
+from ..motor import DCMotor
 from ..body import MazeBody
 from . import config as F
 from . import model
 
 FW_DIR = os.path.join(F.HERE, 'fw')
+# Its motors (ratasim/motor.py): its constant at the wheel (direct drive), no friction (its rolling drag instead)
+MOTOR = DCMotor(ke=F.MOTOR_KT, r_ohm=F.MOTOR_R_OHM)
 LIB = os.path.join(F.BUILD, 'libfujinfw.so')
 STEP_NS = 500000
 
@@ -250,10 +253,9 @@ class FRobot(MazeBody):
 
     # ---- its motors and fan --------------------------------------------------------------------------------------
     def _torque(self, s, duty):
-        v = max(-1.0, min(1.0, duty / 1000.0)) * self.battery_v
         w = self.data.qvel[self.wheel_dof[s]]
         drag = (F.ROLL_DRAG + F.ROLL_DRAG_PER_N * self.downforce()) / 2 * (F.WHEEL_RADIUS_MM / 1000) ** 2
-        return F.MOTOR_KT * (v - F.MOTOR_KT * w) / F.MOTOR_R_OHM - drag * w
+        return MOTOR.torque(duty / 1000.0, self.battery_v, w) - drag * w
 
     def _squash(self):
         """Its tyres squashed by their load (its weight and its fan's downforce, half each): their rolling radius
