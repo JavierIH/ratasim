@@ -10,7 +10,7 @@ import os
 
 import mujoco
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .. import paths
 from ..maze import Maze, maze_path
@@ -102,8 +102,36 @@ def maze_picture(out, w=1600, h=800):
     f = frame(0.0)
     mask = (np.abs(f - bg).max(axis=2, keepdims=True) > 12).astype(np.float32)
     img = img * (1 - mask) + f * mask
-    Image.fromarray(img.clip(0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS).save(out, quality=90)
+    im = Image.fromarray(img.clip(0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS)
+    sign(im)
+    im.save(out, quality=90)
     print('->', out)
+
+
+def sign(im):
+    """The project's name on the picture, in a panel as the HUD draws them (ratasim/hud.py): its name in its gradient,
+    glowing, a label in the frame, a line beneath."""
+    from .. import hud as H
+    s = im.height / 800
+    name = H.gradient_text('Ratasim', 96 * s)
+    sub = 'real micromouse firmware · simulated'
+    sf, lf = H.font(22 * s), H.font(16 * s, True)
+    pad = int(26 * s)
+    bw = int(max(name.width, sf.getlength(sub)) + 2 * pad)
+    bh = int(name.height + 12 * s + 2 * pad - 4 * s)
+    x0, y0 = int(40 * s), im.height - bh - int(40 * s)
+    over = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(over)
+    for i in range(6, 0, -1):          # the frame's glow
+        d.rectangle((x0 - i * 2, y0 - i * 2, x0 + bw + i * 2, y0 + bh + i * 2), outline=H.MAG + (int(10 * (7 - i)),),
+                    width=int(2 * s))
+    d.rectangle((x0, y0, x0 + bw, y0 + bh), fill=H.PANEL + (225,), outline=H.MAG + (255,), width=max(1, int(2 * s)))
+    label = 'SIMULATOR'
+    d.rectangle((x0 + 12 * s, y0 - 11 * s, x0 + 24 * s + lf.getlength(label), y0 + 11 * s), fill=H.BG + (255,))
+    d.text((x0 + 18 * s, y0 - 10 * s), label, font=lf, fill=H.MAG)
+    over.alpha_composite(name, (x0 + pad - int(8 * s), y0 + pad - int(14 * s)))
+    d.text((x0 + pad, y0 + pad + name.height - int(14 * s)), sub, font=sf, fill=H.CYAN)
+    im.paste(Image.alpha_composite(im.convert('RGBA'), over).convert('RGB'))
 
 
 def main(argv=None):
