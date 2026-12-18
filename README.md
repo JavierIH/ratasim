@@ -245,6 +245,12 @@ set beside the same tests on the real robot ([ratasim/bench.py](ratasim/bench.py
 REAL.csv --params MOTOR_R_OHM,GEAR_EFFICIENCY` fits unmeasured values to the real robot's log of the same test and
 prints them as `--set` options ([ratasim/fit.py](ratasim/fit.py)).
 
+`ratasim sweep OUT_DIR ROBOT --vary NAME=a,b,c [--vary ...] [--seeds N]` runs a robot with every combination of
+those values, each with N seeds of its noise, in parallel. It writes their results to `OUT_DIR/sweep.csv` (time to
+the goal, touches, whether its firmware stopped), to see how far a run is from failing
+([ratasim/sweep.py](ratasim/sweep.py)). For example, the starter's example firmware reaches the goal of `stairs`
+with its battery at 7.4 V but not at 6 V: its duties are open-loop.
+
 ### The window and its HUD
 
 ![ZoroBot3's speed run in the window, its HUD on the right](docs/images/hud-window.jpg)

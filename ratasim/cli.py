@@ -11,6 +11,7 @@
     ratasim trace TRACE.npz [OUT.csv]   a --trace run as a table: pose, motors, wheels, gyro, IR, firmware
     ratasim bench ROBOT step|spin|ir [--duty D] [--air]   its motors and sensors alone, as CSV
     ratasim fit ROBOT step|spin REAL.csv --params A,B   unmeasured values fitted to a real bench log
+    ratasim sweep OUT_DIR ROBOT --vary NAME=a,b [--seeds N]   its runs with its numbers changed, in parallel
     ratasim doctor                  what ratasim needs on this machine, checked
     ratasim help                    this
 
@@ -44,6 +45,7 @@ COMMANDS = {     # the robots' are registry.robots(); batch ... real-ir: Ratatro
     'trace': 'ratasim.trace',
     'bench': 'ratasim.bench',
     'fit': 'ratasim.fit',
+    'sweep': 'ratasim.sweep',
     'doctor': 'ratasim.doctor',
 }
 

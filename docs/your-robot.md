@@ -171,7 +171,8 @@ so a faithful simulation ends its turns where the real robot does. Some ways to 
 - `ratasim yourbot --trace run.npz` and `ratasim turns run.npz`: how far off the ideal line each turn ends.
 - `ratasim matrix out --robots yourbot --mazes ...`: its runs in many mazes. A change that helps in one maze only is
   a fit to that maze.
-- `--seed N`: its sensors' noise, to see how close to the edge a run is.
+- `--seed N`: its sensors' noise, to see how close to the edge a run is. `ratasim sweep out yourbot --vary
+  TIRE_FRICTION=0.6,0.8,1.0 --seeds 5 --maze ...`: many runs with values changed and seeds, in parallel, as a table.
 - `ratasim bench yourbot step|spin|ir`: its motors and sensors alone, with no maze and no firmware, as CSV. Run the
   same tests on the real robot: both motors at a duty for a second (`--air`: held up), spinning in place, and facing
   a wall from 10 to 300 mm. Then compare top speed, time constant, current and readings. It works for robots whose
