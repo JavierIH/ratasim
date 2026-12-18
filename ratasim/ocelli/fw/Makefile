@@ -14,7 +14,7 @@ OBJS  := $(patsubst $(CORE)/Src/%.c,$(OBJ)/%.o,$(SRC)) $(OBJ)/ochip.o
 HEADERS := $(wildcard include/*.h) $(wildcard ../../koguma/fw/include/*.h) $(wildcard $(CORE)/Inc/*.h) Makefile
 CFLAGS := -std=gnu11 -O2 -g -fPIC -w -fcommon -fno-builtin-printf -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
           -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=implicit-function-declaration \
-          -DSTM32F405xx -Iinclude -I$(CORE)/Inc
+          -DSTM32F405xx -Iinclude -I../../chip -I$(CORE)/Inc
 
 .PHONY: all clean
 all: $(LIB)
@@ -27,7 +27,7 @@ $(OBJ)/%.o: $(CORE)/Src/%.c $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CC) $(CFLAGS) -include osim.h -c -o $@ $<
 
-$(OBJ)/ochip.o: ochip.c $(HEADERS)
+$(OBJ)/ochip.o: ochip.c ../../chip/core.h $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CC) $(CFLAGS) -c -o $@ $<
 

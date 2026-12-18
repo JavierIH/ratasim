@@ -26,7 +26,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ucontext.h>
 
 #include "stm32f4xx_hal.h"
 
@@ -39,8 +38,9 @@
 #define ADC_SCAN_NS 7048ull           // its five conversions: 4 x (15 + 12) + (28 + 12) cycles at 21 MHz
 #define SYSTICK_NS 1000000ull
 #define GYRO_ODR_NS 888889ull         // 1.125 kHz
-#define STACK_BYTES (8 << 20)
-enum { OSIM_RUNNING = 0, OSIM_HALTED = 2 };
+#define CORE_STACK_BYTES (8 << 20)
+#define CORE_TX_BYTES (1 << 20)
+#include "core.h"     // ratasim/chip: its coroutine on the chip's own clock (core_now_ns), its serial port's output
 
 GPIO_TypeDef ksim_gpio[8];
 TIM_TypeDef ksim_tim[7];
@@ -60,18 +60,15 @@ extern void TIM5_IRQHandler(void);
 
 // ---- Time, interrupts ----------------------------------------------------------------------------------------------
 enum { IRQ_SYSTICK, IRQ_TIM4, IRQ_TIM5, EV_ADC, NIRQ };     // interrupts in their exception numbers' order; EV_ADC
-static uint64_t now_ns, until_ns, next_check;                // is its ADC's scan, no interrupt
+static uint64_t next_check;                // is its ADC's scan, no interrupt
 static uint64_t irq_at[NIRQ] = {NEVER, NEVER, NEVER, NEVER};
 static uint8_t irq_pending[NIRQ], irq_on[NIRQ], irq_prio[NIRQ] = {15, 0, 0, 0};
 static int running_prio = 256;              // 256: main()
 static int irq_masked;
 static volatile uint32_t uw_tick;
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint8_t in_fw, state;
 
 static uint64_t tim_base_cyc[7];            // each timer's count origin, in APB1's timers' clock's cycles (84 MHz)
-static uint64_t cyc_now(void) { return now_ns * 21 / 250; }
+static uint64_t cyc_now(void) { return core_now_ns * 21 / 250; }
 static uint64_t cyc_to_ns(uint64_t c) { return (c * 250 + 20) / 21; }
 static int tim_index(TIM_TypeDef *t) { return (int)(t - ksim_tim); }
 
@@ -96,7 +93,7 @@ static void tim_schedule(int i) {
 }
 
 static void recheck(void) {
-  next_check = until_ns;
+  next_check = core_until_ns;
   for (int i = 0; i < NIRQ; i++)
     if (irq_at[i] < next_check) next_check = irq_at[i];
 }
@@ -106,10 +103,10 @@ static void adc_scan(void);
 // what has come due: pending (an interrupt's flag holds one, however many times it came while masked)
 static void latch(void) {
   for (int i = 0; i < NIRQ; i++) {
-    if (irq_at[i] > now_ns) continue;
+    if (irq_at[i] > core_now_ns) continue;
     if (i == IRQ_SYSTICK) {
       irq_pending[i] = 1;
-      while (irq_at[i] <= now_ns) irq_at[i] += SYSTICK_NS;
+      while (irq_at[i] <= core_now_ns) irq_at[i] += SYSTICK_NS;
     } else if (i == EV_ADC) {
       irq_at[i] = NEVER;
       adc_scan();
@@ -146,7 +143,7 @@ static void service(void) {
 }
 
 static void maybe_yield(void) {
-  while (in_fw && now_ns >= until_ns) swapcontext(&fw_ctx, &sim_ctx);
+  while (core_in_fw && core_now_ns >= core_until_ns) swapcontext(&core_fw_ctx, &core_sim_ctx);
 }
 
 static void checkpoint(void) {
@@ -157,18 +154,18 @@ static void checkpoint(void) {
 
 // time passes (what the chip spends); the interrupts that come in it run where they come
 static void advance(uint64_t ns) {
-  uint64_t end = now_ns + ns;
+  uint64_t end = core_now_ns + ns;
   for (;;) {
-    if (now_ns >= next_check) checkpoint();
-    if (now_ns >= end) break;
-    now_ns = next_check < end ? next_check : end;
+    if (core_now_ns >= next_check) checkpoint();
+    if (core_now_ns >= end) break;
+    core_now_ns = next_check < end ? next_check : end;
   }
   tim_sync(2);
 }
 
 void osim_pass(void) {
-  now_ns += PASS_NS;
-  if (now_ns >= next_check) checkpoint();
+  core_now_ns += PASS_NS;
+  if (core_now_ns >= next_check) checkpoint();
   tim_sync(2);
 }
 
@@ -234,7 +231,7 @@ void HAL_GPIO_TogglePin(GPIO_TypeDef *port, uint16_t pins) {
 HAL_StatusTypeDef HAL_Init(void) {
   HAL_MspInit();
   irq_on[IRQ_SYSTICK] = 1;
-  irq_at[IRQ_SYSTICK] = now_ns + SYSTICK_NS;
+  irq_at[IRQ_SYSTICK] = core_now_ns + SYSTICK_NS;
   recheck();
   return HAL_OK;
 }
@@ -247,7 +244,7 @@ uint32_t HAL_GetTick(void) {
 void HAL_Delay(uint32_t ms) {
   uint32_t t0 = HAL_GetTick();
   uint32_t wait = ms < HAL_MAX_DELAY ? ms + 1 : ms;
-  while (uw_tick - t0 < wait) advance(irq_at[IRQ_SYSTICK] > now_ns ? irq_at[IRQ_SYSTICK] - now_ns : PASS_NS);
+  while (uw_tick - t0 < wait) advance(irq_at[IRQ_SYSTICK] > core_now_ns ? irq_at[IRQ_SYSTICK] - core_now_ns : PASS_NS);
 }
 static int irq_slot(IRQn_Type irq) {
   return irq == SysTick_IRQn ? IRQ_SYSTICK : irq == TIM4_IRQn ? IRQ_TIM4 : irq == TIM5_IRQn ? IRQ_TIM5 : -1;
@@ -319,7 +316,7 @@ HAL_StatusTypeDef HAL_ADC_Start_DMA(ADC_HandleTypeDef *hadc, uint32_t *data, uin
   advance(CALL_NS * 25);
   dma_dst = (uint16_t *)data;               // its stream moves half-words
   dma_len = length;
-  irq_at[EV_ADC] = now_ns + ADC_SCAN_NS;
+  irq_at[EV_ADC] = core_now_ns + ADC_SCAN_NS;
   recheck();
   return HAL_OK;
 }
@@ -331,7 +328,7 @@ static struct { uint16_t command, previous, answer, sampled; } as5055[2];
 static struct { uint8_t reg[128]; uint8_t addr, read; int bytes; uint64_t sample; int16_t z; } imu;
 
 static double encoder_angle(int i) {
-  return encoder[i].angle + encoder[i].rate * (double)(now_ns - encoder[i].t0);
+  return encoder[i].angle + encoder[i].rate * (double)(core_now_ns - encoder[i].t0);
 }
 
 // its angle now as its frame carries it: 12 bits in bits 13..2, even parity in bit 0
@@ -343,7 +340,7 @@ static uint16_t as5055_angle(int i) {
 }
 
 static void imu_sample(void) {
-  uint64_t k = now_ns / GYRO_ODR_NS;
+  uint64_t k = core_now_ns / GYRO_ODR_NS;
   if (k == imu.sample) return;
   imu.sample = k;
   if (imu.reg[0x06] & 0x40) {               // asleep (PWR_MGMT_1's reset value): its outputs hold
@@ -382,7 +379,7 @@ static void gpio_changed(GPIO_TypeDef *port, uint16_t pins, uint32_t before) {
   uint32_t now = port->ODR;
   for (int k = 0; k < 4; k++)
     if (port == emitter[k].port && (pins & emitter[k].pin) && ((before ^ now) & emitter[k].pin)) {
-      irq_at[EV_ADC] = now_ns + ADC_SCAN_NS;        // its next scan's reading of that channel
+      irq_at[EV_ADC] = core_now_ns + ADC_SCAN_NS;        // its next scan's reading of that channel
       recheck();
     }
   if (port == IMU_PORT && (pins & IMU_PIN) && (before & IMU_PIN) && !(now & IMU_PIN)) imu.bytes = 0;
@@ -523,12 +520,10 @@ void ksim_tim_set_autoreload(TIM_HandleTypeDef *h, uint32_t arr) {
 }
 
 // ---- USART2 -----------------------------------------------------------------------------------------------------------
-static char tx[1 << 20];
-static uint32_t tx_len;
 
 static void uart_out(const char *s, size_t n) {
   for (size_t i = 0; i < n; i++)
-    if (tx_len < sizeof(tx) && s[i] != '\r') tx[tx_len++] = s[i];
+    if (s[i] != '\r') core_tx_put(s[i]);
   advance(n * UART_BYTE_NS);
 }
 HAL_StatusTypeDef HAL_UART_Init(UART_HandleTypeDef *h) {
@@ -552,10 +547,9 @@ int printf(const char *fmt, ...) {
 
 // ---- Its main() -------------------------------------------------------------------------------------------------------
 static void fw_entry(void) {
-  in_fw = 1;
+  core_in_fw = 1;
   ocelli_main();
-  state = OSIM_HALTED;
-  for (;;) swapcontext(&fw_ctx, &sim_ctx);
+  core_halt(CORE_HALTED);
 }
 
 // ---- Simulator API ----------------------------------------------------------------------------------------------------
@@ -563,29 +557,22 @@ int osim_boot(uint64_t seed) {
   rng ^= seed * 0x2545F4914F6CDD1Dull + 1;
   imu.reg[0x06] = 0x41;                     // PWR_MGMT_1 at reset: asleep
   GPIOB->IDR |= GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15;
-  fw_stack = malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  return 1;
+  return core_prepare(fw_entry);
 }
 // Runs its firmware until this time (ns since it was switched on); its state (0 running).
 uint8_t osim_run_until(uint64_t t_ns) {
-  if (state != OSIM_RUNNING) return state;
-  until_ns = t_ns;
+  if (core_state != CORE_RUNNING) return core_state;
+  core_until_ns = t_ns;
   recheck();
-  if (now_ns < until_ns) swapcontext(&sim_ctx, &fw_ctx);
-  return state;
+  if (core_now_ns < core_until_ns) swapcontext(&core_sim_ctx, &core_fw_ctx);
+  return core_state;
 }
-uint64_t osim_time_ns(void) { return now_ns; }
+uint64_t osim_time_ns(void) { return core_now_ns; }
 void osim_set_encoder(int side, double angle, double rad_per_ns) {
   if (side >= 0 && side < 2) {
     encoder[side].angle = angle;
     encoder[side].rate = rad_per_ns;
-    encoder[side].t0 = now_ns;
+    encoder[side].t0 = core_now_ns;
   }
 }
 void osim_set_ir(int i, double counts) {
@@ -613,10 +600,4 @@ int osim_motor(int side, double *duty) {
   return 1;
 }
 uint32_t osim_leds(void) { return (GPIOC->ODR >> 6) & 0xF; }
-uint32_t osim_console(char *buffer, uint32_t size) {
-  uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t osim_console(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
