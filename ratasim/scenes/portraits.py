@@ -9,6 +9,7 @@ import math
 import os
 
 import mujoco
+import numpy as np
 from PIL import Image
 
 from .. import paths
@@ -44,16 +45,20 @@ STUDIO = ('<geom name="floor" type="plane" size="4 4 0.1" rgba="0.10 0.11 0.13 1
           '<light directional="true" pos="-1 -1 2" dir="0.8 0.6 -0.6" diffuse="0.25 0.25 0.28" castshadow="false"/>')
 
 
-MAZE_BOTS = (     # prefix, cell (x, y), heading (deg): each its own way, in the middle of the maze
-    ('', 6.1, 5.5, 0),          # Ratatron east along its corridor
-    ('g_', 7.5, 6.25, 80),      # Gamusino north through the gap
-    ('z_', 8.8, 6.5, 0))        # ZoroBot3 east
+MAZE_BOTS = (     # prefix, cell (x, y), heading (deg), its trail (cells): each its own way, in the middle of the maze
+    ('', 6.1, 5.5, 0, 1.3),          # Ratatron east along its corridor
+    ('g_', 7.5, 6.25, 80, 0.75),     # Gamusino north through the gap (its trail short of the wall behind it)
+    ('z_', 8.8, 6.5, 0, 1.6))        # ZoroBot3 east, the fastest
+
+
+TRAIL = 48            # ghosts behind each robot in the maze picture: many and faint, a smooth streak
 
 
 def maze_picture(out, w=1600, h=800):
     """Ratatron, Gamusino and ZoroBot3 in the middle of the maze, each going its own way, from above (no sky): a
     dimmer headlight and a key light from the side so that the walls have a lit and a shaded face, rendered at twice
-    the size and scaled down (smooth edges)."""
+    the size and scaled down (smooth edges). Behind each, its trail: the robot drawn again further back, fainter each
+    time (the pixels where that frame differs from the maze without robots), a streak of its speed."""
     xml = K.scene_xml(Maze.load(maze_path('oshwdem2026')), gamusino=True)
     xml = xml.replace('<headlight ambient="0.35 0.35 0.35" diffuse="0.5 0.5 0.5"/>',
                       '<headlight ambient="0.22 0.22 0.24" diffuse="0.15 0.15 0.15" specular="0.05 0.05 0.05"/>')
@@ -64,15 +69,40 @@ def maze_picture(out, w=1600, h=800):
     m.vis.global_.offwidth, m.vis.global_.offheight = 2 * w, 2 * h
     m.vis.map.shadowclip = 0.8
     cell = K.C.CELL_MM * K.MM
-    for prefix, x, y, heading in MAZE_BOTS:
-        K.Bot(m, d, prefix).place(x * cell, y * cell, math.radians(heading))
+    bots = [(K.Bot(m, d, prefix), x * cell, y * cell, math.radians(heading), trail * cell)
+            for prefix, x, y, heading, trail in MAZE_BOTS]
+    for bot, x, y, heading, _ in bots:
+        bot.place(x, y, heading)
     for _ in range(600):
         mujoco.mj_step(m, d)
+    settled = d.qpos.copy()
     ren, cam = mujoco.Renderer(m, 2 * h, 2 * w), mujoco.MjvCamera()
     cam.lookat[:] = (7.4 * cell, 6.0 * cell, 0.02)
     cam.distance, cam.azimuth, cam.elevation = 0.66, 110, -48
-    ren.update_scene(d, cam)
-    Image.fromarray(ren.render()).resize((w, h), Image.LANCZOS).save(out, quality=90)
+
+    def frame(back):
+        """The scene with each robot that fraction of its trail back along its heading (None: all of them away)."""
+        d.qpos[:] = settled
+        for bot, x, y, heading, trail in bots:
+            if back is None:
+                d.qpos[bot.qadr:bot.qadr + 2] = (-50.0, -50.0)
+            else:
+                d.qpos[bot.qadr:bot.qadr + 2] = (x - back * trail * math.cos(heading), y - back * trail * math.sin(heading))
+        mujoco.mj_forward(m, d)
+        ren.update_scene(d, cam)
+        return ren.render().astype(np.float32)
+
+    bg = frame(None)
+    img = bg.copy()
+    for k in range(TRAIL, 0, -1):                       # the furthest ghost first, the nearest over it
+        f = frame(k / TRAIL)
+        mask = (np.abs(f - bg).max(axis=2, keepdims=True) > 12).astype(np.float32)
+        alpha = 0.16 * (1 - k / (TRAIL + 1)) ** 1.3 * mask
+        img = img * (1 - alpha) + f * alpha
+    f = frame(0.0)
+    mask = (np.abs(f - bg).max(axis=2, keepdims=True) > 12).astype(np.float32)
+    img = img * (1 - mask) + f * mask
+    Image.fromarray(img.clip(0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS).save(out, quality=90)
     print('->', out)
 
 
