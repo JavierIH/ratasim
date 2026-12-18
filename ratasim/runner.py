@@ -80,6 +80,8 @@ class Runner:
         self.echo = a.echo or a.console
         self.quit = False
         self.title = title
+        for problem in robot.maze.problems():
+            print(f'warning: the maze: {problem}')
         self.touches = []           # (simulated ms, geom, pose)
         self.stopped = None         # what was printed when its firmware stopped
 

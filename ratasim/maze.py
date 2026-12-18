@@ -60,6 +60,31 @@ class Maze:
                 if (x < n and self.has(x, y, W)) or (x == n and self.has(n - 1, y, E)):
                     yield x, y, 'v'
 
+    def reachable(self, start=(0, 0)):
+        """The cells a robot can get to from start."""
+        seen, todo = {start}, [start]
+        while todo:
+            x, y = todo.pop()
+            for d, (dx, dy) in STEP.items():
+                c = (x + dx, y + dy)
+                if not self.has(x, y, d) and c not in seen:
+                    seen.add(c)
+                    todo.append(c)
+        return seen
+
+    def problems(self):
+        """What would keep a competition's firmware from running in it (warnings; empty: none): a goal it cannot
+        reach from the start, a start cell open to the east (the rules wall it on three sides: firmware relies on
+        it), a size other than 16 (most firmware are built for 16 x 16)."""
+        out = []
+        if self.size != 16:
+            out.append(f'a {self.size} x {self.size} maze: most robots\' firmware is built for 16 x 16')
+        if not set(self.goal()) & self.reachable():
+            out.append(f'its goal {self.goal()} cannot be reached from the start cell')
+        if not self.has(0, 0, E):
+            out.append('its start cell has no east wall (the rules wall it on three sides)')
+        return out
+
     # ---- text --------------------------------------------------------------------------------------------
     @classmethod
     def parse(cls, text):
@@ -190,6 +215,12 @@ def maze_path(name):
     if os.path.exists(name):
         if _inside(name, paths.MAZEFILES) and not _inside(name, paths.CLASSIC_MAZES):
             raise SystemExit(f'{name}: only the classic mazes of external/mazefiles are loaded (classic/)')
+        try:
+            Maze.load(name)
+        except (ValueError, UnicodeDecodeError, IsADirectoryError) as e:
+            raise SystemExit(f'{name}: not a maze ({e}). A maze file is the text format of '
+                             'github.com/micromouseonline/mazefiles: rows of posts (o) and walls (---, |), '
+                             'its south-west cell the start; `ratasim mazes --show japan2000` draws one')
         return name
     key = name[:-4] if name.endswith('.txt') else name
     if key.startswith('classic/'):
