@@ -160,7 +160,8 @@ class GRobot(MazeBody):
             v = G.IR_DARK + self.rng.normal(0, G.IR_NOISE)
             if self.fw.pin(led) > 0.5:
                 v += G.IR_K / max(beams[name], 1.0) ** 2
-            self.fw.lib.gsim_set_adc(adc, int(min(max(v, 0), 4095)))
+            self.fed[f'ir_{name}'] = int(min(max(v, 0), 4095))
+            self.fw.lib.gsim_set_adc(adc, self.fed[f'ir_{name}'])
 
     def _imu(self):
         w = np.degrees(self.data.qvel[self.free_dof + 3:self.free_dof + 6])       # body frame, deg/s
@@ -187,7 +188,9 @@ class GRobot(MazeBody):
             for s in 'lr':
                 q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
                 self.fw.lib.gsim_set_encoder(G.ENCODER_PINS[s], q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
-            self.fw.lib.gsim_set_imu(*self._imu())
+            imu = self._imu()
+            self.fw.lib.gsim_set_imu(*imu)
+            self.fed = dict(gyro_z_dps=imu[2])
             self._adc()
             t = self.fw.time_ns()
             if self.fw.run_until(t - t % self.STEP_NS + self.STEP_NS):
@@ -208,6 +211,13 @@ class GRobot(MazeBody):
                 self.data.qvel[self.free_dof:self.free_dof + 6] = 0
             mujoco.mj_step(self.model, self.data)
         return self.fw.state
+
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        fed = dict(getattr(self, 'fed', {}))
+        fed.update({f'duty_{s}': d for s, d in self.duties().items()})
+        fed['suction'] = self.fw.pin(G.SUCTION_PIN)
+        return fed
 
     def leds(self):
         """Its four LEDs' colours (as shown: its sketch dims them to 30/255)."""

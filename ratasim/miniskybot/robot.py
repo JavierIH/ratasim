@@ -170,7 +170,8 @@ class MRobot(MazeBody):
         self._inputs()
         mujoco.mj_kinematics(self.model, self.data)
         if lib.msim_ranging():
-            lib.msim_set_echo(self.echo_mm())
+            self.echo = self.echo_mm()
+            lib.msim_set_echo(self.echo)
         self.fw.run_until(self.fw.time_ns() + self.STEP_NS)
         if self.fw.state:
             return self.fw.state
@@ -185,6 +186,10 @@ class MRobot(MazeBody):
             self.data.qvel[self.free_dof:self.free_dof + 6] = 0
         mujoco.mj_step(self.model, self.data)
         return 0
+
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return dict(echo_mm=getattr(self, 'echo', float('nan')), **{f'servo_{s}_us': us for s, us in self.pulse.items()})
 
     def led(self):
         """The Skymega's test LED, for videos: green when lit."""

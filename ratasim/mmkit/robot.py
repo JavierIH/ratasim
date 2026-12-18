@@ -239,11 +239,12 @@ class MRobot(MazeBody):
             self.hand.sensors = ()
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
+        self.fed = {}
         for name, counts in self.ir_counts().items():
             pin, emitter, _, _ = M.IR_SENSORS[name]
             dark = M.IR_DARK + self.rng.gauss(0.0, M.IR_NOISE)
-            lib.msim_set_analog(pin, emitter, int(round(dark + counts + self.rng.gauss(0.0, M.IR_NOISE))),
-                                int(round(dark)))
+            self.fed[f'ir_{name}'] = (int(round(dark + counts + self.rng.gauss(0.0, M.IR_NOISE))), int(round(dark)))
+            lib.msim_set_analog(pin, emitter, *self.fed[f'ir_{name}'])
 
     def step(self):
         """One millisecond: two half-millisecond steps."""
@@ -258,6 +259,13 @@ class MRobot(MazeBody):
                 self.data.qvel[self.free_dof:self.free_dof + 6] = 0
             mujoco.mj_step(self.model, self.data)
         return self.fw.state
+
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        fed = dict(getattr(self, 'fed', {}))
+        fed.update({f'steps_{s}': self.fw.lib.msim_steps(i) for i, s in enumerate('lr')})
+        fed['enabled'] = self.fw.lib.msim_enabled()
+        return fed
 
     def leds(self):
         """Its red (bit 0) and green (bit 1) LEDs."""

@@ -172,6 +172,7 @@ class Robot(MazeBody):
                 a, b = table[i - 1], table[i]
                 counts = i - 1 + (a - mm) / (a - b) if a != b else float(i)
             adc[C.IR_SENSORS[name][1]] = counts
+            self.fed[f'ir_{name}'] = counts
         return adc
 
     def encoders(self):
@@ -198,6 +199,10 @@ class Robot(MazeBody):
             s['l' if self.slip_deg < 0 else 'r'] += want - s['given']
             s['given'] = want
         return mm_l + s['l'], mm_r + s['r']
+
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return {**{f'ir_{n}': float('nan') for n in C.IR_SENSORS}, **getattr(self, 'fed', {})}
 
     # ---- buttons, console -------------------------------------------------------------------------------------------
     def press(self, button, ms=BUTTON_MS):
@@ -243,7 +248,9 @@ class Robot(MazeBody):
     def step(self):
         t = self.fw.time_ms()
         enc_l, enc_r = self.encoders()
+        self.fed = {k: v for k, v in getattr(self, 'fed', {}).items() if k.startswith('ir_')}     # its sensors hold
         pwm_l, pwm_r = self.fw.step(enc_l, enc_r, self._adc(t), self._buttons(t))
+        self.fed.update(enc_l_mm=enc_l, enc_r_mm=enc_r, pwm_l=pwm_l, pwm_r=pwm_r)
         self._drive('l', pwm_l)
         self._drive('r', pwm_r)
         mujoco.mj_step(self.model, self.data, nstep=2)
