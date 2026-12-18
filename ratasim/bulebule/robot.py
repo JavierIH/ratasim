@@ -260,6 +260,10 @@ class BRobot(MazeBody):
         w = self.data.qvel[self.wheel_dof[s]]
         return MOTOR.torque(duty, B.MOTOR_DRIVER_V, w) if on else MOTOR.coast(w, efficiency=True)
 
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return getattr(self, 'fed', {})
+
     def step(self):
         t = self.fw.time_ms()
         if self.hand.sensors and t < self.hand.until:
@@ -268,7 +272,10 @@ class BRobot(MazeBody):
             self.hand.sensors = ()
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
-        dl, dr, on_l, on_r = self.fw.step(self.encoders(), self.ir(), self.gyro(), t < self.button_until)
+        enc, ir, gyro = self.encoders(), self.ir(), self.gyro()
+        dl, dr, on_l, on_r = self.fw.step(enc, ir, gyro, t < self.button_until)
+        self.fed = dict(duty_l=dl if on_l else float('nan'), duty_r=dr if on_r else float('nan'), enc_l=enc[0],
+                        enc_r=enc[1], gyro_lsb=gyro, **{f'ir_{n}': v for n, v in zip(self.IR_SENSORS, ir)})
         self.data.ctrl[self.act['l']] = self._torque('l', dl, on_l)
         self.data.ctrl[self.act['r']] = self._torque('r', dr, on_r)
         mujoco.mj_step(self.model, self.data, nstep=2)

@@ -166,6 +166,10 @@ class PRobot(MazeBody):
     def _torque(self, s, duty):
         return MOTOR.torque(duty, self.battery_v, self.data.qvel[self.wheel_dof[s]])
 
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return getattr(self, 'fed', {})
+
     def step(self):
         t = self.fw.time_ms()
         if self.hand.sensors and t < self.hand.until:
@@ -174,7 +178,9 @@ class PRobot(MazeBody):
             self.hand.sensors = ()
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
-        dl, dr = self.fw.step(self.encoders(), self.ir())
+        enc, ir = self.encoders(), self.ir()
+        dl, dr = self.fw.step(enc, ir)
+        self.fed = dict(duty_l=dl, duty_r=dr, enc_l=enc[0], enc_r=enc[1], **{f'ir_{n}': v for n, v in ir.items()})
         self.data.ctrl[self.act['l']] = self._torque('l', dl)
         self.data.ctrl[self.act['r']] = self._torque('r', dr)
         for _ in range(2):

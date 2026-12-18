@@ -209,6 +209,11 @@ class URobot(MazeBody):
         return t
 
     # ---- one millisecond ---------------------------------------------------------------------------------------
+    def signals(self):
+        """What its firmware was given (its last half millisecond: its IR, lit and dark) and drives now (each motor's
+        volts) (--trace: ratasim/trace.py)."""
+        return dict(getattr(self, 'fed', {}), volts_l=self.volts('l'), volts_r=self.volts('r'))
+
     def step(self):
         lib = self.fw.lib
         for _ in range(2):
@@ -223,9 +228,11 @@ class URobot(MazeBody):
                 k = U.ENCODER_SEQUENCE[s] * U.COUNTS_PER_MM[s] * U.WHEEL_RADIUS_MM[s]     # its pins' steps a radian
                 q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
                 lib.usim_set_encoder(i, q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
-            for name, (lit, dark) in self.ir().items():
+            ir = self.ir()
+            for name, (lit, dark) in ir.items():
                 ch, pin, _, _ = U.IR_SENSORS[name]
                 lib.usim_set_analog(ch, pin, lit, dark)
+            self.fed = {f'ir_{n}': v for n, v in ir.items()}
             self._inputs()
             now = self.fw.time_ns()
             if self.fw.run_until(now - now % self.STEP_NS + self.STEP_NS):

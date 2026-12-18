@@ -57,7 +57,12 @@ class Tracer:
         self.gyro.append(math.degrees(d.cvel[self.r.body][2]))
         self.ir.append([self._ray(n) for n in self.irs])
         if hasattr(self.r, 'signals'):
-            sig = self.r.signals()
+            sig = {}
+            for k, v in self.r.signals().items():      # a pair or list (an IR's lit and dark): one column each
+                if isinstance(v, (tuple, list)):
+                    sig.update({f'{k}_{i}': x for i, x in enumerate(v)})
+                else:
+                    sig[k] = v
             if self.fw_names is None:
                 self.fw_names = list(sig)
             self.fw.append([float(sig.get(k, np.nan)) for k in self.fw_names])
