@@ -17,6 +17,7 @@ import mujoco
 import numpy as np
 
 from ..hand import Hand
+from ..motor import DCMotor
 from ..model import MM, WALL_GROUP
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
@@ -29,6 +30,9 @@ IR_RAYS = [(a, w / sum(w for _, w in IR_RAYS)) for a, w in IR_RAYS]
 from . import model
 
 FW_DIR = os.path.join(K.HERE, 'fw')
+
+# Its motors (ratasim/motor.py)
+MOTOR = DCMotor(ke=K.MOTOR_KT, r_ohm=K.MOTOR_R_OHM)     # its constant at the wheel: its gears in it, no friction
 LIB = os.path.join(K.BUILD, 'libkerisefw.so')
 STEP_NS = 500000
 G = 9.80665
@@ -189,9 +193,7 @@ class KRobot(MazeBody):
     def _torque(self, s, drive):
         if math.isnan(drive):
             return 0.0
-        v = max(-1.0, min(1.0, drive)) * self.battery_v
-        w = self.data.qvel[self.wheel_dof[s]]
-        return K.MOTOR_KT * (v - K.MOTOR_KT * w) / K.MOTOR_R_OHM
+        return MOTOR.torque(drive, self.battery_v, self.data.qvel[self.wheel_dof[s]])
 
     # ---- half a millisecond --------------------------------------------------------------------------------------
     def _inputs(self):

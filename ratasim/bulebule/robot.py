@@ -17,6 +17,7 @@ import numpy as np
 
 from .. import config as RC
 from ..hand import Hand
+from ..motor import DCMotor
 from ..model import MM, WALL_GROUP
 from ..start import back_mm
 from ..fwlib import FirmwareLib, make
@@ -25,6 +26,10 @@ from . import config as B
 from . import model
 
 FW_DIR = os.path.join(B.HERE, 'fw')
+
+# Its motors (ratasim/motor.py)
+MOTOR = DCMotor(ke=B.MOTOR_KE, r_ohm=B.MOTOR_R_OHM, gear=B.GEAR, efficiency=B.GEAR_EFFICIENCY,
+                friction_nm=B.MOTOR_FRICTION_NM)
 FLASH_FILE = os.path.join(B.BUILD, 'flash.bin')         # its maze's flash page between runs
 RAYS = np.arange(-2, 3)                                 # its beam's rays, in sigmas of its profile
 RAY_WEIGHTS = np.exp(-0.5 * RAYS ** 2) / np.exp(-0.5 * RAYS ** 2).sum()
@@ -252,15 +257,8 @@ class BRobot(MazeBody):
 
     # ---- one millisecond ---------------------------------------------------------------------------------------
     def _torque(self, s, duty, on):
-        w = self.data.qvel[self.wheel_dof[s]] * B.GEAR              # motor shaft rad/s
-        if not on:                                                   # coasting
-            t = -math.copysign(B.MOTOR_FRICTION_NM, w) if abs(w) > 1 else 0.0
-        else:
-            v = max(-1.0, min(1.0, duty)) * B.MOTOR_DRIVER_V
-            t = B.MOTOR_KE * (v - B.MOTOR_KE * w) / B.MOTOR_R_OHM
-            if abs(w) > 1:
-                t -= math.copysign(B.MOTOR_FRICTION_NM, w)
-        return t * B.GEAR * B.GEAR_EFFICIENCY
+        w = self.data.qvel[self.wheel_dof[s]]
+        return MOTOR.torque(duty, B.MOTOR_DRIVER_V, w) if on else MOTOR.coast(w, efficiency=True)
 
     def step(self):
         t = self.fw.time_ms()

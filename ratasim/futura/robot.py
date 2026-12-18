@@ -18,6 +18,7 @@ from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..fwlib import FirmwareLib, make
+from ..motor import DCMotor
 from ..body import MazeBody
 from . import config as F
 from . import model
@@ -25,6 +26,10 @@ from . import model
 FW_DIR = os.path.join(F.HERE, 'fw')
 LIB = os.path.join(F.BUILD, 'libfuturafw.so')
 PORTS = 'ABCD'
+
+# Its motors (ratasim/motor.py)
+MOTOR = DCMotor(ke=F.MOTOR_KE, r_ohm=F.MOTOR_R_OHM, gear=F.GEAR, efficiency=F.GEAR_EFFICIENCY,
+                friction_nm=F.MOTOR_FRICTION_NM)
 
 
 def build():
@@ -178,12 +183,7 @@ class FRobot(MazeBody):
 
     # ---- one millisecond ---------------------------------------------------------------------------------------
     def _torque(self, s, duty):
-        w = self.data.qvel[self.wheel_dof[s]] * F.GEAR          # motor shaft rad/s
-        v = max(-1.0, min(1.0, duty)) * self.battery_v
-        t = F.MOTOR_KE * (v - F.MOTOR_KE * w) / F.MOTOR_R_OHM
-        if abs(w) > 1:
-            t -= math.copysign(F.MOTOR_FRICTION_NM, w)
-        return t * F.GEAR * F.GEAR_EFFICIENCY
+        return MOTOR.torque(duty, self.battery_v, self.data.qvel[self.wheel_dof[s]])
 
     def step(self):
         t = self.fw.time_ms()

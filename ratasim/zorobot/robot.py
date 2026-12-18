@@ -13,6 +13,7 @@ import mujoco
 from . import config as Z
 from . import model
 from ..hand import Hand
+from ..motor import DCMotor
 from ..ir import Beam, Hits
 from .. import tyre
 from ..model import MM, WALL_GROUP
@@ -21,6 +22,9 @@ from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
 
 FW_DIR = os.path.join(Z.HERE, 'fw')
+# Its motors (ratasim/motor.py)
+MOTOR = DCMotor(ke=Z.MOTOR_KE, r_ohm=Z.MOTOR_R_OHM, gear=Z.GEAR, efficiency=Z.GEAR_EFFICIENCY,
+                friction_nm=Z.MOTOR_FRICTION_NM)
 IR_FAR_MM = 400.0
 # Its emitters (SFH 4550, +-3 deg at half power: a Gaussian of 2.5 deg) seen through its receivers (ST-1KL3A
 # phototransistors, docs/01-hardware.md: a field far wider than the emitter's), the light it reads their product, as
@@ -241,14 +245,8 @@ class ZRobot(MazeBody):
 
     # ---- one millisecond -----------------------------------------------------------------------------------------
     def _torque(self, s, duty, enabled):
-        w = self.data.qvel[self.wheel_dof[s]] * Z.GEAR      # motor shaft rad/s
-        if not enabled:
-            return -math.copysign(Z.MOTOR_FRICTION_NM, w) * Z.GEAR if abs(w) > 1 else 0.0
-        v = max(-1.0, min(1.0, duty)) * self.battery_v
-        t = Z.MOTOR_KE * (v - Z.MOTOR_KE * w) / Z.MOTOR_R_OHM
-        if abs(w) > 1:
-            t -= math.copysign(Z.MOTOR_FRICTION_NM, w)
-        return t * Z.GEAR * Z.GEAR_EFFICIENCY
+        w = self.data.qvel[self.wheel_dof[s]]
+        return MOTOR.torque(duty, self.battery_v, w) if enabled else MOTOR.coast(w)
 
     def step(self):
         t = self.fw.time_ms()

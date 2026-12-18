@@ -15,6 +15,7 @@ from ..fwlib import FirmwareLib, make
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..nezumibot import model
+from ..nezumibot.robot import MOTOR     # its motors: NezumiBot's N20 (ratasim/motor.py)
 from . import config as S
 from .config import N
 
@@ -126,14 +127,6 @@ class StarterRobot(MazeBody):
         return math.degrees(w) + self.rng.gauss(0.0, S.GYRO_NOISE_DPS)
 
     # ---- one millisecond -------------------------------------------------------------------------------------
-    def _torque(self, s, duty):
-        w = self.data.qvel[self.wheel_dof[s]] * N.GEAR      # motor shaft rad/s
-        v = max(-1.0, min(1.0, duty)) * self.battery_v
-        t = N.MOTOR_KE * (v - N.MOTOR_KE * w) / N.MOTOR_R_OHM
-        if abs(w) > 1:
-            t -= math.copysign(N.MOTOR_FRICTION_NM, w)
-        return t * N.GEAR * N.GEAR_EFFICIENCY
-
     def step(self):
         t = self.fw.time_ms()
         if self.button_until and t >= self.button_until:
@@ -147,8 +140,8 @@ class StarterRobot(MazeBody):
         mujoco.mj_kinematics(self.model, self.data)
         mujoco.mj_comVel(self.model, self.data)
         dl, dr = self.fw.step(self.encoders(), [self.ir_mm(n) for n in S.SENSORS], self.gyro_dps())
-        self.data.ctrl[self.act['l']] = self._torque('l', dl)
-        self.data.ctrl[self.act['r']] = self._torque('r', dr)
+        self.data.ctrl[self.act['l']] = MOTOR.torque(dl, self.battery_v, self.data.qvel[self.wheel_dof['l']])
+        self.data.ctrl[self.act['r']] = MOTOR.torque(dr, self.battery_v, self.data.qvel[self.wheel_dof['r']])
         for _ in range(2):
             if self.lifted is not None:
                 self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted

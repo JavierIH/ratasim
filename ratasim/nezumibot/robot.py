@@ -20,11 +20,16 @@ from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from ..ratatron.robot import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
 from ..fwlib import FirmwareLib, make
+from ..motor import DCMotor
 from ..body import MazeBody
 from . import config as N
 from . import model
 
 FW_DIR = os.path.join(N.HERE, 'fw')
+
+# Its motors (ratasim/motor.py)
+MOTOR = DCMotor(ke=N.MOTOR_KE, r_ohm=N.MOTOR_R_OHM, gear=N.GEAR, efficiency=N.GEAR_EFFICIENCY,
+                friction_nm=N.MOTOR_FRICTION_NM)
 
 
 def build():
@@ -183,14 +188,8 @@ class NRobot(MazeBody):
 
     # ---- one millisecond -------------------------------------------------------------------------------------
     def _torque(self, s, duty, enabled):
-        w = self.data.qvel[self.wheel_dof[s]] * N.GEAR      # motor shaft rad/s
-        if not enabled:
-            return -math.copysign(N.MOTOR_FRICTION_NM, w) * N.GEAR if abs(w) > 1 else 0.0
-        v = max(-1.0, min(1.0, duty)) * self.battery_v
-        t = N.MOTOR_KE * (v - N.MOTOR_KE * w) / N.MOTOR_R_OHM
-        if abs(w) > 1:
-            t -= math.copysign(N.MOTOR_FRICTION_NM, w)
-        return t * N.GEAR * N.GEAR_EFFICIENCY
+        w = self.data.qvel[self.wheel_dof[s]]
+        return MOTOR.torque(duty, self.battery_v, w) if enabled else MOTOR.coast(w)
 
     def step(self):
         t = self.fw.time_ms()
