@@ -54,7 +54,7 @@ MAZE_BOTS = (     # prefix, cell (x, y), heading (deg), its trail (cells): each 
 TRAIL = 48            # ghosts behind each robot in the maze picture: many and faint, a smooth streak
 
 
-def maze_picture(out, w=1600, h=800):
+def maze_picture(out, w=1600, h=800, crop_top=90):
     """Ratatron, Gamusino and ZoroBot3 in the middle of the maze, each going its own way, from above (no sky): a
     dimmer headlight and a key light from the side so that the walls have a lit and a shaded face, rendered at twice
     the size and scaled down (smooth edges). Behind each, its trail: the robot drawn again further back, fainter each
@@ -102,7 +102,7 @@ def maze_picture(out, w=1600, h=800):
     f = frame(0.0)
     mask = (np.abs(f - bg).max(axis=2, keepdims=True) > 12).astype(np.float32)
     img = img * (1 - mask) + f * mask
-    im = Image.fromarray(img.clip(0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS)
+    im = Image.fromarray(img.clip(0, 255).astype(np.uint8)).resize((w, h), Image.LANCZOS).crop((0, crop_top, w, h))   # a strip off its top: the robots nearer its middle
     sign(im)
     im.save(out, quality=90)
     print('->', out)
@@ -112,7 +112,7 @@ def sign(im):
     """The project's name on the picture, in a panel as the HUD draws them (ratasim/hud.py): its name in its gradient,
     glowing, a label in the frame."""
     from .. import hud as H
-    s = im.height / 800
+    s = im.width / 1600
     name = H.gradient_text('Ratasim', 150 * s)
     gx0, gy0, gx1, gy1 = name.getchannel('A').point(lambda v: 255 if v > 60 else 0).getbbox()   # its letters
     lf = H.font(20 * s, True)
