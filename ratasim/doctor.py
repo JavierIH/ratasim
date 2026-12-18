@@ -58,7 +58,9 @@ def checks():
             'sudo apt install libegl1 libgl1'
     yield False, "gmsh (meshes from robots' STEP models)", bool(module('gmsh')), \
         'pip install -e .[cad]; sudo apt install libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1'
-    empty = [p for p in sorted(set(sum(paths.NEEDS.values(), []))) if paths._empty(p)]
+    from . import registry
+    wanted = sum(paths.NEEDS.values(), []) + sum((list(r.needs) for r in registry.robots().values()), [])
+    empty = [p for p in sorted(set(wanted)) if paths._empty(p)]
     yield False, 'the submodules' + (f' ({len(empty)} not downloaded: {", ".join(empty)})' if empty else ''), \
         not empty, 'each command asks for the ones it needs; all: git submodule update --init'
     from .zorobot import config as Z

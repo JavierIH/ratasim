@@ -15,29 +15,28 @@ RUNTIME = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'ratatron') 
 SIM_TTY = os.path.join(RUNTIME, 'sim-tty')             # the simulator's serial port (a link to its pseudo-terminal)
 
 
-# What each command needs from the submodules (paths from the repository; one inside a submodule is initialised from
-# its parent). Commands not listed need none. Never `--recursive`: perenquen's repository has a broken gitlink.
+# What each command that is not a robot needs from the submodules (paths from the repository; one inside a
+# submodule is initialised from its parent); a robot's are its ROBOT's needs (ratasim/registry.py). Commands not
+# listed need none. Never `--recursive`: perenquen's repository has a broken gitlink.
 _RATATRON = ['external/ratatron']
 _ALL = ['external/ratatron', 'external/ZoroBot3', 'external/gamusino', 'external/NezumiBot', 'external/bulebule',
         'external/bulebule/src/mmlib', 'external/bulebule/src/printf', 'external/perenquen',
         'external/aversive4dspic', 'external/fujin', 'external/mazerunner-core', 'external/ukmarsbot',
         'external/Miniskybot', 'external/kerise-v1', 'external/KOGUMA.MkIIl']
 NEEDS = {
-    'ratatron': _RATATRON, 'batch': _RATATRON, 'curves': _RATATRON, 'failures': _RATATRON, 'mapdiff': _RATATRON,
+    'batch': _RATATRON, 'curves': _RATATRON, 'failures': _RATATRON, 'mapdiff': _RATATRON,
     'demo': _RATATRON, 'ir-info': _RATATRON, 'real-ir': _RATATRON,
-    'zorobot': ['external/ZoroBot3'], 'crash': _RATATRON + ['external/ZoroBot3'],
-    'loop': _RATATRON + ['external/ZoroBot3'],
-    'gamusino': ['external/gamusino'], 'nezumibot': ['external/NezumiBot'],
-    'bulebule': ['external/bulebule', 'external/bulebule/src/mmlib', 'external/bulebule/src/printf'],
-    'perenquen': ['external/perenquen', 'external/aversive4dspic'], 'fujin': ['external/fujin'],
-    'ukmarsbot': ['external/ukmarsbot', 'external/mazerunner-core'], 'miniskybot': ['external/Miniskybot'],
-    'kerise': ['external/kerise-v1'],
-    'koguma': ['external/KOGUMA.MkIIl'],      # its firmware and STEP
-    'ocelli': ['external/ocelli'],            # its firmware and KiCad file
-    'mmkit': ['external/ported-micromouse'],  # its firmware
+    'crash': _RATATRON + ['external/ZoroBot3'], 'loop': _RATATRON + ['external/ZoroBot3'],
     'mazes': ['external/mazefiles'],
     'drag-race': _ALL, 'maze-race': _ALL, 'minisumo': _ALL, 'portraits': _ALL,
 }
+
+
+def needs(command):
+    """The submodules a command needs: a robot's (its ROBOT's needs) or another command's (NEEDS)."""
+    from . import registry
+    robot = registry.get(command)
+    return list(robot.needs) if robot else NEEDS.get(command, [])
 
 
 def _empty(path):
@@ -51,7 +50,7 @@ def require(command):
     is well (or after downloading)."""
     import subprocess
     import sys
-    for path in NEEDS.get(command, []):
+    for path in needs(command):
         if not _empty(path):
             continue
         # a path inside a submodule is initialised from that submodule (bulebule/src/mmlib from bulebule)

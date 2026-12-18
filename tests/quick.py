@@ -3,8 +3,8 @@
     python tests/quick.py
 
 - every robot's classes against ratasim/contract.py;
-- every robot listed in every list of the robots (the command line, its --help's modes, the HUD's roster, its
-  submodules, the checks, the reference runs, CI): one missing from one of them is one added or renamed by halves;
+- every robot's declaration (its package's ROBOT, ratasim/registry.py) well formed, its runner there, and every
+  checked robot in CI and in the reference runs;
 - every maze (the bundled ones and the 525 classic ones) parses, and its text comes back as it was read;
 - the stopwatch's runs and times, and a run's --json result;
 - firmware builds: a source folder changed means a full build (fwlib.make's stamp).
@@ -12,6 +12,7 @@
 Prints each check and exits 1 if one fails.
 """
 import importlib
+import importlib.util
 import json
 import os
 import re
@@ -46,31 +47,43 @@ def robots():
     return list(R.ROBOTS)
 
 
-@check('the robots in every list')
+@check('the registry: every robot declared, and in CI')
 def lists():
-    from ratasim import cli, hud, modes, paths
+    from ratasim import registry
     import reference
-    names = set(robots())
+    import robots as R
+    out = []
+    every = registry.robots()
+    for slug, r in every.items():
+        for key, kind in (('name', str), ('maker', str), ('chip', str), ('about', str), ('order', int),
+                          ('needs', list), ('modes', list), ('matrix', list), ('flash', bool)):
+            if not isinstance(r[key], kind):
+                out.append(f'{slug}: its {key} is not a {kind.__name__}')
+        for run in r.matrix:
+            if len(run) != 4:
+                out.append(f'{slug}: its matrix run {run!r} is not (name, options, seconds, seeded)')
+        if r.check and not {'args', 'short_s'} <= set(r.check):
+            out.append(f'{slug}: its check has no args or short_s')
+        if importlib.util.find_spec(r.run) is None:
+            out.append(f'{slug}: no runner {r.run}')
+    for slug in R.ROBOTS:
+        if slug not in every:
+            out.append(f'tests/robots.py checks {slug}, not a robot of the registry')
     ci = open(os.path.join(os.path.dirname(HERE), '.github', 'workflows', 'ci.yml')).read()
     in_ci = set(re.search(r'robot: \[([^\]]*)\]', ci).group(1).replace(' ', '').split(','))
-    lists = {'ratasim/cli.py COMMANDS': set(cli.COMMANDS), 'ratasim/hud.py ROSTER': set(hud.ROSTER),
-             'ratasim/modes.py MODES': set(modes.MODES), 'ratasim/paths.py NEEDS': set(paths.NEEDS),
-             'tests/reference.py ROBOTS': set(reference.ROBOTS),
-             '.github/workflows/ci.yml': in_ci}
-    lists['ratasim/paths.py NEEDS'] |= {'futura'}      # no submodule: its files from its maker's site
-    out = []
-    for where, have in lists.items():
-        for n in sorted(names - have):
-            out.append(f'{n} is not in {where}')
+    for slug in sorted(set(R.ROBOTS) - in_ci):
+        out.append(f'{slug} is not in .github/workflows/ci.yml')
+    for slug in sorted(set(R.ROBOTS) - set(reference.ROBOTS)):
+        out.append(f'{slug}: no reference_s in its check (tests/reference.py)')
     return out
 
 
 @check('every robot follows ratasim/contract.py')
 def contract():
-    from ratasim import contract as K
+    from ratasim import contract as K, registry
     out = []
     for name in robots():
-        found = K.problems(*K.classes(importlib.import_module(f'ratasim.{name}.robot')))
+        found = K.problems(*K.classes(importlib.import_module(registry.get(name).module + '.robot')))
         out += [f'{name}: {p}' for p in found]
     return out
 

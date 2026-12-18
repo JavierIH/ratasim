@@ -23,31 +23,12 @@ CELL_MM = 180.0
 COLUMN_W = 560          # at 1080 high
 ANSI = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|[\x00-\x08\x0b-\x1f\x7f]')
 
-# Each robot's package: its name, its maker, what it carries (the README's grid)
-ROSTER = {
-    'ratatron': ('Ratatron', 'JavierIH', 'STM32F103 · 4 Sharp IR · no gyro'),
-    'ratatron2': ('Ratatron II', 'JavierIH', 'STM32F446 · 4 IR · gyro · fan · 4 wheels'),
-    'zorobot': ('ZoroBot3', 'OPRobots', 'STM32F405 · 4 IR · gyro · fan'),
-    'koguma': ('KOGUMA-CHAN Mk3', 'Tokoro0917', 'STM32F446 · 4 IR · gyro · fan'),
-    'fujin': ('Fujin', 'Team Raiju', 'STM32G474 · 4 IR · gyro · fan'),
-    'kerise': ('KERISE v1', 'kerikun11', 'STM32F405 · 4 IR · gyro'),
-    'futura': ('Futura', 'Green Ye', 'STM32F405 · 4 IR · gyro'),
-    'ukmarsbot': ('UKMARSBOT', 'UKMARS', 'ATmega328P · 4 IR · N20 motors'),
-    'gamusino': ('Gamusino', 'turmandreams', 'ESP32 · 4 IR · gyro · fan'),
-    'bulebule': ('Bulebule', 'Bulebots', 'STM32F103 · 4 IR · gyro · 4 wheels'),
-    'nezumibot': ('NezumiBot', 'OPRobots', 'STM32F401 · 4 Sharp IR · N20 motors'),
-    'perenquen': ('Perenquén', 'supernudo', 'dsPIC33EP512MC806 · 4 IR · gyro · 4 wheels'),
-    'miniskybot': ('Miniskybot', 'Obijuan', 'ATmega328 · 1 ultrasonic · hacked servos'),
-    'ocelli': ('Ocelli', 'Kuwamai', 'STM32F405 · 4 IR · gyro · 4 wheels'),
-    'mmkit': ('MMkit', 'UTAD, Globaltronic · Peter Harrison', 'ATmega32U4 · 4 IR · steppers'),
-}
-
-
 def robot_info(robot, title):
-    """(name, maker, chip) of the robot: its package's in ROSTER, else its runner's title ('Name (maker)')."""
-    slug = type(robot).__module__.split('.')[1] if type(robot).__module__.startswith('ratasim.') else ''
-    if slug in ROSTER:
-        return ROSTER[slug]
+    """(name, maker, chip) of the robot: its package's (ratasim/registry.py), else its runner's title ('Name (maker)')."""
+    from . import registry
+    r = registry.of(robot)
+    if r:
+        return r.name, r.maker, r.chip
     m = re.match(r'(.*?)\s*\((.*)\)\s*$', title or '')
     return (m.group(1), m.group(2), '') if m else (title or '', '', '')
 

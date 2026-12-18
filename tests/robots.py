@@ -33,6 +33,8 @@ Every check first checks the robot's classes against ratasim/contract.py: what t
 robot and its firmware.
 
 A robot with a model and no firmware yet is checked by its model (model()): it builds and stands on the floor.
+A robot with no check of its own here (yours, outside this repository: RATASIM_ROBOTS, ratasim/registry.py) gets
+the short check from its package's ROBOT check (its args, short_s, started), for --full too.
 ZoroBot3's meshes need its STEP (not in the repository, README): without it only its firmware is built.
 """
 import math
@@ -57,9 +59,8 @@ CI = os.environ.get('GITHUB_ACTIONS') == 'true'
 # The short check's simulated seconds per robot: about 5 s more than its start sequence and its leaving the start
 # cell take in the OSHWDEM 2026 maze (the stopwatch's start: Futura 1.4 s, Perenquén 2.9, UKMARSBOT 3.7, KERISE v1 4.5,
 # KOGUMA 5.3, NezumiBot 6.2, Ratatron 6.8, Gamusino 7.8, ZoroBot3 8.9, Fujin 11.0, Bulebule 18.0)
-SHORT_S = {'ratatron': 12, 'zorobot': 14, 'gamusino': 13, 'bulebule': 23, 'nezumibot': 11, 'perenquen': 8,
-           'fujin': 16, 'futura': 6, 'ukmarsbot': 9, 'miniskybot': 10, 'kerise': 10, 'koguma': 11, 'ocelli': 10,
-           'mmkit': 6}
+from ratasim import registry   # noqa: E402
+SHORT_S = {slug: r.check['short_s'] for slug, r in registry.robots().items() if r.check}
 
 
 def note(kind, text):
@@ -469,10 +470,23 @@ def mmkit(full):
     return fails
 
 
+def generic(slug):
+    """The short check of a robot with none of its own here (yours: its package's ROBOT check, ratasim/registry.py):
+    its command with its check's args, short_s simulated seconds, started (if given) printed, its firmware running,
+    out of its start cell; --full: the same."""
+    def check(full):
+        c = registry.get(slug).check
+        with tempfile.TemporaryDirectory() as tmp:
+            return short([slug] + [a.replace('{tmp}', tmp) for a in c['args']], c['short_s'], clean=False,
+                         started=c.get('started'))
+    return check
+
+
 ROBOTS = {'ratatron': ratatron, 'zorobot': zorobot, 'gamusino': gamusino, 'bulebule': bulebule,
           'nezumibot': nezumibot, 'perenquen': perenquen, 'fujin': fujin,
           'futura': futura, 'ukmarsbot': ukmarsbot, 'miniskybot': miniskybot, 'kerise': kerise, 'koguma': koguma,
           'ocelli': ocelli, 'mmkit': mmkit}
+ROBOTS.update({slug: generic(slug) for slug, r in registry.robots().items() if r.check and slug not in ROBOTS})
 
 
 def contract(name):
@@ -480,7 +494,7 @@ def contract(name):
     import importlib
     os.environ.setdefault('MUJOCO_GL', 'egl')     # as its runner, before mujoco
     from ratasim import contract as K
-    found = K.problems(*K.classes(importlib.import_module(f'ratasim.{name}.robot')))
+    found = K.problems(*K.classes(importlib.import_module(registry.get(name).module + '.robot')))
     return [f'the contract (ratasim/contract.py): {p}' for p in found]
 
 

@@ -28,23 +28,11 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REFERENCE = os.path.join(REPO, 'ratasim', 'build', 'reference.json')
 MAZE = 'oshwdem2026'
 # Each robot's command (as tests/robots.py's short check starts it) and its simulated seconds: its start and a few
-# seconds of running (its search's first cells) or more.
-ROBOTS = {
-    'ratatron': (['ratatron', '--speed', '0', '--no-pty', '--erase-flash', '--flash', '{tmp}/flash.bin'], 30),
-    'zorobot': (['zorobot'], 30),
-    'gamusino': (['gamusino'], 20),
-    'bulebule': (['bulebule', '--erase-flash', '--flash', '{tmp}/flash.bin'], 35),
-    'nezumibot': (['nezumibot', '--hand', 'left'], 30),
-    'perenquen': (['perenquen', '--side', 'right', '--gain', '30'], 25),
-    'fujin': (['fujin'], 35),
-    'futura': (['futura'], 20),
-    'ukmarsbot': (['ukmarsbot'], 30),
-    'miniskybot': (['miniskybot'], 25),
-    'kerise': (['kerise'], 30),
-    'koguma': (['koguma'], 30),
-    'ocelli': (['ocelli'], 25),
-    'mmkit': (['mmkit'], 30),
-}
+# seconds of running (its search's first cells) or more. Its check in its package's ROBOT (ratasim/registry.py).
+sys.path.insert(0, REPO)
+from ratasim import registry   # noqa: E402
+ROBOTS = {slug: ([slug] + r.check['args'], r.check['reference_s'])
+          for slug, r in registry.robots().items() if r.check and r.check.get('reference_s')}
 
 
 def run(robot):

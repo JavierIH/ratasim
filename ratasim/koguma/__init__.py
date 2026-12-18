@@ -1,0 +1,22 @@
+# What it is, for the rest of ratasim (ratasim/registry.py)
+ROBOT = dict(
+    name='KOGUMA-CHAN Mk3', maker='Tokoro0917', chip='STM32F446 · 4 IR · gyro · fan',
+    about='KOGUMA-CHAN Mk3 in a classic maze',
+    order=130,
+    needs=['external/KOGUMA.MkIIl'],
+    modes=[('ratasim koguma --number 1', 'slalom search, 500 mm/s, no fan, to the goal and back (default)'),
+           ('ratasim koguma --number 2', 'slalom search, back with its pseudo full search'),
+           ('ratasim koguma --number 3', 'slalom search, to the goal only'),
+           ('ratasim koguma --number 4', 'fan search, 1000 mm/s, to the goal and back'),
+           ('ratasim koguma --number 5', 'fan search, back with its pseudo full search'),
+           ('ratasim koguma --number 6', 'fan search, then the unknown walls of the fastest route (Dijkstra)'),
+           ('ratasim koguma --number 7', 'as 6, known stretches faster'),
+           ('ratasim koguma --number 8',
+            'slalom search, then its fastest run (Dijkstra, 2 m/s turns, 6 m/s straights)'),
+           ('ratasim koguma --number 9', 'fan search, then its fastest run'),
+           ('ratasim koguma --number 10', 'its contest run: as 7, then its fastest run'),
+           ('ratasim koguma --number 11', 'as 10, its fastest run 4 times, back to the start after each'),
+           ('ratasim koguma --number 12', "as 10, known stretches on diagonals (a toy of its maker's)")],
+    matrix=[(f'n{n}', ['--number', str(n)], 500, True) for n in (1, 4, 8, 9, 10)],
+    check=dict(args=[], short_s=11, reference_s=30, started='started: True'),
+)

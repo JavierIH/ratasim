@@ -14,8 +14,12 @@ import subprocess
 import tempfile
 
 
+PACKAGE = os.path.dirname(os.path.abspath(__file__))
+
+
 def make(fw_dir, lib, *variables, jobs=None):
-    """Its library made (make -s -C fw_dir, only what a changed source needs), with make's variables ('NAME=value');
+    """Its library made (make -s -C fw_dir, only what a changed source needs), with make's variables ('NAME=value')
+    and RATASIM, this package's folder (its shared parts, as ratasim/opencm3/, for a robot outside it);
     returns lib, the library's path. One make at a time per build folder (a lock file in lib's): runs started together
     (ratasim matrix) would otherwise each relink it, and one copy it while another's linker is writing it."""
     build = os.path.dirname(lib) or '.'
@@ -36,7 +40,7 @@ def make(fw_dir, lib, *variables, jobs=None):
             print(f'{os.path.basename(lib)}: its sources from {", ".join(dirs.split(chr(10)))}: made again')
         try:
             subprocess.run(['make', '-s'] + (['-B'] if again else []) + ([f'-j{jobs}'] if jobs else [])
-                           + ['-C', fw_dir] + list(variables), check=True)
+                           + ['-C', fw_dir, f'RATASIM={PACKAGE}'] + list(variables), check=True)
         except FileNotFoundError:
             raise SystemExit("ratasim: 'make' was not found: install make and a C compiler (see README, Install)")
         except subprocess.CalledProcessError as e:

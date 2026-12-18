@@ -7,11 +7,12 @@ For comparing the simulator's changes on more than one maze (a change that helps
     ratasim matrix OUT_DIR --table          # the table of a matrix run (or still running), from its logs
     ratasim matrix OUT_DIR --args='--start wall'    # these options added to every run (a change to try everywhere)
 
-Each run is one robot's command (RUNS below, as its makers start it; ratasim ROBOT --help) with --headless, --maze and
---max-s, its log in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log; OUT_DIR/summary.csv, one row a run. The mazes default to
-MAZES: the OSHWDEM 2026 one, the test mazes of ratasim/mazes (a spiral: straights and 90 deg turns between walls;
-stairs: a diagonal) and two classic competition ones (external/mazefiles: Portugal 2025's final, All Japan 2025's
-expert final). (practice_E and practice_F are Ratatron's practice field: their goal, 3,2, is not the centre.)
+Each run is one robot's command (its ROBOT's matrix, ratasim/registry.py, as its makers start it; ratasim ROBOT
+--help) with --headless, --maze and --max-s, its log in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log; OUT_DIR/summary.csv,
+one row a run. The mazes default to MAZES: the OSHWDEM 2026 one, the test mazes of ratasim/mazes (a spiral: straights
+and 90 deg turns between walls; stairs: a diagonal) and two classic competition ones (external/mazefiles: Portugal
+2025's final, All Japan 2025's expert final). (practice_E and practice_F are Ratatron's practice field: their goal,
+3,2, is not the centre.)
 """
 import argparse
 import csv
@@ -23,27 +24,10 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import paths
+from . import paths, registry
 
 MAZES = ['oshwdem2026', 'spiral', 'stairs', 'Portugal-2025-Final', 'alljapan-046-2025-exp-fin']
 
-# Each robot's runs: (name, its command's options, simulated seconds at most, takes --seed). The ones that reach the
-# goal: their searches and their speed runs at each speed.
-RUNS = {
-    'ratatron': [('search', ['--speed', '0', '--no-pty', '--erase-flash'], 600, True)],
-    'zorobot': [(f'run{s}', ['--run', '--speed', str(s)], 500, True) for s in (1, 2, 3, 4, 5)]
-               + [(f'known{s}', ['--known', '--speed', str(s)], 40, True) for s in (1, 2, 3, 4, 5)],
-    'koguma': [(f'n{n}', ['--number', str(n)], 500, True) for n in (1, 4, 8, 9, 10)],
-    'fujin': [(f'search-{m}', ['--mode', m], 400, True) for m in ('slow', 'medium', 'fast')]
-             + [(f'run-{s}', ['--run', '--mode', 'medium', '--run-speed', s, '--run-mode', 'diagonals'], 500, True)
-                for s in ('slow', 'medium')]
-             + [(f'known-{s}-{k}', ['--known', '--run-speed', s, '--run-mode', k], 90, True)
-                for s in ('slow', 'medium', 'fast', 'super') for k in ('diagonals', 'smooth')],
-    'kerise': [('search', [], 300, True)],
-    'ukmarsbot': [('search', [], 400, True)],
-    'bulebule': [('search', ['--erase-flash'], 300, True)],
-}
-FLASH = ('ratatron', 'bulebule')     # their flash in a file: one each run
 
 
 def parse(text):
@@ -77,7 +61,7 @@ def run_one(out, robot, maze, name, args, max_s, seed, extra=()):
     cmd = [sys.executable, '-m', 'ratasim', robot, '--headless', '--maze', maze, '--max-s', str(max_s), *args, *extra]
     if seed is not None:
         cmd += ['--seed', str(seed)]
-    if robot in FLASH:
+    if registry.get(robot).flash:
         cmd += ['--flash', os.path.join(out, tag + '.bin')]
     t0 = time.monotonic()
     with open(log, 'w') as f:
@@ -146,9 +130,12 @@ def main():
         return
     os.makedirs(a.out, exist_ok=True)
     seeds = [int(s) for s in a.seeds.split(',')] if a.seeds else [None]
+    for robot in a.robots.split(','):
+        if not registry.get(robot):
+            sys.exit(f'no robot {robot!r} (ratasim help: the robots)')
     jobs = [(robot, maze, name, args, max_s, seed if seeded else None)
             for robot in a.robots.split(',') for maze in a.mazes.split(',')
-            for name, args, max_s, seeded in RUNS[robot] if wanted(name, a.runs)
+            for name, args, max_s, seeded in registry.get(robot).matrix if wanted(name, a.runs)
             for seed in (seeds if seeded else [None])]
     jobs = list(dict.fromkeys((j[0], j[1], j[2], tuple(j[3]), j[4], j[5]) for j in jobs))
     jobs.sort(key=lambda j: -j[4])      # the long ones first
