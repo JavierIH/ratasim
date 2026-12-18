@@ -14,7 +14,7 @@
 //     return core_resume();                              //   then main() until it waits again
 //   }
 //
-// Time: main() runs until it waits. A wait is a delay (core_wait_ms), or a loop that polls the clock or a flag:
+// Time (the first model, most chips'): main() runs until it waits. A wait is a delay (core_wait_ms), or a loop that polls the clock or a flag:
 // each of those functions calls core_poll(), and every CORE_YIELD_CALLS polls main() gives back control (a loop
 // that polls must see time pass). Its computations take no simulated time. On a fault, a reset or the end of
 // main(), core_halt(why) parks it for good: core_state says why.
@@ -47,7 +47,11 @@
 #endif
 enum { CORE_RUNNING = 0, CORE_RESET = 1, CORE_HALTED = 2, CORE_FAULT = 3 };
 
+#ifdef __cplusplus
+extern "C" int CORE_MAIN(void);
+#else
 extern int CORE_MAIN(void);
+#endif
 
 static ucontext_t core_sim_ctx, core_fw_ctx;
 static char *core_stack;
@@ -83,15 +87,22 @@ static void core_entry(void) {
   core_halt(CORE_HALTED);
 }
 
-// main() started on its own stack: it runs until it first waits. 0 if its stack could not be had.
-static inline int core_boot(void) {
-  core_stack = malloc(CORE_STACK_BYTES);
+// entry (main(), or the chip's own: Arduino's setup() and loop()) made ready on its own stack, not yet run. 0 if
+// its stack could not be had.
+static inline int core_prepare(void (*entry)(void)) {
+  core_stack = (char *)malloc(CORE_STACK_BYTES);
   if (!core_stack) return 0;
   getcontext(&core_fw_ctx);
   core_fw_ctx.uc_stack.ss_sp = core_stack;
   core_fw_ctx.uc_stack.ss_size = CORE_STACK_BYTES;
   core_fw_ctx.uc_link = NULL;
-  makecontext(&core_fw_ctx, core_entry, 0);
+  makecontext(&core_fw_ctx, entry, 0);
+  return 1;
+}
+
+// main() started on its own stack: it runs until it first waits. 0 if its stack could not be had.
+static inline int core_boot(void) {
+  if (!core_prepare(core_entry)) return 0;
   swapcontext(&core_sim_ctx, &core_fw_ctx);
   return 1;
 }
@@ -106,6 +117,27 @@ static inline void core_isr(void (*handler)(void)) {
 // main() resumed until it waits again; its state after.
 static inline uint8_t core_resume(void) {
   swapcontext(&core_sim_ctx, &core_fw_ctx);
+  return core_state;
+}
+
+// ---- time by the chip's own clock (the other model: a chip whose work takes time) ----
+// Its time in ns since it was switched on; what its calls cost on the chip moves it (the chip file's own advance(),
+// with its events and interrupts in it), and when it passes what the simulator asked for, it yields:
+//
+//   int xsim_boot(void) { ...; return core_prepare(fw_entry); }     // fw_entry: core_in_fw = 1, then its code
+//   uint8_t xsim_run_until(uint64_t t_ns) { return core_run_until(t_ns); }
+static uint64_t core_now_ns, core_until_ns;
+static uint8_t core_in_fw;
+
+static inline void core_yield_if_due(void) {
+  if (core_in_fw && core_now_ns >= core_until_ns) swapcontext(&core_fw_ctx, &core_sim_ctx);
+}
+
+// The firmware run until t_ns (or it stops); its state after.
+static inline uint8_t core_run_until(uint64_t t_ns) {
+  if (core_state != CORE_RUNNING) return core_state;
+  core_until_ns = t_ns;
+  if (core_now_ns < core_until_ns) swapcontext(&core_sim_ctx, &core_fw_ctx);
   return core_state;
 }
 

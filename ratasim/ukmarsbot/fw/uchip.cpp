@@ -22,10 +22,11 @@
 //   PWM         analogWrite's duty on D9 and D10 (Timer1: the motors), read by the simulator with D7 and D8
 //   USART       115200 baud: what it prints, buffered for the simulator at that rate (its 64-byte buffer full,
 //               Serial.write waits, as on the chip); what the simulator types, read back
-#include <ucontext.h>
-
 #include "Arduino.h"
 #include "util/atomic.h"
+#define CORE_STACK_BYTES (1024 * 1024)
+#define CORE_TX_BYTES (1 << 17)
+#include "core.h"     // ratasim/chip: its coroutine on the chip's own clock (core_now_ns), its serial port's output
 
 void setup(void);
 void loop(void);
@@ -43,15 +44,10 @@ extern "C" void ADC_vect(void);
 #define CHAR_NS 86806              // a character at 115200 baud
 #define TX_BUFFER 64
 #define CPU_HZ 16000000ull
-#define STACK_BYTES (1024 * 1024)
 #define NEVER (~0ull)
-enum { USIM_RUNNING = 0, USIM_HALTED = 2 };
 
 // ---- The coroutine and the clock --------------------------------------------------------------------------------
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint8_t in_fw, state, sreg_i, isr_depth;
-static uint64_t now_ns, until_ns;
+static uint8_t sreg_i, isr_depth;
 static uint8_t regs[SIM_REGS];
 SimReg8 sim_regs[SIM_REGS];
 SimAdc16 sim_adc16;
@@ -60,9 +56,7 @@ static void events(void);
 static void dispatch(void);
 static uint64_t next_event(void);
 
-static void yield_if_due(void) {
-  if (in_fw && now_ns >= until_ns) swapcontext(&fw_ctx, &sim_ctx);
-}
+static void yield_if_due(void) { core_yield_if_due(); }
 // The firmware's work takes ns: the events in it happen, their interrupts run (their time on top).
 static void advance(uint64_t ns) {
   uint64_t remaining = ns;
@@ -70,22 +64,22 @@ static void advance(uint64_t ns) {
     const uint64_t t = next_event();
     // the simulator's turn (usim_run_until) comes where it falls, as an interrupt would: its physics and its
     // chip's clock keep together, however long the chip's waits
-    if (in_fw && until_ns > now_ns && until_ns < t && until_ns <= now_ns + remaining) {
-      remaining -= until_ns - now_ns;
-      now_ns = until_ns;
+    if (core_in_fw && core_until_ns > core_now_ns && core_until_ns < t && core_until_ns <= core_now_ns + remaining) {
+      remaining -= core_until_ns - core_now_ns;
+      core_now_ns = core_until_ns;
       yield_if_due();
       continue;
     }
-    if (t > now_ns + remaining) {
-      now_ns += remaining;
+    if (t > core_now_ns + remaining) {
+      core_now_ns += remaining;
       remaining = 0;
       yield_if_due();
-      if (next_event() > now_ns) return;
+      if (next_event() > core_now_ns) return;
       continue;
     }
-    if (t > now_ns) {
-      remaining -= t - now_ns;
-      now_ns = t;
+    if (t > core_now_ns) {
+      remaining -= t - core_now_ns;
+      core_now_ns = t;
     }
     events();
     dispatch();
@@ -93,10 +87,10 @@ static void advance(uint64_t ns) {
   }
 }
 static void wait_until(uint64_t t) {
-  while (now_ns < t) advance(t - now_ns);
+  while (core_now_ns < t) advance(t - core_now_ns);
 }
 static void fw_entry(void) {
-  in_fw = 1;
+  core_in_fw = 1;
   setup();
   for (;;) {
     loop();
@@ -106,14 +100,14 @@ static void fw_entry(void) {
 
 unsigned long millis(void) {
   advance(CLOCK_READ_NS);
-  return (uint32_t)(now_ns / 1000000u);
+  return (uint32_t)(core_now_ns / 1000000u);
 }
 unsigned long micros(void) {
   advance(CLOCK_READ_NS);
-  return (uint32_t)(now_ns / 1000u);
+  return (uint32_t)(core_now_ns / 1000u);
 }
-void delay(unsigned long ms) { wait_until(now_ns + (uint64_t)ms * 1000000u); }
-void delayMicroseconds(unsigned int us) { wait_until(now_ns + (uint64_t)us * 1000u); }
+void delay(unsigned long ms) { wait_until(core_now_ns + (uint64_t)ms * 1000000u); }
+void delayMicroseconds(unsigned int us) { wait_until(core_now_ns + (uint64_t)us * 1000u); }
 void yield(void) { advance(LOOP_PASS_NS); }
 
 // ---- Interrupts -------------------------------------------------------------------------------------------------
@@ -222,12 +216,12 @@ static int64_t wheel_target(const Wheel &w, uint64_t t) {
   return (int64_t)floor(w.c0 + w.rate * ((double)t - (double)w.t0));
 }
 static uint64_t wheel_next(const Wheel &w) {
-  if (wheel_target(w, now_ns) != w.pos) return now_ns;
+  if (wheel_target(w, core_now_ns) != w.pos) return core_now_ns;
   if (w.rate == 0) return NEVER;
   const double edge = w.rate > 0 ? (double)(w.pos + 1) : (double)w.pos - 1e-9;
   const double t = (double)w.t0 + (edge - w.c0) / w.rate;
   if (t > 1.8e19) return NEVER;
-  const uint64_t ti = t <= (double)now_ns ? now_ns + 1 : (uint64_t)ceil(t);
+  const uint64_t ti = t <= (double)core_now_ns ? core_now_ns + 1 : (uint64_t)ceil(t);
   return ti;
 }
 static uint8_t encoder_level(uint8_t pin, uint8_t *out) {
@@ -257,7 +251,7 @@ static uint64_t t2_period(void) {
 static void timer2_config(void) {
   const uint64_t period = t2_period();
   if (!period) t2_next = NEVER;
-  else if (t2_next == NEVER) t2_next = now_ns + period;
+  else if (t2_next == NEVER) t2_next = core_now_ns + period;
 }
 
 // ---- ADC --------------------------------------------------------------------------------------------------------
@@ -276,7 +270,7 @@ static void adc_start(void) {
   static const uint8_t presc[8] = {2, 2, 4, 8, 16, 32, 64, 128};
   adc_busy = 1;
   adc_sample = analog_input(regs[SIM_ADMUX] & 0x0F);
-  adc_done = now_ns + 13ull * presc[regs[SIM_ADCSRA] & 7] * 1000000000ull / CPU_HZ;
+  adc_done = core_now_ns + 13ull * presc[regs[SIM_ADCSRA] & 7] * 1000000000ull / CPU_HZ;
 }
 int analogRead(uint8_t pin) {
   if (pin >= 14) pin -= 14;
@@ -345,19 +339,19 @@ static uint64_t next_event(void) {
   return t;
 }
 static void events(void) {
-  if (t2_next <= now_ns) {
+  if (t2_next <= core_now_ns) {
     t2_flag = 1;
     const uint64_t period = t2_period();
     t2_next = period ? t2_next + period : NEVER;
   }
-  if (adc_busy && adc_done <= now_ns) {
+  if (adc_busy && adc_done <= core_now_ns) {
     adc_busy = 0;
     adc_done = NEVER;
     adc_result = adc_sample;
     adc_flag = 1;
   }
   for (Wheel &w : wheels) {
-    const int64_t target = wheel_target(w, now_ns);
+    const int64_t target = wheel_target(w, core_now_ns);
     if (target != w.pos) {          // one edge at a time: a quadrature step, an interrupt
       w.pos += target > w.pos ? 1 : -1;
       int_flag[w.irq] = 1;
@@ -367,16 +361,14 @@ static void events(void) {
 
 // ---- Serial -----------------------------------------------------------------------------------------------------
 HardwareSerial Serial;
-static char tx[1 << 17];
-static uint32_t tx_len;
 static uint64_t tx_free;           // when the USART has sent all it was given
 static char rx[4096];
 static uint32_t rx_head, rx_len;
 void HardwareSerial::begin(unsigned long baud, ...) { (void)baud; }
 size_t HardwareSerial::write(uint8_t c) {
-  if (tx_free > now_ns + TX_BUFFER * CHAR_NS && isr_depth == 0) wait_until(tx_free - TX_BUFFER * CHAR_NS);
-  tx_free = (tx_free > now_ns ? tx_free : now_ns) + CHAR_NS;
-  if (tx_len < sizeof(tx)) tx[tx_len++] = (char)c;
+  if (tx_free > core_now_ns + TX_BUFFER * CHAR_NS && isr_depth == 0) wait_until(tx_free - TX_BUFFER * CHAR_NS);
+  tx_free = (tx_free > core_now_ns ? tx_free : core_now_ns) + CHAR_NS;
+  core_tx_put((char)c);
   return 1;
 }
 void HardwareSerial::flush(void) { wait_until(tx_free); }
@@ -429,28 +421,16 @@ int usim_boot(void) {
   regs[SIM_ADCSRA] = _BV(ADEN) | _BV(ADPS2) | _BV(ADPS1) | _BV(ADPS0);
   timer2_config();
   sreg_i = 1;
-  fw_stack = (char *)malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  return 1;
+  return core_prepare(fw_entry);
 }
 // Runs the firmware until this time (ns since it was switched on).
-uint8_t usim_run_until(uint64_t t_ns) {
-  if (state != USIM_RUNNING) return state;
-  until_ns = t_ns;
-  if (now_ns < until_ns) swapcontext(&sim_ctx, &fw_ctx);
-  return state;
-}
-uint64_t usim_time_ns(void) { return now_ns; }
+uint8_t usim_run_until(uint64_t t_ns) { return core_run_until(t_ns); }
+uint64_t usim_time_ns(void) { return core_now_ns; }
 // A wheel's encoder (0 left, 1 right): its counts now, forward positive, and how fast they change (counts a ns).
 void usim_set_encoder(int side, double counts, double counts_per_ns) {
   if (side < 0 || side > 1) return;
   Wheel &w = wheels[side];
-  w.c0 = counts, w.rate = counts_per_ns, w.t0 = now_ns;
+  w.c0 = counts, w.rate = counts_per_ns, w.t0 = core_now_ns;
 }
 // An analog input (channel 0..7): its counts with the emitter on that pin lit, and dark (pin -1: no emitter).
 void usim_set_analog(int ch, int emitter, int lit, int dark) {
@@ -465,13 +445,7 @@ double usim_pin(int pin) {
   if (pwm[pin] >= 0) return pwm[pin] / 255.0;
   return level((uint8_t)pin);
 }
-uint32_t usim_serial_tx(char *buffer, uint32_t size) {
-  const uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t usim_serial_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
 void usim_serial_rx(const char *data, uint32_t n) {
   for (uint32_t i = 0; i < n && rx_len < sizeof(rx); i++, rx_len++) rx[(rx_head + rx_len) % sizeof(rx)] = data[i];
 }

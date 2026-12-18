@@ -9,7 +9,7 @@ GEN          := $(BUILD)/src
 LIB          := $(BUILD)/libukmarsbotfw.so
 SRC          := $(MAZERUNNER_DIR)/mazerunner-core
 DEFS         := -D__AVR__ -D__AVR_ATmega328P__ -DARDUINO=10819 -DARDUINO_AVR_NANO -DARDUINO_ARCH_AVR -DF_CPU=16000000L
-CXXFLAGS     := -std=gnu++17 -O2 -g -fPIC -w $(DEFS) -Iarduino
+CXXFLAGS     := -std=gnu++17 -O2 -g -fPIC -w $(DEFS) -Iarduino -I../../chip
 
 .PHONY: all clean
 all: $(LIB)
@@ -17,7 +17,7 @@ all: $(LIB)
 $(GEN)/mazerunner-core.ino: $(SRC)/mazerunner-core.ino $(wildcard $(SRC)/*.h) gen_src.py
 	@python3 gen_src.py $(SRC) $(GEN)
 
-$(LIB): $(GEN)/mazerunner-core.ino uchip.cpp $(wildcard arduino/*.h arduino/*/*.h)
+$(LIB): $(GEN)/mazerunner-core.ino uchip.cpp ../../chip/core.h $(wildcard arduino/*.h arduino/*/*.h)
 	@$(CXX) $(CXXFLAGS) -shared -Wl,-Bsymbolic -o $@.tmp -x c++ $(GEN)/mazerunner-core.ino -x none uchip.cpp -lm
 	@mv $@.tmp $@
 
