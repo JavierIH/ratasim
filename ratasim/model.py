@@ -77,3 +77,16 @@ def torus_mesh_xml(name, big_mm, small_mm, nu=36, nv=10):
             f += [(a, b, c), (a, c, d)]
     return (f'<mesh name="{name}" vertex="{" ".join(_f(*(c * MM for c in p)) for p in v)}" '
             f'face="{" ".join(" ".join(map(str, t)) for t in f)}"/>')
+
+
+def tyre_pairs_xml(friction, creep, prefix=''):
+    """A robot's two tyres (its geoms {prefix}tire_l and _r) on the floor as explicit contacts, their friction as stiff
+    as creep says (MuJoCo's solreffriction: its time constant and damping ratio; None or (): MuJoCo's own, no pairs).
+    With MuJoCo's default soft friction a tyre creeps under a small force: sideways in turns, along under drag
+    (ratasim bench ROBOT step shows it as its wheels turning faster than it goes)."""
+    if not creep:
+        return ''
+    mu = friction
+    return '<contact>' + ''.join(
+        f'<pair geom1="{prefix}tire_{s}" geom2="floor" condim="3" friction="{mu} {mu} 0.005 0.0001 0.0001" '
+        f'solref="0.004 1" solreffriction="{_f(*creep)}"/>' for s in 'lr') + '</contact>'

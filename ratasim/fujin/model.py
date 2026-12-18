@@ -8,7 +8,7 @@ import re
 
 from .. import config as RC
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
 from . import cad
 from . import config as F
 
@@ -89,12 +89,7 @@ def tyre(side, r):
 def tyre_pairs_xml():
     """Its tyres on the floor as explicit contacts whose friction is stiff (F.TYRE_CREEP: MuJoCo's solreffriction,
     its time constant and damping ratio); MuJoCo's default, its contact's 4 ms, lets them creep sideways in turns."""
-    if not F.TYRE_CREEP:
-        return ''
-    mu = F.TIRE_FRICTION
-    return '<contact>' + ''.join(
-        f'<pair geom1="tire_{s}" geom2="floor" condim="3" friction="{mu} {mu} 0.005 0.0001 0.0001" '
-        f'solref="0.004 1" solreffriction="{_f(*F.TYRE_CREEP)}"/>' for s in 'lr') + '</contact>'
+    return shared_tyre_pairs_xml(F.TIRE_FRICTION, F.TYRE_CREEP)
 
 
 def scene_xml(maze):

@@ -9,7 +9,7 @@ import re
 
 from .. import config as RC
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
 from . import cad
 from . import config as K
 
@@ -91,12 +91,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
 def tyre_pairs_xml(prefix=''):
     """Its tyres on the floor as explicit contacts whose friction gives a little (K.TYRE_CREEP: MuJoCo's
     solreffriction): a rubber tyre's slip under its lateral force in a turn, and under its drive."""
-    if not K.TYRE_CREEP:
-        return ''
-    mu = K.TIRE_FRICTION
-    return '<contact>' + ''.join(
-        f'<pair geom1="{prefix}tire_{s}" geom2="floor" condim="3" friction="{mu} {mu} 0.005 0.0001 0.0001" '
-        f'solref="0.004 1" solreffriction="{_f(*K.TYRE_CREEP)}"/>' for s in 'lr') + '</contact>'
+    return shared_tyre_pairs_xml(K.TIRE_FRICTION, K.TYRE_CREEP, prefix)
 
 
 def scene_xml(maze):

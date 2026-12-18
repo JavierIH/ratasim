@@ -6,7 +6,7 @@ import json
 import os
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
 from .. import config as C
 from . import config as N
 
@@ -72,10 +72,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
 
 def tyre_pairs_xml():
     """Its tyres on the floor as explicit contacts with stiff friction (N.TYRE_CREEP: MuJoCo's solreffriction)."""
-    mu = N.TIRE_FRICTION
-    return '<contact>' + ''.join(
-        f'<pair geom1="tire_{s}" geom2="floor" condim="3" friction="{mu} {mu} 0.005 0.0001 0.0001" '
-        f'solref="0.004 1" solreffriction="{_f(*N.TYRE_CREEP)}"/>' for s in 'lr') + '</contact>'
+    return shared_tyre_pairs_xml(N.TIRE_FRICTION, N.TYRE_CREEP)
 
 
 def scene_xml(maze):
