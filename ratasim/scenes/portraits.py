@@ -54,7 +54,7 @@ MAZE_BOTS = (     # prefix, cell (x, y), heading (deg), its trail (cells): each 
 TRAIL = 48            # ghosts behind each robot in the maze picture: many and faint, a smooth streak
 
 
-def maze_picture(out, w=1600, h=800, crop_top=90):
+def maze_picture(out, w=1600, h=800, crop_top=60):
     """Ratatron, Gamusino and ZoroBot3 in the middle of the maze, each going its own way, from above (no sky): a
     dimmer headlight and a key light from the side so that the walls have a lit and a shaded face, rendered at twice
     the size and scaled down (smooth edges). Behind each, its trail: the robot drawn again further back, fainter each
@@ -109,27 +109,19 @@ def maze_picture(out, w=1600, h=800, crop_top=90):
 
 
 def sign(im):
-    """The project's name on the picture, in a panel as the HUD draws them (ratasim/hud.py): its name in its gradient,
-    glowing, a label in the frame."""
+    """The project's name across the picture's foot, as the HUD writes a robot's (ratasim/hud.py): in its gradient,
+    glowing, over the maze darkened towards the bottom."""
     from .. import hud as H
     s = im.width / 1600
-    name = H.gradient_text('Ratasim', 150 * s)
-    gx0, gy0, gx1, gy1 = name.getchannel('A').point(lambda v: 255 if v > 60 else 0).getbbox()   # its letters
-    lf = H.font(20 * s, True)
-    pad = int(34 * s)
-    bw, bh = gx1 - gx0 + 2 * pad, gy1 - gy0 + 2 * pad
-    x0, y0 = int(40 * s), im.height - bh - int(40 * s)
-    over = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    d = ImageDraw.Draw(over)
-    for i in range(6, 0, -1):          # the frame's glow
-        d.rectangle((x0 - i * 2, y0 - i * 2, x0 + bw + i * 2, y0 + bh + i * 2), outline=H.MAG + (int(10 * (7 - i)),),
-                    width=int(2 * s))
-    d.rectangle((x0, y0, x0 + bw, y0 + bh), fill=H.PANEL + (225,), outline=H.MAG + (255,), width=max(1, int(2 * s)))
-    label = 'SIMULATOR'
-    d.rectangle((x0 + 14 * s, y0 - 13 * s, x0 + 28 * s + lf.getlength(label), y0 + 13 * s), fill=H.BG + (255,))
-    d.text((x0 + 21 * s, y0 - 12 * s), label, font=lf, fill=H.MAG)
-    over.alpha_composite(name, (x0 + pad - gx0, y0 + pad - gy0))
-    im.paste(Image.alpha_composite(im.convert('RGBA'), over).convert('RGB'))
+    a = np.asarray(im).astype(np.float32)
+    k = np.clip((np.linspace(0, 1, im.height) - 0.5) / 0.5, 0, 1)[:, None, None] ** 1.4 * 0.95
+    im.paste(Image.fromarray((a * (1 - k) + np.array(H.BG, np.float32) * k).astype(np.uint8)))
+    name = H.gradient_text('Ratasim', 170 * s, glow=60 * s)
+    gx0, gy0, gx1, gy1 = name.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox()   # its letters
+    x, y = (im.width - (gx1 - gx0)) // 2 - gx0, im.height - int(52 * s) - gy1
+    out = im.convert('RGBA')
+    out.alpha_composite(name, (x, y))
+    im.paste(out.convert('RGB'))
 
 
 def main(argv=None):

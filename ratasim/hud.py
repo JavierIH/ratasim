@@ -47,11 +47,11 @@ def font(size, bold=False):
     return _F[k]
 
 
-def gradient_text(text, size, cols=(PURP, MAG, CYAN)):
-    """text in a gradient left to right, glowing, on transparent."""
+def gradient_text(text, size, cols=(PURP, MAG, CYAN), glow=None):
+    """text in a gradient left to right, glowing (glow px: size / 8), on transparent."""
     f = font(size, True)
     x1, y1 = f.getbbox(text)[2:]
-    pad = max(2, int(size / 8))
+    pad = int(glow) if glow else max(2, int(size / 8))
     w, h = x1 + 2 * pad, y1 + 2 * pad
     mask = Image.new('L', (w, h), 0)
     ImageDraw.Draw(mask).text((pad, pad), text, font=f, fill=255)
@@ -62,7 +62,7 @@ def gradient_text(text, size, cols=(PURP, MAG, CYAN)):
     rgb = (c[i] * (1 - fr) + c[i + 1] * fr).astype(np.uint8)
     im = Image.fromarray(np.ascontiguousarray(np.broadcast_to(rgb, (h, w, 3)))).convert('RGBA')
     im.putalpha(mask)
-    return Image.alpha_composite(im.filter(ImageFilter.GaussianBlur(pad)), im)
+    return Image.alpha_composite(im.filter(ImageFilter.GaussianBlur(pad if not glow else pad / 3)), im)
 
 
 class Hud:
