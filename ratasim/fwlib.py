@@ -18,11 +18,32 @@ def make(fw_dir, lib, *variables, jobs=None):
     """Its library made (make -s -C fw_dir, only what a changed source needs), with make's variables ('NAME=value');
     returns lib, the library's path. One make at a time per build folder (a lock file in lib's): runs started together
     (ratasim matrix) would otherwise each relink it, and one copy it while another's linker is writing it."""
-    os.makedirs(os.path.dirname(lib) or '.', exist_ok=True)
-    with open(os.path.join(os.path.dirname(lib) or '.', '.make.lock'), 'w') as lock:
+    build = os.path.dirname(lib) or '.'
+    os.makedirs(build, exist_ok=True)
+    # Its sources' folders (its variables NAME_DIR=... and SKETCH=..., e.g. a fork of its makers' firmware): when
+    # they are not the last build's, all of it is made again (make -B); make alone would keep objects newer than the
+    # other sources.
+    dirs = '\n'.join(v for v in variables if v.split('=', 1)[0].endswith('_DIR') or v.startswith('SKETCH='))
+    stamp = os.path.join(build, '.' + os.path.basename(lib) + '.dirs')
+    with open(os.path.join(build, '.make.lock'), 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        subprocess.run(['make', '-s'] + ([f'-j{jobs}'] if jobs else []) + ['-C', fw_dir] + list(variables),
-                       check=True)
+        try:
+            with open(stamp) as f:
+                again = f.read() != dirs
+        except OSError:
+            again = False   # its first build here, or one from before this stamp
+        if again:
+            print(f'{os.path.basename(lib)}: its sources from {", ".join(dirs.split(chr(10)))}: made again')
+        try:
+            subprocess.run(['make', '-s'] + (['-B'] if again else []) + ([f'-j{jobs}'] if jobs else [])
+                           + ['-C', fw_dir] + list(variables), check=True)
+        except FileNotFoundError:
+            raise SystemExit("ratasim: 'make' was not found: install make and a C compiler (see README, Install)")
+        except subprocess.CalledProcessError as e:
+            raise SystemExit(f'ratasim: its firmware did not build (make -C {fw_dir}: exit {e.returncode}); '
+                             "make's errors are above")
+        with open(stamp, 'w') as f:
+            f.write(dirs)
     return lib
 
 
