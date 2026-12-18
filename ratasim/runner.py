@@ -55,6 +55,9 @@ def add_common_args(p, max_s, seed=True, what='its firmware'):
                         ':put-down, :wait, :quit: the simulator\'s)')
     p.add_argument('--port', metavar='PATH', help='with --console: its serial port also as a pseudo-terminal linked '
                    'here, for a terminal program')
+    p.add_argument('--expect', choices=('goal', 'no-touch', 'clean'),
+                   help='exit 1 unless it reached the goal (goal), touched no wall (no-touch), or both and its '
+                        'firmware never stopped (clean): for scripts and CI')
     p.add_argument('--json', metavar='OUT.json', help='its result here at its end: its runs at the goal, its touches, '
                    'where it ended, whether its firmware stopped (for scripts)')
 
@@ -191,6 +194,22 @@ class Runner:
         if self.console:
             self.console.close()
         self.r.fw.close()
+        failed = self.unmet()
+        if failed:
+            print(f'expected: {failed}')
+            sys.exit(1)
+
+    def unmet(self):
+        """What of --expect it did not do ('' if all, or none expected)."""
+        want = getattr(self.a, 'expect', None)
+        out = []
+        if want in ('goal', 'clean') and not self.clock.goals:
+            out.append('the goal, not reached')
+        if want in ('no-touch', 'clean') and self.touches:
+            out.append(f'no touch, {len(self.touches)} touch(es)')
+        if want == 'clean' and self.stopped:
+            out.append(f'its firmware running, it stopped ({self.stopped})')
+        return '; '.join(out)
 
 
     def result(self):

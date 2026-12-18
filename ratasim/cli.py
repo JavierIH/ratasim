@@ -22,6 +22,7 @@
     ratasim mazes [PATTERN] [--show NAME]   the mazes --maze takes by name (525 classic competition ones)
     ratasim matrix OUT_DIR [--robots a,b] [--mazes a,b]   robots x mazes x their runs: at the goal, times, touches
     ratasim turns TRACE.npz ...     each turn of a --trace run: how far off the ideal line it leaves it
+    ratasim doctor                  what ratasim needs on this machine, checked
     ratasim help                    this
 
 ratasim ROBOT --help: its modes (explore, race, speeds ...) and its options; no simulation.
@@ -63,6 +64,7 @@ COMMANDS = {     # batch ... real-ir: Ratatron's studies, its maker's tools (doc
     'mazes': 'ratasim.mazes',
     'matrix': 'ratasim.matrix',
     'turns': 'ratasim.turns',
+    'doctor': 'ratasim.doctor',
 }
 
 
