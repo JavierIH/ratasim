@@ -10,13 +10,13 @@ WRAPS    := get_encoder_average_micrometers get_ideal_linear_speed get_front_lef
             button_read_user eeprom_flash_page eeprom_read_data eeprom_erase_page
 BUILD    ?= ../build
 LIB      := $(BUILD)/libbulebulefw.so
-CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I. -Iinclude -I$(SRC) -DSTM32F1 -D_GNU_SOURCE \
+CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I. -Iinclude -I../../chip -I$(SRC) -DSTM32F1 -D_GNU_SOURCE \
             -include stdint.h -include stdbool.h -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Dmain=firmware_main
 
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(APP) $(SIM) fakef1.h $(wildcard $(SRC)/*.h $(SRC)/mmlib/*.h)
+$(LIB): $(APP) $(SIM) fakef1.h ../../chip/core.h $(wildcard $(SRC)/*.h $(SRC)/mmlib/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) $(SIM) -lm $(addprefix -Wl$(comma)--wrap=,$(WRAPS))
 

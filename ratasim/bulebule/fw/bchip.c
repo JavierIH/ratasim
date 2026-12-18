@@ -7,25 +7,22 @@
 // the MPU-6500 on SPI2 (its chip select PB12), USART3 through DMA, the flash page that keeps its maze, the user
 // button (PA12) and its LEDs. Python (bulebule/robot.py) drives it with the bsim_* functions at the end.
 //
-// Time: main() yields every YIELD_CALLS calls of what its waiting loops poll (the cycle counter, the encoders'
-// distance, the ideal speed, the front distances, the button: bwrap.c) and in mmlib's sleeps (bclock.c);
-// computation takes no simulated time.
+// Time (ratasim/chip/core.h): main() yields every CORE_YIELD_CALLS calls of what its waiting loops poll (the cycle
+// counter, the encoders' distance, the ideal speed, the front distances, the button: bwrap.c) and in mmlib's sleeps
+// (bclock.c); computation takes no simulated time.
 //
 // Addresses: its code hands DMA its buffers as 32-bit addresses ((uint32_t)data): they are statics of this library,
-// so their upper half is the library's. Its maze lives in flash at 0x0800FC00, a page mapped at 0x0020FC00 in this process (bwrap.c translates its address).
+// so their upper half is the library's. Its maze lives in flash at 0x0800FC00, a page mapped at 0x0020FC00 in this
+// process (bwrap.c translates its address).
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
 #include <dlfcn.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/mman.h>
-#include <ucontext.h>
 #include "fakef1.h"
+#define CORE_YIELD_CALLS 8
+#include "core.h"     // ratasim/chip: main() in a coroutine, its millisecond, its serial port's output
 
-#define YIELD_CALLS 8
-#define STACK_BYTES (1024 * 1024)
 #define CYCLES_PER_MS 72000u
 #define TIM1_PER_MS 16                  // its emitters' timer: 16 kHz
 #define FW_FLASH_PAGE 0x0800FC00u       // FLASH_EEPROM_ADDRESS_MAZE: the address its code uses (bwrap.c translates it)
@@ -35,37 +32,19 @@
 #define FLASH_PAGE 0x0020FC00u
 uint32_t bsim_flash_address(uint32_t fw) { return fw - FW_FLASH_PAGE + FLASH_PAGE; }
 #define FLASH_PAGE_BYTES 1024u
-enum { BSIM_RUNNING = 0, BSIM_HALTED = 2 };
-
-extern int firmware_main(void);
 extern void sys_tick_handler(void);
 extern void tim1_up_isr(void);
 extern void dma1_channel2_isr(void);
 extern void dma1_channel3_isr(void);
 extern void usart3_isr(void);
 
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint32_t tick, cycles;
-static uint8_t in_isr, state;
-static unsigned calls;
+static uint32_t cycles;
 
-static void yield(void) {
-  calls = 0;
-  swapcontext(&fw_ctx, &sim_ctx);
-}
-void bsim_poll(void) {
-  if (!in_isr && ++calls >= YIELD_CALLS) yield();
-}
+void bsim_poll(void) { core_poll(); }
 void bsim_wait_tick(void) {
-  if (!in_isr) yield();
+  if (!core_in_isr) core_yield();
 }
 uint32_t bsim_cycles(void) { return cycles; }
-static void fw_entry(void) {
-  firmware_main();
-  state = BSIM_HALTED;
-  for (;;) yield();
-}
 
 uint32_t rcc_apb1_frequency = 36000000, rcc_apb2_frequency = 72000000, rcc_ahb_frequency = 72000000;
 uint32_t dwt_read_cycle_counter(void) {
@@ -187,8 +166,6 @@ struct dma_ch { uint32_t addr; uint16_t n, left; bool from_memory, enabled, tcie
 static struct dma_ch dma[8];
 static uint32_t usart_sr, usart_dr, usart_cr1;
 static bool tx_dma, rx_dma;
-static char tx[1 << 16];
-static uint32_t tx_len;
 static bool tx_done_pending;
 static char anchor;
 
@@ -230,7 +207,7 @@ void usart_enable_tx_dma(uint32_t usart) {    // channel 2 sends its buffer; com
   struct dma_ch *c = &dma[2];
   if (!c->enabled || !c->from_memory || !c->left) return;
   char *p = host_pointer(c->addr);
-  for (uint32_t i = 0; p && i < c->left && tx_len < sizeof(tx); i++) tx[tx_len++] = p[i];
+  for (uint32_t i = 0; p && i < c->left; i++) core_tx_put(p[i]);
   c->left = 0;
   tx_done_pending = true;
 }
@@ -238,7 +215,7 @@ void usart_disable_tx_dma(uint32_t usart) { (void)usart; tx_dma = false; }
 void usart_enable_rx_dma(uint32_t usart) { (void)usart; rx_dma = true; }
 void usart_disable_rx_dma(uint32_t usart) { (void)usart; rx_dma = false; }
 int _putchar(char c) {
-  if (tx_len < sizeof(tx)) tx[tx_len++] = c;
+  core_tx_put(c);
   return c;
 }
 
@@ -289,21 +266,10 @@ void flash_program_word(uint32_t a, uint32_t data) {
 // ---- Simulator API ----
 int bsim_boot(void) {
   if (!flash_map()) return 0;
-  fw_stack = malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  swapcontext(&sim_ctx, &fw_ctx);
-  return 1;
+  return core_boot();
 }
 
-uint8_t bsim_step(void) {
-  if (state != BSIM_RUNNING) return state;
-  tick++;
-  in_isr = 1;
+static void interrupts(void) {
   for (int i = 0; i < TIM1_PER_MS; i++) {
     cycles += CYCLES_PER_MS / TIM1_PER_MS;
     if (dier[1] & TIM_DIER_UIE) {
@@ -317,12 +283,16 @@ uint8_t bsim_step(void) {
     if (dma[2].tcie) dma1_channel2_isr();
   }
   if (systick_on) sys_tick_handler();
-  in_isr = 0;
-  swapcontext(&sim_ctx, &fw_ctx);
-  return state;
 }
 
-uint32_t bsim_time_ms(void) { return tick; }
+uint8_t bsim_step(void) {
+  if (core_state != CORE_RUNNING) return core_state;
+  core_tick++;
+  core_isr(interrupts);
+  return core_resume();
+}
+
+uint32_t bsim_time_ms(void) { return core_tick; }
 void bsim_set_encoders(int32_t left, int32_t right) {      // counts, forward positive
   cnt[TIM2] = (uint16_t)left;
   cnt[TIM4] = (uint16_t)right;
@@ -355,7 +325,7 @@ uint32_t bsim_flash_erases(void) { return flash_erases; }      // its page erase
 // Bytes arriving on USART3 (Bluetooth): DMA channel 3 writes them into its receive buffer, then the line goes idle.
 void bsim_uart_rx(const char *data, uint32_t n) {
   struct dma_ch *c = &dma[3];
-  in_isr = 1;
+  core_in_isr = 1;
   for (uint32_t i = 0; i < n; i++) {
     if (!rx_dma || !c->enabled || !c->left) break;
     char *p = host_pointer(c->addr + (c->n - c->left));
@@ -368,12 +338,6 @@ void bsim_uart_rx(const char *data, uint32_t n) {
   }
   usart_sr |= USART_SR_IDLE;
   usart3_isr();
-  in_isr = 0;
+  core_in_isr = 0;
 }
-uint32_t bsim_uart_tx(char *buffer, uint32_t size) {
-  uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t bsim_uart_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
