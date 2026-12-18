@@ -195,6 +195,13 @@ class KRobot(MazeBody):
             return 0.0
         return MOTOR.torque(drive, self.battery_v, self.data.qvel[self.wheel_dof[s]])
 
+    def signals(self):
+        """What its firmware was given (its last half millisecond) and gives back now (--trace: ratasim/trace.py)."""
+        out = dict(getattr(self, 'fed', {}))
+        for i, s in enumerate('lr'):
+            out[f'duty_{s}'] = self.fw.lib.ksim_motor(i)
+        return out
+
     # ---- half a millisecond --------------------------------------------------------------------------------------
     def _inputs(self):
         t = self.fw.time_ms()
@@ -216,7 +223,9 @@ class KRobot(MazeBody):
             lib.ksim_set_encoder(i, q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
         ir = self.ir_light()
         lib.ksim_set_ir(ir['SL'], ir['FL'], ir['FR'], ir['SR'])
-        lib.ksim_set_imu(*self._imu())
+        imu = self._imu()
+        lib.ksim_set_imu(*imu)
+        self.fed = dict(gyro_z_dps=imu[2], **{f'ir_{n}': v for n, v in ir.items()})
 
     def step(self):
         """One millisecond: two half-millisecond steps."""

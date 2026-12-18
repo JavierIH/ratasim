@@ -202,6 +202,15 @@ class KRobot(MazeBody):
         rot = self.data.xmat[self.body].reshape(3, 3)
         return w + self.gyro_bias, float(rot[2, 2])
 
+    def signals(self):
+        """What its firmware was given (its last half millisecond) and gives back now (--trace: ratasim/trace.py)."""
+        out = dict(getattr(self, 'fed', {}))
+        for i, s in enumerate('lr'):
+            driven, duty = self.fw.motor(i)
+            out[f'duty_{s}'] = duty if driven else float('nan')
+        out.update(fan=self.fw.lib.ksim_fan(), battery_v=self.battery_v)
+        return out
+
     # ---- its motors, battery and fan -----------------------------------------------------------------------------
     def _drive(self):
         """Its motors' torques at the wheels; what they and its fan draw from its battery."""
@@ -247,6 +256,7 @@ class KRobot(MazeBody):
             lib.ksim_set_ir(index, counts[name], K.IR_DARK)
         gz, up = self._imu()
         lib.ksim_set_imu(gz, 0.0, 0.0, up)
+        self.fed = dict(gyro_dps=gz, **{f'ir_{n}': v for n, v in counts.items()})
 
     def step(self):
         """One millisecond: two half-millisecond steps."""

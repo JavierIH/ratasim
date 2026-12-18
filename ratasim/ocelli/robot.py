@@ -178,6 +178,14 @@ class ORobot(MazeBody):
     def _gyro(self):
         return math.degrees(self.data.qvel[self.free_dof + 5]) + self.gyro_bias
 
+    def signals(self):
+        """What its firmware was given (its last half millisecond) and gives back now (--trace: ratasim/trace.py)."""
+        out = dict(getattr(self, 'fed', {}))
+        for i, s in enumerate('lr'):
+            driven, duty = self.fw.motor(i)
+            out[f'duty_{s}'] = duty if driven else 0.0
+        return out
+
     # ---- its motors --------------------------------------------------------------------------------------------
     def _drive(self):
         k, r = O.MOTOR_K, O.MOTOR_R_OHM + O.DRIVER_R_OHM
@@ -199,9 +207,12 @@ class ORobot(MazeBody):
             w = self.data.qvel[self.wheel_dof[s]]
             sign = 1 if s == 'l' else -1
             lib.osim_set_encoder(i, sign * q, sign * w * 1e-9)
-        for name, counts in self.ir_counts().items():
+        ir = self.ir_counts()
+        for name, counts in ir.items():
             lib.osim_set_ir(self.IR_SENSORS[name][0], counts)
-        lib.osim_set_gyro(self._gyro())
+        gyro = self._gyro()
+        lib.osim_set_gyro(gyro)
+        self.fed = dict(gyro_dps=gyro, **{f'ir_{n}': v for n, v in ir.items()})
 
     def step(self):
         """One millisecond: two half-millisecond steps."""
