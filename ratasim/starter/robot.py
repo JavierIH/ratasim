@@ -126,6 +126,10 @@ class StarterRobot(MazeBody):
         w = self.data.cvel[self.body][2]    # its angular velocity about the world's z (its chassis is level)
         return math.degrees(w) + self.rng.gauss(0.0, S.GYRO_NOISE_DPS)
 
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return getattr(self, 'fed', {})
+
     # ---- one millisecond -------------------------------------------------------------------------------------
     def step(self):
         t = self.fw.time_ms()
@@ -139,7 +143,10 @@ class StarterRobot(MazeBody):
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
         mujoco.mj_comVel(self.model, self.data)
-        dl, dr = self.fw.step(self.encoders(), [self.ir_mm(n) for n in S.SENSORS], self.gyro_dps())
+        enc, ir, gyro = self.encoders(), [self.ir_mm(n) for n in S.SENSORS], self.gyro_dps()
+        dl, dr = self.fw.step(enc, ir, gyro)
+        self.fed = dict(duty_l=dl, duty_r=dr, enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,
+                        **{f'ir_{n}': v for n, v in zip(S.SENSORS, ir)})
         self.data.ctrl[self.act['l']] = MOTOR.torque(dl, self.battery_v, self.data.qvel[self.wheel_dof['l']])
         self.data.ctrl[self.act['r']] = MOTOR.torque(dr, self.battery_v, self.data.qvel[self.wheel_dof['r']])
         for _ in range(2):

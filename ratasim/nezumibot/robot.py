@@ -186,6 +186,10 @@ class NRobot(MazeBody):
         mm = {s: (q[self.wheel_qpos[s]] - self.enc_zero[s]) * self.r / MM for s in 'lr'}
         return tuple(math.floor(mm[s] * 1000.0 / N.MICROMETERS_PER_TICK) for s in 'lr')
 
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return getattr(self, 'fed', {})
+
     # ---- one millisecond -------------------------------------------------------------------------------------
     def _torque(self, s, duty, enabled):
         w = self.data.qvel[self.wheel_dof[s]]
@@ -199,7 +203,10 @@ class NRobot(MazeBody):
             self.hand.sensors = ()
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
-        dl, dr, en = self.fw.step(self.encoders(), self.sensors(t))
+        enc, counts = self.encoders(), self.sensors(t)
+        dl, dr, en = self.fw.step(enc, counts)
+        self.fed = dict(duty_l=dl, duty_r=dr, enabled=en, enc_l=enc[0], enc_r=enc[1],
+                        **{f'adc_{n}': v for n, v in zip(N.SENSORS, counts)})
         self.data.ctrl[self.act['l']] = self._torque('l', dl, en)
         self.data.ctrl[self.act['r']] = self._torque('r', dr, en)
         for _ in range(2):
