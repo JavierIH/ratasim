@@ -12,11 +12,13 @@
 // the bus (its address not acknowledged, as the data sheet says), then registers 2 and 3 hold its result, high
 // byte first. Register 0 reads its software revision, 1 reads 0x80. Its echo (the distance it hears, mm, or none)
 // comes from the simulator, asked for when a ranging starts (msim_ranging).
-#include <ucontext.h>
 
 #include "Arduino.h"
 #include "Servo.h"
 #include "Wire.h"
+#define CORE_STACK_BYTES (1024 * 1024)
+#define CORE_TX_BYTES (1 << 16)
+#include "core.h"     // ratasim/chip: its coroutine on the chip's own clock (core_now_ns), its serial port's output
 
 void setup(void);
 void loop(void);
@@ -29,28 +31,22 @@ void loop(void);
 #define I2C_START_STOP_NS 20000    // a start and a stop condition
 #define CHAR_NS 86806              // a character at 115200 baud
 #define TX_BUFFER 64
-#define STACK_BYTES (1024 * 1024)
-enum { MSIM_RUNNING = 0, MSIM_HALTED = 2 };
 
 // ---- The coroutine and the clock --------------------------------------------------------------------------------
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint8_t in_fw, state;
-static uint64_t now_ns, until_ns;
 
 static void advance(uint64_t ns) {      // a wait past what the simulator asked for: it runs in between
-  const uint64_t target = now_ns + ns;
-  while (in_fw && target >= until_ns) {
-    if (now_ns < until_ns) now_ns = until_ns;
-    swapcontext(&fw_ctx, &sim_ctx);
+  const uint64_t target = core_now_ns + ns;
+  while (core_in_fw && target >= core_until_ns) {
+    if (core_now_ns < core_until_ns) core_now_ns = core_until_ns;
+    swapcontext(&core_fw_ctx, &core_sim_ctx);
   }
-  now_ns = target;
+  core_now_ns = target;
 }
 static void wait_until(uint64_t t) {
-  while (now_ns < t) advance(t - now_ns);
+  while (core_now_ns < t) advance(t - core_now_ns);
 }
 static void fw_entry(void) {
-  in_fw = 1;
+  core_in_fw = 1;
   setup();
   for (;;) {
     loop();
@@ -60,14 +56,14 @@ static void fw_entry(void) {
 
 unsigned long millis(void) {
   advance(CLOCK_READ_NS);
-  return (uint32_t)(now_ns / 1000000u);
+  return (uint32_t)(core_now_ns / 1000000u);
 }
 unsigned long micros(void) {
   advance(CLOCK_READ_NS);
-  return (uint32_t)(now_ns / 1000u);
+  return (uint32_t)(core_now_ns / 1000u);
 }
-void delay(unsigned long ms) { wait_until(now_ns + (uint64_t)ms * 1000000u); }
-void delayMicroseconds(unsigned int us) { wait_until(now_ns + (uint64_t)us * 1000u); }
+void delay(unsigned long ms) { wait_until(core_now_ns + (uint64_t)ms * 1000000u); }
+void delayMicroseconds(unsigned int us) { wait_until(core_now_ns + (uint64_t)us * 1000u); }
 long map(long x, long in_min, long in_max, long out_min, long out_max) {
   return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
 }
@@ -130,7 +126,7 @@ static uint8_t srf_reg, srf_command, srf_range[2], srf_asked;
 static uint64_t srf_busy_until;
 static double srf_echo_mm = -1;       // what it hears (mm), < 0: nothing
 
-static int srf_listening(void) { return now_ns >= srf_busy_until; }
+static int srf_listening(void) { return core_now_ns >= srf_busy_until; }
 static void srf_finish(void) {        // a ranging's result in its registers, in the units its command asked for
   if (srf_command == 0) return;
   double v = 0;
@@ -171,7 +167,7 @@ uint8_t TwoWire::endTransmission(bool stop) {
   for (uint8_t i = 1; i < tx_n; i++, srf_reg++) {
     if (srf_reg == 0 && tx_data[i] >= 0x50 && tx_data[i] <= 0x52) {   // a ranging: the echo asked of the simulator
       srf_command = tx_data[i];
-      srf_busy_until = now_ns + SRF02_RANGING_NS;
+      srf_busy_until = core_now_ns + SRF02_RANGING_NS;
       srf_asked = 1;
       break;
     }
@@ -194,14 +190,12 @@ int TwoWire::read(void) { return rx_i < rx_n ? rx_data[rx_i++] : -1; }
 
 // ---- Serial -----------------------------------------------------------------------------------------------------
 HardwareSerial Serial;
-static char tx[1 << 16];
-static uint32_t tx_len;
 static uint64_t tx_free;           // when the USART has sent all it was given
 void HardwareSerial::begin(unsigned long baud) { (void)baud; }
 size_t HardwareSerial::write(uint8_t c) {
-  if (tx_free > now_ns + TX_BUFFER * CHAR_NS) wait_until(tx_free - TX_BUFFER * CHAR_NS);
-  tx_free = (tx_free > now_ns ? tx_free : now_ns) + CHAR_NS;
-  if (tx_len < sizeof(tx)) tx[tx_len++] = (char)c;
+  if (tx_free > core_now_ns + TX_BUFFER * CHAR_NS) wait_until(tx_free - TX_BUFFER * CHAR_NS);
+  tx_free = (tx_free > core_now_ns ? tx_free : core_now_ns) + CHAR_NS;
+  core_tx_put((char)c);
   return 1;
 }
 void HardwareSerial::flush(void) { wait_until(tx_free); }
@@ -237,23 +231,11 @@ size_t Print::print(double v, int digits) {
 extern "C" {
 int msim_boot(void) {
   for (int i = 0; i < PINS; i++) input_level[i] = 1;      // inputs pulled up (the button's, I2C's 4K7)
-  fw_stack = (char *)malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  return 1;
+  return core_prepare(fw_entry);
 }
 // Runs the program until this time (ns since it was switched on).
-uint8_t msim_run_until(uint64_t t_ns) {
-  if (state != MSIM_RUNNING) return state;
-  until_ns = t_ns;
-  if (now_ns < until_ns) swapcontext(&sim_ctx, &fw_ctx);
-  return state;
-}
-uint64_t msim_time_ns(void) { return now_ns; }
+uint8_t msim_run_until(uint64_t t_ns) { return core_run_until(t_ns); }
+uint64_t msim_time_ns(void) { return core_now_ns; }
 // An input pin's level (the button's: low when pressed).
 void msim_set_input(int pin, int level) {
   if (pin >= 0 && pin < PINS) input_level[pin] = level ? 1 : 0;
@@ -269,11 +251,5 @@ int msim_ranging(void) {
   return r;
 }
 void msim_set_echo(double mm) { srf_echo_mm = mm; }
-uint32_t msim_serial_tx(char *buffer, uint32_t size) {
-  const uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t msim_serial_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
 }

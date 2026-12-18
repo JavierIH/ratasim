@@ -4,12 +4,12 @@
 BUILD    := ../build
 LIB      := $(BUILD)/libminiskybotfw.so
 DEFS     := -D__AVR_ATmega328P__ -DARDUINO=10819 -DARDUINO_ARCH_AVR -DF_CPU=16000000L
-CXXFLAGS := -std=gnu++17 -O2 -g -fPIC -Wall -Wno-unused-parameter -U_FORTIFY_SOURCE $(DEFS) -Iarduino
+CXXFLAGS := -std=gnu++17 -O2 -g -fPIC -Wall -Wno-unused-parameter -U_FORTIFY_SOURCE $(DEFS) -Iarduino -I../../chip
 
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): miniskybot/miniskybot.ino mchip.cpp $(wildcard arduino/*.h) Makefile
+$(LIB): miniskybot/miniskybot.ino mchip.cpp ../../chip/core.h $(wildcard arduino/*.h) Makefile
 	@mkdir -p $(BUILD)
 	@$(CXX) $(CXXFLAGS) -shared -Wl,-Bsymbolic -o $@.tmp -x c++ miniskybot/miniskybot.ino -x none mchip.cpp -lm
 	@mv $@.tmp $@

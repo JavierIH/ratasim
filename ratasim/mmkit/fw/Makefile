@@ -13,7 +13,7 @@ SRCS  := $(notdir $(wildcard $(PORTED_DIR)/src/*.cpp))
 OBJS  := $(addprefix $(OBJ)/,$(SRCS:.cpp=.o)) $(OBJ)/mchip.o
 HEADERS := $(wildcard include/*.h arduino/*.h arduino/*/*.h) Makefile
 CXXFLAGS := -std=gnu++17 -O2 -g -fPIC -w -fpermissive -DARDUINO=10819 -DARDUINO_AVR_LEONARDO -DARDUINO_ARCH_AVR -D__AVR_ATmega32U4__ \
-            -Iinclude -Iarduino -I$(GEN)
+            -Iinclude -Iarduino -I../../chip -I$(GEN)
 
 .PHONY: all clean
 all: $(LIB)
@@ -29,7 +29,7 @@ $(OBJ)/%.o: $(GEN)/.copied $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CXX) $(CXXFLAGS) -include msim.h $(if $(filter mouse,$*),-DMSIM_NO_WHILE) -c -o $@ $(GEN)/$*.cpp
 
-$(OBJ)/mchip.o: mchip.cpp $(HEADERS)
+$(OBJ)/mchip.o: mchip.cpp ../../chip/core.h $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CXX) $(CXXFLAGS) -c -o $@ $<
 
