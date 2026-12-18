@@ -26,12 +26,15 @@ from ..ir import Beam, Hits
 from .. import tyre
 from ..maze import E, N, S, W
 from ..model import MM, WALL_GROUP
+from ..motor import DCMotor
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
 from . import config as K
 from . import model
 
 FW_DIR = os.path.join(K.HERE, 'fw')
+# Its motors as ratasim/motor.py models them (its _drive's equation: at the wheel, no friction), for ratasim bench
+MOTOR = DCMotor(ke=K.MOTOR_K, r_ohm=K.MOTOR_R_OHM)
 LIB = os.path.join(K.BUILD, 'libkogumafw.so')
 # What each sensor sees: its laser diode's narrow spot, as rays (deg off its axis, weight), a Gaussian of 2 deg: a
 # wall fills it, a post (12 mm) only part of it once far. Tried against its fastest run: 1 to 3 deg reach its goal

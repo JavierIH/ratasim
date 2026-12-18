@@ -21,12 +21,16 @@ from .. import config as RC
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
 from .. import tyre
+from ..motor import DCMotor
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
 from . import config as U
 from . import model
 
 FW_DIR = os.path.join(U.HERE, 'fw')
+# Its motors as ratasim/motor.py models them (its _torque's equation at the wheel; its friction from 1 rad/s, not
+# 0.5, and no stiction below), for ratasim bench
+MOTOR = DCMotor(ke=U.KE_WHEEL, r_ohm=U.MOTOR_R_OHM, friction_nm=U.KE_WHEEL * U.BIAS_FF / U.MOTOR_R_OHM)
 LIB = os.path.join(U.BUILD, 'libukmarsbotfw.so')
 
 

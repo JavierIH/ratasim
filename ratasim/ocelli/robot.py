@@ -19,6 +19,7 @@ import random
 import mujoco
 
 from ..body import MazeBody
+from ..motor import DCMotor
 from ..fwlib import FirmwareLib, make
 from ..hand import Hand
 from ..ir import Beam, Hits, sigma_from_half_angle
@@ -28,6 +29,8 @@ from . import config as O
 from . import model
 
 FW_DIR = os.path.join(O.HERE, 'fw')
+# Its motors as ratasim/motor.py models them (its _drive's equation, its driver's resistance in), for ratasim bench
+MOTOR = DCMotor(ke=O.MOTOR_K, r_ohm=O.MOTOR_R_OHM + O.DRIVER_R_OHM, gear=O.GEAR, efficiency=O.GEAR_EFFICIENCY)
 LIB = os.path.join(O.BUILD, 'libocellifw.so')
 STEP_NS = 500000
 IR_BEAM = Beam(sigma_from_half_angle(O.IR_HALF_DEG))

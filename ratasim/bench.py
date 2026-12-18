@@ -9,11 +9,12 @@ step and spin: in an empty maze (its outer walls only), each motor driven at the
 half as long (its driver shorting it: braking by its back-EMF), --air held up off the floor. Each row: its wheels'
 speeds (rad/s and mm/s at the tyre), its speed ahead (mm/s), its turn rate (deg/s), each motor's current (A) and
 where it is. ir: its foremost sensor (and its axle) this far from a wall's face ahead (mm), each sensor's distance
-along its axis, and its reading as its robot class gives it to its firmware, if it has one (beam_mm, ir_mm: mm,
-with its noise).
+along its axis, and its reading as its robot class gives it to its firmware (ADC counts, light or mm, by robot, with
+its noise; a pair, as its robot class gives it, in two columns), if it has one.
 
-For a robot whose motors are ratasim/motor.py's (ZoroBot3, Bulebule, Futura, Perenquén, NezumiBot, KERISE, Fujin, the
-starter). What its own robot class adds around them (Fujin's rolling drag, a fan's downforce) is not in it.
+For a robot whose motors ratasim/motor.py models (its robot module's MOTOR): all but Gamusino (its speed by a table),
+the MMkit (steppers), Miniskybot (servos) and Ratatron. What its own robot class adds around them (Fujin's rolling
+drag, a fan's downforce, KOGUMA's battery sagging under load, UKMARSBOT's stiction) is not in it.
 """
 import argparse
 import importlib
@@ -39,7 +40,7 @@ def make(slug):
     module = importlib.import_module(r.module + '.robot')
     if not hasattr(module, 'MOTOR'):
         raise SystemExit(f'ratasim bench: {slug}: its motors are not ratasim/motor.py\'s (bench: ' +
-                         'zorobot, bulebule, futura, perenquen, nezumibot, kerise, fujin, starter)')
+                         'not gamusino, mmkit, miniskybot, ratatron)')
     robot_class, _ = contract.classes(module)
     return robot_class(Maze(16)), module, importlib.import_module(r.module + '.config')
 
@@ -49,7 +50,8 @@ def radius_m(robot, config):
         return robot.r
     for name in ('WHEEL_RADIUS_MM', 'WHEEL_RADIUS'):
         if hasattr(config, name):
-            return getattr(config, name) * MM
+            r = getattr(config, name)
+            return (sum(r.values()) / len(r) if isinstance(r, dict) else r) * MM     # one a side: their mean
     raise SystemExit('ratasim bench: its wheel radius is not known (WHEEL_RADIUS_MM)')
 
 
@@ -96,16 +98,27 @@ def drive(robot, module, config, duties, ms, air, out):
         out.write(','.join(f'{v:.6g}' for v in row) + '\n')
 
 
+READINGS = ('ir_counts', 'ir_signals', 'ir_light', 'ir', 'ir_mm', 'beam_mm')     # the first its robot class has
+
+
 def reading(robot):
-    """Its robot class's reading of every sensor (mm): {name: mm}, or {} if it has none."""
-    for name in ('beam_mm', 'ir_mm'):
+    """Every sensor's reading as its robot class gives it to its firmware (READINGS: ADC counts, light or mm, by
+    robot): {name: value}, or {} if it has none of those."""
+    for name in READINGS:
         f = getattr(robot, name, None)
-        if f is None:
+        if f is None or not callable(f):
             continue
-        if len(inspect.signature(f).parameters) == 1:
-            return {n: f(n) for n in robot.IR_SENSORS}
-        got = f()
-        return dict(got) if isinstance(got, dict) else {}
+        try:
+            if 'name' in inspect.signature(f).parameters:
+                return {n: f(n) for n in robot.IR_SENSORS}
+            got = f()
+        except TypeError:
+            continue
+        if isinstance(got, dict):
+            return dict(got)
+        if isinstance(got, (list, tuple)) and len(got) == len(robot.IR_SENSORS):
+            return dict(zip(robot.IR_SENSORS, got))
+        return {}
     return {}
 
 
@@ -124,8 +137,7 @@ def ir(robot, out):
     group = np.zeros(6, np.uint8)
     group[WALL_GROUP] = 1
     geom = np.zeros(1, np.int32)
-    out.write('sensor_to_wall_mm,axle_to_wall_mm,' + ','.join(f'axis_{n}_mm' for n in names) + ',' +
-              ','.join(f'reading_{n}_mm' for n in names) + '\n')
+    rows, pairs = [], set()
     for gap in range(10, 305, 5):
         d.qpos[a + 1] = (face - gap - ahead) * MM
         d.qvel[:] = 0
@@ -136,8 +148,18 @@ def ir(robot, out):
             dist = mujoco.mj_ray(m, d, o, v, group, 1, robot.body, geom)
             axis.append(dist / MM if dist >= 0 else float('nan'))
         got = reading(robot)
-        row = [gap, gap + ahead, *axis, *(got.get(n, float('nan')) for n in names)]
-        out.write(','.join(f'{v:.6g}' for v in row) + '\n')
+        pairs |= {n for n, v in got.items() if isinstance(v, (tuple, list))}
+        rows.append((gap, gap + ahead, axis, got))
+    # a reading that is a pair (Futura's: its emitter on, off; Bulebule's: off, what its emitter adds): two columns
+    cols = [c for n in names for c in ((f'reading_{n}_0', f'reading_{n}_1') if n in pairs else (f'reading_{n}',))]
+    out.write('sensor_to_wall_mm,axle_to_wall_mm,' + ','.join(f'axis_{n}_mm' for n in names) + ',' +
+              ','.join(cols) + '\n')
+    for gap, axle, axis, got in rows:
+        values = []
+        for n in names:
+            v = got.get(n, float('nan'))
+            values += list(v) if n in pairs else [v]
+        out.write(','.join(f'{x:.6g}' for x in [gap, axle, *axis, *values]) + '\n')
 
 
 def main(argv=None):
