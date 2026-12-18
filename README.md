@@ -177,8 +177,9 @@ ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run
 ```
 
 When the folder is not the last build's, its firmware is made again in full. The other robots build theirs from a
-fixed folder. Bringing a robot of your own, in this repository or in yours (`RATASIM_ROBOTS=~/src/yourbot ratasim
-yourbot`): [docs/your-robot.md](docs/your-robot.md).
+fixed folder. How a run works and what is not modelled: [docs/how-it-works.md](docs/how-it-works.md). Bringing a robot
+of your own, in this repository or in yours (`RATASIM_ROBOTS=~/src/yourbot ratasim yourbot`):
+[docs/your-robot.md](docs/your-robot.md).
 
 ### Mazes
 

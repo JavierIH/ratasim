@@ -1,6 +1,7 @@
 # Your robot in ratasim
 
-Ratasim runs a micromouse's own firmware, unchanged, on a simulated chip inside a MuJoCo model of the robot. There
+Ratasim runs a micromouse's own firmware, unchanged, on a simulated chip inside a MuJoCo model of the robot
+([how-it-works.md](how-it-works.md): a run millisecond by millisecond, and what is not modelled). There
 are two ways to bring yours, depending on how close it is to a robot that is already here.
 
 ## 1. Your firmware on a robot that is here
