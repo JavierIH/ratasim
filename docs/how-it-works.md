@@ -49,9 +49,31 @@ The run is deterministic: the same command gives the same run, bit for bit, on o
 - **Tyres:** MuJoCo contacts, with friction stiffened so that a tyre holds until its grip runs out. Turning slip
   (`ratasim/tyre.py`: the slip angle in proportion to the centripetal force) is implemented but switched off for
   every robot at present.
-- **Tyre sink:** MuJoCo's soft contact sinks a tyre into the floor by a fraction of a millimetre, so the encoders
-  count slightly more than the robot travels. It is corrected only for Bulebule (`TIRE_SINK`). Robots with a fan
-  sink more.
+- **Tyre sink:** MuJoCo's soft contact sinks a tyre into the floor by a fraction of a millimetre, so its rolling
+  radius is that much smaller than its firmware's and its encoders count that much more than it travels (a stepper
+  robot travels that much less). It is corrected only for Bulebule (`TIRE_SINK`). Measured (2026-12-18, each robot's
+  usual run; the median while it moves):
+
+  | Robot | Sink | Over its radius |
+  |---|---|---|
+  | ZoroBot3, speed run with its fan | 0.18 mm | 1.45% |
+  | MMkit (steppers: it travels less) | 0.13 mm | 0.84% |
+  | KERISE v1 | 0.10 mm | 0.85% |
+  | KOGUMA, with its fan / without | 0.078 / 0.022 mm | 0.67% / 0.19% |
+  | Ocelli | 0.042 mm | 0.64% |
+  | Gamusino | 0.059 mm | 0.59% |
+  | Perenquén | 0.067 mm | 0.53% |
+  | Ratatron | 0.073 mm | 0.51% |
+  | Futura | 0.076 mm | 0.45% |
+  | UKMARSBOT | 0.066 mm | 0.40% |
+  | ZoroBot3, search (no fan) | 0.044 mm | 0.35% |
+  | Fujin, with its fan / without | 0.018 / 0.010 mm | 0.14% / 0.08% |
+  | NezumiBot, Miniskybot | under 0.01 mm | under 0.1% |
+  | Bulebule (corrected) | 0.048 mm | within 0.1% |
+
+  A real rubber tyre also compresses under its load. Whether a robot's firmware radius was measured with callipers
+  or calibrated by driving it (and so already includes the real tyre's compression) decides whether this is a gap
+  in the simulator; for most robots that is not known.
 - **Fans:** a downforce on the body, from the fan's measured or assumed force. Fan airflow is not modelled.
 - **Wall touches** are contacts with the robot's collision hulls: the run prints them (`touches ...`) and the robot
   is pushed back by the wall, as in reality.
