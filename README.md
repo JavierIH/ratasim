@@ -204,10 +204,10 @@ Every robot's runner (`ratasim/runner.py`) takes, besides its own modes (`ratasi
 `--max-s`, `--log` and `--echo` (what its firmware prints, to a file or the terminal), `--expect goal|no-touch|clean`
 (exit 1 unless it reached the goal, touched nothing, or both with its firmware never stopped: a check for your
 firmware's own CI), `--json OUT.json` (its result for a script: its runs at the goal and their times, its touches,
-where it ended, whether its firmware stopped; all but Ratatron) and `--console`: after its makers' start, each line
-typed goes to its firmware as over its serial port or Bluetooth (`--port PATH`: that port also as a pseudo-terminal,
-for a terminal program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` are the simulator's. A
-robot whose firmware reads no serial port says so. Ratatron's console is its own (below).
+where it ended, whether its firmware stopped) and `--console`: after its makers' start, each line typed goes to its
+firmware as over its serial port or Bluetooth (`--port PATH`: that port also as a pseudo-terminal, for a terminal
+program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` are the simulator's. A robot whose
+firmware reads no serial port says so. Ratatron's console is its own (below).
 
 ### The window and its HUD
 

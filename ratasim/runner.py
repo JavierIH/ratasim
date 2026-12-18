@@ -55,11 +55,7 @@ def add_common_args(p, max_s, seed=True, what='its firmware'):
                         ':put-down, :wait, :quit: the simulator\'s)')
     p.add_argument('--port', metavar='PATH', help='with --console: its serial port also as a pseudo-terminal linked '
                    'here, for a terminal program')
-    p.add_argument('--expect', choices=('goal', 'no-touch', 'clean'),
-                   help='exit 1 unless it reached the goal (goal), touched no wall (no-touch), or both and its '
-                        'firmware never stopped (clean): for scripts and CI')
-    p.add_argument('--json', metavar='OUT.json', help='its result here at its end: its runs at the goal, its touches, '
-                   'where it ended, whether its firmware stopped (for scripts)')
+    add_result_args(p)
 
 
 class Runner:
@@ -201,38 +197,60 @@ class Runner:
 
     def unmet(self):
         """What of --expect it did not do ('' if all, or none expected)."""
-        want = getattr(self.a, 'expect', None)
-        out = []
-        if want in ('goal', 'clean') and not self.clock.goals:
-            out.append('the goal, not reached')
-        if want in ('no-touch', 'clean') and self.touches:
-            out.append(f'no touch, {len(self.touches)} touch(es)')
-        if want == 'clean' and self.stopped:
-            out.append(f'its firmware running, it stopped ({self.stopped})')
-        return '; '.join(out)
-
+        return unmet(getattr(self.a, 'expect', None), self.clock, self.touches, self.stopped)
 
     def result(self):
-        """Its run as data (--json): times in seconds, poses as (x mm, y mm, heading deg)."""
-        return {
-            'robot': self.title,
-            'maze': getattr(self.a, 'maze', None),
-            'seed': getattr(self.a, 'seed', None),
-            'simulated_s': round(self.now(), 3),
-            'wall_s': round(time.monotonic() - self.t0, 1),
-            'goal': sorted(self.clock.goal),
-            'runs': self.clock.runs,
-            'at_goal': [{'run': n, 'time_s': ms / 1000, 'at_s': t / 1000} for n, ms, t in self.clock.goals],
-            'touches': [{'at_s': t / 1000, 'geom': g, 'pose': p} for t, g, p in self.touches],
-            'end_pose': [round(v, 1) for v in self.r.pose()],
-            'firmware_stopped': self.stopped,
-        }
+        """Its run as data (--json)."""
+        return result(self.title, self.a, self.now(), time.monotonic() - self.t0, self.clock, self.touches,
+                      self.r.pose(), self.stopped)
 
     def write_json(self, path):
-        import json
-        with open(path, 'w') as f:
-            json.dump(self.result(), f)
-            f.write('\n')
+        write_json(path, self.result())
+
+
+def unmet(expect, clock, touches, stopped):
+    """What of --expect (goal, no-touch, clean) a run did not do: '' if all, or none expected."""
+    out = []
+    if expect in ('goal', 'clean') and not clock.goals:
+        out.append('the goal, not reached')
+    if expect in ('no-touch', 'clean') and touches:
+        out.append(f'no touch, {len(touches)} touch(es)')
+    if expect == 'clean' and stopped:
+        out.append(f'its firmware running, it stopped ({stopped})')
+    return '; '.join(out)
+
+
+def result(title, a, simulated_s, wall_s, clock, touches, pose, stopped):
+    """A run as data (--json): times in seconds, poses as (x mm, y mm, heading deg); touches (ms, geom, pose)."""
+    return {
+        'robot': title,
+        'maze': getattr(a, 'maze', None),
+        'seed': getattr(a, 'seed', None),
+        'simulated_s': round(simulated_s, 3),
+        'wall_s': round(wall_s, 1),
+        'goal': sorted(clock.goal),
+        'runs': clock.runs,
+        'at_goal': [{'run': n, 'time_s': ms / 1000, 'at_s': t / 1000} for n, ms, t in clock.goals],
+        'touches': [{'at_s': t / 1000, 'geom': g, 'pose': p} for t, g, p in touches],
+        'end_pose': [round(v, 1) for v in pose],
+        'firmware_stopped': stopped,
+    }
+
+
+def write_json(path, data):
+    import json
+    with open(path, 'w') as f:
+        json.dump(data, f)
+        f.write('\n')
+
+
+def add_result_args(p):
+    """--expect and --json (every runner's, add_common_args; Ratatron's own)."""
+    p.add_argument('--expect', choices=('goal', 'no-touch', 'clean'),
+                   help='exit 1 unless it reached the goal (goal), touched no wall (no-touch), or both and its '
+                        'firmware never stopped (clean): for scripts and CI')
+    p.add_argument('--json', metavar='OUT.json', help='its result here at its end: its runs at the goal, its touches, '
+                   'where it ended, whether its firmware stopped (for scripts)')
 
 
 class Console:

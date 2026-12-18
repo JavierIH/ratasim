@@ -35,6 +35,7 @@ from ..recorder import Both, Recorder, no_screen, window   # noqa: E402
 from .robot import HEADINGS, Robot   # noqa: E402
 from ..runner import open_port   # noqa: E402
 from ..stopwatch import Stopwatch   # noqa: E402
+from ..runner import add_result_args, result, unmet, write_json   # noqa: E402
 from ..start import actions, add_start_arg   # noqa: E402
 
 KEY_PAGE_UP, KEY_PAGE_DOWN, KEY_END = 266, 267, 269
@@ -59,6 +60,8 @@ class Session:
         self.wait = None
         self.status = ''
         self.clock = Stopwatch(self.maze, goal=[(3, 2)] if args.practice else None)   # the firmware's default goal
+        self.touches = []           # (ms, geom, pose): --json, --expect
+        self.stopped = None
         self.starting, self.start_until = None, 0     # its start sequence's steps, and the end of its current wait
         self.viewer = None
         self.view = None
@@ -195,12 +198,15 @@ class Session:
             r.boot('RESET (software)')
         elif state >= 2 and not getattr(self, '_halted', False):
             self._halted = True
+            self.stopped = f'firmware {STATE_NAMES[state]}'
             self.output(r.fw.received() + f'\n## firmware {STATE_NAMES[state]}\n')
         if r.fw.time_ms() % 10 == 0:
             text = r.fw.received()
             self.output(text)
             touched = r.crashed()
             if touched:
+                if not self.touches or r.fw.time_ms() - self.touches[-1][0] > 1000:
+                    self.touches.append((r.fw.time_ms(), touched, [round(v) for v in r.pose()]))
                 self.crashes += 1
                 if self.crashes == 1 or self.crashes % 500 == 0:
                     x, y, h = r.pose()
@@ -309,11 +315,13 @@ def make_parser():
     p.add_argument('--trace', metavar='NPZ', help='no window, no video: its joints every 10 ms to this file '
                    '(ratasim/trace.py)')
     p.add_argument('--save-maze', help='write the maze to this file and go on')
+    add_result_args(p)
     return p
 
 
 def main():
     args = make_parser().parse_args()
+    t0 = time.monotonic()
     s = Session(args)
     if args.save_maze:
         with open(args.save_maze, 'w') as f:
@@ -345,6 +353,13 @@ def main():
             os.remove(link)
         except OSError:
             pass
+    if args.json:
+        write_json(args.json, result('Ratatron (JavierIH)', args, s.robot.fw.time_ms() / 1000,
+                                     time.monotonic() - t0, s.clock, s.touches, (x, y, h), s.stopped))
+    failed = unmet(args.expect, s.clock, s.touches, s.stopped)
+    if failed:
+        print(f'expected: {failed}')
+        sys.exit(1)
 
 
 if __name__ == '__main__':
