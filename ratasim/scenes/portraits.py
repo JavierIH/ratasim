@@ -110,15 +110,14 @@ def maze_picture(out, w=1600, h=800):
 
 def sign(im):
     """The project's name on the picture, in a panel as the HUD draws them (ratasim/hud.py): its name in its gradient,
-    glowing, a label in the frame, a line beneath."""
+    glowing, a label in the frame."""
     from .. import hud as H
     s = im.height / 800
-    name = H.gradient_text('Ratasim', 96 * s)
-    sub = 'real micromouse firmware · simulated'
-    sf, lf = H.font(22 * s), H.font(16 * s, True)
-    pad = int(26 * s)
-    bw = int(max(name.width, sf.getlength(sub)) + 2 * pad)
-    bh = int(name.height + 12 * s + 2 * pad - 4 * s)
+    name = H.gradient_text('Ratasim', 150 * s)
+    gx0, gy0, gx1, gy1 = name.getchannel('A').point(lambda v: 255 if v > 60 else 0).getbbox()   # its letters
+    lf = H.font(20 * s, True)
+    pad = int(34 * s)
+    bw, bh = gx1 - gx0 + 2 * pad, gy1 - gy0 + 2 * pad
     x0, y0 = int(40 * s), im.height - bh - int(40 * s)
     over = Image.new('RGBA', im.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(over)
@@ -127,10 +126,9 @@ def sign(im):
                     width=int(2 * s))
     d.rectangle((x0, y0, x0 + bw, y0 + bh), fill=H.PANEL + (225,), outline=H.MAG + (255,), width=max(1, int(2 * s)))
     label = 'SIMULATOR'
-    d.rectangle((x0 + 12 * s, y0 - 11 * s, x0 + 24 * s + lf.getlength(label), y0 + 11 * s), fill=H.BG + (255,))
-    d.text((x0 + 18 * s, y0 - 10 * s), label, font=lf, fill=H.MAG)
-    over.alpha_composite(name, (x0 + pad - int(8 * s), y0 + pad - int(14 * s)))
-    d.text((x0 + pad, y0 + pad + name.height - int(14 * s)), sub, font=sf, fill=H.CYAN)
+    d.rectangle((x0 + 14 * s, y0 - 13 * s, x0 + 28 * s + lf.getlength(label), y0 + 13 * s), fill=H.BG + (255,))
+    d.text((x0 + 21 * s, y0 - 12 * s), label, font=lf, fill=H.MAG)
+    over.alpha_composite(name, (x0 + pad - gx0, y0 + pad - gy0))
     im.paste(Image.alpha_composite(im.convert('RGBA'), over).convert('RGB'))
 
 
