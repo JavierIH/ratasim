@@ -9,7 +9,7 @@
 namespace fsim {
 
 // ---- Time (ns since switched on) and the chip's costs -------------------------------------------------------------
-extern uint64_t now_ns;
+extern uint64_t &now_ns;   // core_now_ns (ratasim/chip/core.h)
 void advance(uint64_t ns);              // time passes; the SysTick interrupts that fall in it run
 void wait_until(uint64_t t_ns);
 uint32_t tick_ms();                     // HAL's tick: a millisecond every two SysTicks (2 kHz)

@@ -14,14 +14,14 @@ LIB       := $(BUILD)/libfujinfw.so
 CXX       ?= g++
 CXXFLAGS_EXTRA ?=
 LDFLAGS_EXTRA ?=
-CXXFLAGS  := -std=gnu++2b -O2 -g -fPIC -w -fno-builtin-printf -U_FORTIFY_SOURCE -I. -I$(FW)/inc -include utils/types.hpp \
+CXXFLAGS  := -std=gnu++2b -O2 -g -fPIC -w -fno-builtin-printf -U_FORTIFY_SOURCE -I. -I../../chip -I$(FW)/inc -include utils/types.hpp \
              $(CXXFLAGS_EXTRA)
 
 APP := $(FW)/src/main.cpp $(wildcard $(FW)/src/fsm/*.cpp $(FW)/src/fsm/states/*.cpp $(FW)/src/algorithms/*.cpp \
          $(FW)/src/utils/*.cpp $(FW)/src/services/*.cpp)
 OURS := fchip.cpp fbsp.cpp fconsole.cpp fprobe.cpp
 OBJS := $(patsubst $(FW)/src/%.cpp,$(OBJ)/app/%.o,$(APP)) $(patsubst %.cpp,$(OBJ)/%.o,$(OURS))
-HEADERS := $(wildcard $(FW)/inc/*/*.hpp) fsim.h Makefile
+HEADERS := $(wildcard $(FW)/inc/*/*.hpp) fsim.h Makefile ../../chip/core.h
 
 .PHONY: all clean
 all: $(LIB)
