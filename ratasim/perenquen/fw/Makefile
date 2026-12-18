@@ -36,7 +36,7 @@ LIBSRC := $(foreach f,cirbuf_get_tail cirbuf cirbuf_add_buf_head cirbuf_add_buf_
           $(M)/devices/robot/blocking_detection_manager/blocking_detection_manager.c \
           $(M)/devices/encoders/dspic/encoders_dspic/encoders_dspic.c
 SIM  := pchip.c puart.c $(GEN)/sfr.c
-INC  := -I$(GEN) -Iinclude -I$(SRC) -I$(AVERSIVE_DIR)/include -I$(AVERSIVE_DIR)/include/aversive \
+INC  := -I$(GEN) -Iinclude -I../../chip -I$(SRC) -I$(AVERSIVE_DIR)/include -I$(AVERSIVE_DIR)/include/aversive \
         $(addprefix -I$(M)/,$(MODS)) -I$(M)/comm/dspic/uart -I$(M)/debug/diagnostic -I$(M)/debug -I$(M)/base -I$(M)
 # gcc 14+ makes errors of what older ones warned about (its sensor.c: NULL for an unsigned char): warnings again.
 CFLAGS := -std=gnu11 -O2 -g -fPIC -w -fno-toplevel-reorder -fcommon $(INC) \
@@ -52,7 +52,7 @@ $(GEN)/sfr.c: gen_sfr.py $(SRC)/p33EP512MC806.h
 	@mkdir -p $(GEN)
 	python3 gen_sfr.py $(SRC)/p33EP512MC806.h $(GEN)
 
-$(LIB): $(addprefix $(SRC)/,$(addsuffix .c,$(APP))) $(LIBSRC) $(SIM) include/pdspic.h include/libpic30.h $(wildcard $(SRC)/*.h)
+$(LIB): $(addprefix $(SRC)/,$(addsuffix .c,$(APP))) $(LIBSRC) $(SIM) include/pdspic.h include/libpic30.h ../../chip/core.h $(wildcard $(SRC)/*.h)
 	@$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(addprefix $(SRC)/,$(addsuffix .c,$(APP))) $(LIBSRC) $(SIM) -lm
 
 clean:

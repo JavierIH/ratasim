@@ -13,68 +13,46 @@
 // The UART is puart.c. Python (perenquen/robot.py) drives the chip with the psim_* functions at the end.
 //
 // Time: one psim_step() is a millisecond: four Timer1 periods, each its interrupt then main() until it waits.
-// main() gives the time back when it polls (every YIELD_CALLS of its locks of the interrupts, IRQ_LOCK, which every
-// waiting loop of aversive does) and in __delay32(); computation takes no simulated time.
+// main() gives the time back when it polls (every CORE_YIELD_CALLS of its locks of the interrupts, IRQ_LOCK, which
+// every waiting loop of aversive does) and in __delay32(); computation takes no simulated time (ratasim/chip/core.h).
 #define _GNU_SOURCE
 #define __dsPIC33EP512MC806__
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <ucontext.h>
 #include "p33Exxxx.h"
+#define CORE_YIELD_CALLS 8
+#include "core.h"     // ratasim/chip: main() in a coroutine, its halt
 
 #define FCY 60000000UL
 #define TIMER_US 250
 #define CYCLES_PER_TICK (FCY / 1000000UL * TIMER_US)
-#define YIELD_CALLS 8
-#define STACK_BYTES (1024 * 1024)
 #define T1_DEFAULT_IPL 4
-enum { PSIM_RUNNING = 0, PSIM_RESET = 1, PSIM_HALTED = 2 };
-
-extern int firmware_main(void);
 extern void _T1Interrupt(void);
 void puart_service(uint32_t bytes);     // puart.c
 void puart_reset(void);
 
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
 static uint64_t cycles;
 static uint32_t ticks;
-static uint8_t in_isr, state;
-static unsigned calls;
 
-static void yield(void) {
-  calls = 0;
-  swapcontext(&fw_ctx, &sim_ctx);
-}
 static unsigned ipl(void) { return ((volatile SRBITS *)&sim_SR)->IPL; }
 
 // main()'s waiting loops: called where it polls (outside interrupts, with them enabled)
 void psim_poll(void) {
-  if (!in_isr && ipl() < 7 && ++calls >= YIELD_CALLS) yield();
+  if (!core_in_isr && ipl() < 7 && ++core_calls >= CORE_YIELD_CALLS) core_yield();
 }
 
 // main() waiting for a peripheral (the UART's FIFO): the time passes
 void psim_wait(void) {
-  if (!in_isr) yield();
+  if (!core_in_isr) core_yield();
 }
-int psim_in_isr(void) { return in_isr; }
+int psim_in_isr(void) { return core_in_isr; }
 
 void __delay32(unsigned long n) {
-  if (in_isr) return;
+  if (core_in_isr) return;
   uint64_t until = cycles + n;
-  while (cycles < until) yield();
-}
-
-static void fw_entry(void) {
-  firmware_main();
-  state = PSIM_HALTED;
-  for (;;) yield();
+  while (cycles < until) core_yield();
 }
 
 __attribute__((force_align_arg_pointer)) void sim_cpu_reset(void) {   // the RESET instruction
-  state = PSIM_RESET;
-  for (;;) yield();
+  core_halt(CORE_RESET);
 }
 
 // ---- oscillator ----
@@ -143,39 +121,29 @@ static void interrupts(void) {
     volatile SRBITS *sr = (volatile SRBITS *)&sim_SR;
     unsigned saved = sr->IPL;
     sr->IPL = prio;
-    in_isr = 1;
-    _T1Interrupt();                // clears T1IF; aversive's scheduler runs its events in it
-    in_isr = 0;
+    core_isr(_T1Interrupt);        // clears T1IF; aversive's scheduler runs its events in it
     sr->IPL = saved;
   }
 }
 
 // ---- Simulator API ----
 int psim_boot(void) {
-  fw_stack = malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
   for (int i = 0; i < 32; i++) emitter_pin[i] = -1;
   ((volatile SRBITS *)&sim_SR)->IPL = 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  swapcontext(&sim_ctx, &fw_ctx);
-  return 1;
+  return core_boot();
 }
 
 uint8_t psim_step(void) {
   for (int q = 0; q < 1000 / TIMER_US; q++) {
-    if (state != PSIM_RUNNING) return state;
+    if (core_state != CORE_RUNNING) return core_state;
     cycles += CYCLES_PER_TICK;
     timer1();
     interrupts();
     puart_service(921600 / 10 / (1000 / TIMER_US));     // its Bluetooth link's 921600 baud
-    swapcontext(&sim_ctx, &fw_ctx);
+    core_resume();
   }
   ticks++;
-  return state;
+  return core_state;
 }
 
 uint32_t psim_time_ms(void) { return ticks; }
