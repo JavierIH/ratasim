@@ -1,20 +1,20 @@
 // The simulated chip: the firmware's main() runs in a coroutine, SysTick is a call every simulated millisecond.
 // Python (ratsim/firmware.py) drives it through the sim_* functions at the end: inputs, one ms, outputs.
 //
-// Time: main() yields back to the simulator every SIM_YIELD_CALLS calls of HAL_GetTick() (every loop that waits
-// calls it) and in HAL_Delay(); the simulator then steps the physics 1 ms, runs the SysTick handler and resumes
-// main(). The firmware's computations take no simulated time.
+// Time (ratasim/chip/core.h): main() yields back to the simulator every CORE_YIELD_CALLS calls of HAL_GetTick()
+// (every loop that waits calls it) and in HAL_Delay(); the simulator then steps the physics 1 ms, runs the SysTick
+// handler and resumes main(). The firmware's computations take no simulated time.
 #define _GNU_SOURCE
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ucontext.h>
 #include "stm32f1xx_hal.h"
 #include "sim_api.h"
 
-#define SIM_YIELD_CALLS 4
-#define SIM_STACK_BYTES (512 * 1024)
+#define CORE_YIELD_CALLS 4
+#define CORE_STACK_BYTES (512 * 1024)
+#include "core.h"     // ratasim/chip: main() in a coroutine, its millisecond
 
 GPIO_TypeDef sim_gpioa, sim_gpiob, sim_gpioc;
 TIM_TypeDef sim_tim4;
@@ -27,42 +27,19 @@ DWT_TypeDef sim_dwt;
 uint32_t SystemCoreClock = 72000000u;
 uint16_t sim_flash_size_kb = 64;
 
-extern int firmware_main(void);
 extern void app_systick(void);
 
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static volatile uint32_t tick;
-static uint8_t in_systick, state = SIM_RUNNING;
-static unsigned calls;
-
-static void yield(void){
-    calls = 0;
-    swapcontext(&fw_ctx, &sim_ctx);
-}
-
-// Parks the firmware for good (a fault, Error_Handler, a reset): the simulator sees `state`.
-void sim_halt(uint8_t why){
-    state = why;
-    for(;;) yield();
-}
-
-static void fw_entry(void){
-    firmware_main();
-    sim_halt(SIM_HALTED);
-}
+// Parks the firmware for good (a fault, Error_Handler, a reset): the simulator sees its state.
+void sim_halt(uint8_t why){ core_halt(why); }
 
 // ---- HAL ---------------------------------------------------------------------------------------------
 void HAL_Init(void){}
-void HAL_IncTick(void){ tick++; }
+void HAL_IncTick(void){ core_tick++; }
 uint32_t HAL_GetTick(void){
-    if(!in_systick && ++calls >= SIM_YIELD_CALLS) yield();
-    return tick;
+    core_poll();
+    return core_tick;
 }
-void HAL_Delay(uint32_t ms){
-    const uint32_t start = tick;
-    while(tick - start < ms + 1u) yield();
-}
+void HAL_Delay(uint32_t ms){ core_wait_ms(ms); }
 void NVIC_SystemReset(void){
     sim_halt(SIM_RESET);
     __builtin_unreachable();
@@ -100,33 +77,21 @@ HAL_StatusTypeDef HAL_ADC_Start_DMA(ADC_HandleTypeDef *h, uint32_t *buffer, uint
 }
 
 // ---- Simulator API -------------------------------------------------------------------------------------
-int sim_boot(void){
-    fw_stack = malloc(SIM_STACK_BYTES);
-    if(!fw_stack) return 0;
-    getcontext(&fw_ctx);
-    fw_ctx.uc_stack.ss_sp = fw_stack;
-    fw_ctx.uc_stack.ss_size = SIM_STACK_BYTES;
-    fw_ctx.uc_link = NULL;
-    makecontext(&fw_ctx, fw_entry, 0);
-    swapcontext(&sim_ctx, &fw_ctx);     // the boot runs until main() first waits
-    return 1;
-}
+int sim_boot(void){ return core_boot(); }     // the boot runs until main() first waits
 
 uint8_t sim_step(void){
-    if(state != SIM_RUNNING) return state;
+    if(core_state != SIM_RUNNING) return core_state;
     HAL_IncTick();
-    sim_dwt.CYCCNT = tick * 72000u;
-    in_systick = 1;
-    app_systick();
-    in_systick = 0;
-    swapcontext(&sim_ctx, &fw_ctx);
+    sim_dwt.CYCCNT = core_tick * 72000u;
+    core_isr(app_systick);
+    core_resume();
     gpio_apply(&sim_gpioa);
     gpio_apply(&sim_gpiob);
     gpio_apply(&sim_gpioc);
-    return state;
+    return core_state;
 }
 
-uint32_t sim_time_ms(void){ return tick; }
+uint32_t sim_time_ms(void){ return core_tick; }
 
 void sim_set_buttons(uint8_t start, uint8_t select){   // pressed = high (external resistors)
     if(start) sim_gpioc.IDR |= GPIO_PIN_13; else sim_gpioc.IDR &= ~(uint32_t)GPIO_PIN_13;

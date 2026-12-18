@@ -10,14 +10,14 @@ SIM      := nchip.c ndelay.c
 WRAPS    := get_sensor_bool
 BUILD    := ../build
 LIB      := $(BUILD)/libnezumifw.so
-CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I../../opencm3 -I$(SRC)/include \
+CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I../../opencm3 -I../../chip -I$(SRC)/include \
             -include stdint.h -include stdbool.h -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
             -Dmain=firmware_main -Dprintf=nsim_printf
 
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h $(wildcard $(SRC)/include/*.h)
+$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h ../../chip/core.h $(wildcard $(SRC)/include/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) $(SIM) -lm $(addprefix -Wl$(comma)--wrap=,$(WRAPS))
 

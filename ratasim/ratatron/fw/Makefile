@@ -10,12 +10,12 @@ PRACTICE ?= 0
 BUILD    := build
 LIB      := $(BUILD)/libratfw$(if $(filter 1,$(PRACTICE)),_practice,).so
 CFLAGS   := -std=gnu11 -O2 -g -fPIC -Wall -Wextra -Wshadow -Wdouble-promotion -Wno-unused-parameter \
-            -Ihal -I. -I$(FW) -DDEV_TOOLS=1 -DPRACTICE_MAZE=$(PRACTICE) -DSIM_CHIP=1
+            -Ihal -I. -I../../chip -I$(FW) -DDEV_TOOLS=1 -DPRACTICE_MAZE=$(PRACTICE) -DSIM_CHIP=1
 
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(addprefix $(FW)/,$(addsuffix .c,$(APP))) $(SIM) $(wildcard hal/*.h) sim_api.h $(wildcard $(FW)/*.h)
+$(LIB): $(addprefix $(FW)/,$(addsuffix .c,$(APP))) $(SIM) $(wildcard hal/*.h) sim_api.h ../../chip/core.h $(wildcard $(FW)/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,--no-undefined -o $@ $(filter %.c,$^) -Dmain=firmware_main -lm
 

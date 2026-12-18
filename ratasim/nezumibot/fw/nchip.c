@@ -5,47 +5,24 @@
 // DMA keeps copying into sensors_raw, USART1, and its start/stop module's line (PB9, a minisumo start module: high
 // once started by its remote). Python (nezumibot/robot.py) drives it with the nsim_* functions at the end.
 //
-// Time: main() yields every YIELD_CALLS calls of what its waiting loops poll (get_clock_ticks, get_sensor_bool)
-// and in delay(); computation takes no simulated time.
+// Time (ratasim/chip/core.h): main() yields every CORE_YIELD_CALLS calls of what its waiting loops poll
+// (get_clock_ticks, get_sensor_bool) and in delay(); computation takes no simulated time.
 #define _GNU_SOURCE
-#include <stdarg.h>
 #include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <ucontext.h>
 #include "fakecm3.h"
+#define CORE_YIELD_CALLS 8
+#include "core.h"     // ratasim/chip: main() in a coroutine, its millisecond, its serial port's output
 
-#define YIELD_CALLS 8
-#define STACK_BYTES (1024 * 1024)
-enum { NSIM_RUNNING = 0, NSIM_HALTED = 2 };
-
-extern int firmware_main(void);
 extern void sys_tick_handler(void);
 extern volatile uint16_t *get_sensors_raw(void);
 
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint32_t tick, cycles;
-static uint8_t in_isr, state;
-static unsigned calls;
+static uint32_t cycles;
 
-static void yield(void) {
-  calls = 0;
-  swapcontext(&fw_ctx, &sim_ctx);
-}
-void nsim_poll(void) {
-  if (!in_isr && ++calls >= YIELD_CALLS) yield();
-}
+void nsim_poll(void) { core_poll(); }
 void nsim_wait_tick(void) {
-  if (!in_isr) yield();
+  if (!core_in_isr) core_yield();
 }
 uint32_t nsim_cycles(void) { return cycles; }
-static void fw_entry(void) {
-  firmware_main();
-  state = NSIM_HALTED;
-  for (;;) yield();
-}
 
 // main()'s menu polls the sensors' booleans in a loop
 bool __real_get_sensor_bool(int index);
@@ -77,19 +54,15 @@ uint32_t dwt_read_cycle_counter(void) {
 }
 
 // ---- USART1 (printf) ----
-static char tx[1 << 16];
-static uint32_t tx_len;
 void usart_send_blocking(uint32_t usart, uint16_t data) {
   (void)usart;
-  if (tx_len < sizeof(tx)) tx[tx_len++] = (char)data;
+  core_tx_put((char)data);
 }
 int nsim_printf(const char *fmt, ...) {
-  char b[512];
   va_list ap;
   va_start(ap, fmt);
-  int n = vsnprintf(b, sizeof(b), fmt, ap);
+  int n = core_vprintf(fmt, ap);
   va_end(ap);
-  for (int i = 0; i < n && i < (int)sizeof(b) - 1; i++) usart_send_blocking(USART1, (uint8_t)b[i]);
   return n;
 }
 static uint32_t scratch;
@@ -100,30 +73,17 @@ volatile uint32_t *zsim_mmio32(uint32_t addr) {
 }
 
 // ---- Simulator API ----
-int nsim_boot(void) {
-  fw_stack = malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  swapcontext(&sim_ctx, &fw_ctx);
-  return 1;
-}
+int nsim_boot(void) { return core_boot(); }
 
 uint8_t nsim_step(void) {
-  if (state != NSIM_RUNNING) return state;
-  tick++;
+  if (core_state != CORE_RUNNING) return core_state;
+  core_tick++;
   cycles += 84000u;
-  in_isr = 1;
-  sys_tick_handler();
-  in_isr = 0;
-  swapcontext(&sim_ctx, &fw_ctx);
-  return state;
+  core_isr(sys_tick_handler);
+  return core_resume();
 }
 
-uint32_t nsim_time_ms(void) { return tick; }
+uint32_t nsim_time_ms(void) { return core_tick; }
 void nsim_set_encoders(int32_t left, int32_t right) {   // ticks, forward positive (encoders.c negates the left)
   cnt[4] = (uint16_t)(-left);
   cnt[3] = (uint16_t)right;
@@ -150,10 +110,4 @@ void nsim_set_start_module(uint8_t started) {   // its start/stop module's outpu
   else
     idr[GPIOB & 3] &= (uint16_t)~GPIO9;
 }
-uint32_t nsim_uart_tx(char *buffer, uint32_t size) {
-  uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t nsim_uart_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
