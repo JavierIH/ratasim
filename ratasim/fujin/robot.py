@@ -282,6 +282,12 @@ class FRobot(MazeBody):
         v = abs(float(rot[:, 1] @ self.data.qvel[dof:dof + 3]))
         return -F.SCRUB_NM * math.tanh(w / 0.3) * math.exp(-v / F.SCRUB_SPEED)
 
+    def signals(self):
+        """What its firmware was given (its last half millisecond) and gives back now (--trace: ratasim/trace.py)."""
+        lib = self.fw.lib
+        return dict(getattr(self, 'fed', {}), duty_l=lib.fsim_motor(0), duty_r=lib.fsim_motor(1),
+                    fan=lib.fsim_fan())
+
     def fan(self):
         """Its fan's voltage over its rated 10 V."""
         return self.fw.lib.fsim_fan() / 999.0 * self.battery_v / 10.0
@@ -312,8 +318,12 @@ class FRobot(MazeBody):
             lib.fsim_set_encoder(i, q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
         ir = self.ir_mm()
         lib.fsim_set_ir(ir['R'], ir['FL'], ir['FR'], ir['L'])
-        lib.fsim_set_imu(*self._imu())
+        imu = self._imu()
+        lib.fsim_set_imu(*imu)
         lib.fsim_sample_analog()
+        self.fed = dict(enc_l=(self.data.qpos[self.wheel_qpos['l']] - self.enc_zero['l']) * k,
+                        enc_r=(self.data.qpos[self.wheel_qpos['r']] - self.enc_zero['r']) * k,
+                        gyro_dps=imu[0], **{f'ir_{n}': v for n, v in ir.items()})
 
     def step(self):
         """One millisecond: two half-millisecond steps."""
