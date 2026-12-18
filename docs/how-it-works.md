@@ -12,7 +12,9 @@ are in [simulator.md](simulator.md).
   real chip is wrapped (`--wrap`) or replaced by the simulated chip's.
 - **`main()` runs in a coroutine** (`ucontext`). It gives control back to the simulator whenever it waits: a delay,
   or a loop polling the clock or a flag. Every simulated millisecond the chip calls the firmware's timer interrupts
-  (SysTick, its control loop) and then lets `main()` run until it waits again.
+  (SysTick, its control loop) and then lets `main()` run until it waits again. Every robot's chip shares this core
+  (`ratasim/chip/core.h`). Fujin and Futura use its other time model: their calls cost nanoseconds on their chip's
+  own clock, and they yield wherever that clock passes the simulator's.
 - **The physics is MuJoCo.** Steps are 0.5 ms (two per firmware millisecond), with the `implicitfast` integrator,
   elliptic friction cones, `impratio` 10 and 4 no-slip iterations. The maze is boxes: walls 12 mm thick and 50 mm
   high, 180 mm cells, a black floor. The robot is its makers' CAD where it exists (STEP, STL or KiCad), and its
