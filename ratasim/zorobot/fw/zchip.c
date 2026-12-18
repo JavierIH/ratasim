@@ -2,52 +2,32 @@
 // sm_emitter_adc at 16 kHz: its firmware at 1056343, setup.c) once per simulated millisecond, and the peripherals its code touches through
 // libopencm3 (fakecm3.h). Python (zorobot/robot.py) drives it with the zsim_* functions at the end.
 //
-// Time: main() yields every YIELD_CALLS calls of the functions its waiting loops poll (get_clock_ticks, the
-// cycle counter and the getters wrapped in zwrap.c) and in delay(); computation takes no simulated time.
+// Time (ratasim/chip/core.h): main() yields every CORE_YIELD_CALLS calls of the functions its waiting loops poll
+// (get_clock_ticks, the cycle counter and the getters wrapped in zwrap.c) and in delay(); computation takes no
+// simulated time.
 #define _GNU_SOURCE
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <ucontext.h>
 #include "fakecm3.h"
+#define CORE_YIELD_CALLS 8
+#define CORE_TX_BYTES (1 << 17)
+#define CORE_PRINTF_BYTES 1024
+#include "core.h"     // ratasim/chip: main() in a coroutine, its millisecond, its serial port's output
 
-#define YIELD_CALLS 8
-#define STACK_BYTES (1024 * 1024)
 #define AMBIENT_COUNTS 150.0f       // the receivers with every emitter off
 #define EEPROM_ADDRESS 0x080E0000u  // flash sector 11 (include/eeprom.h)
 #define EEPROM_BYTES 4096u
-enum { ZSIM_RUNNING = 0, ZSIM_HALTED = 2 };
-
-extern int firmware_main(void);
 extern void sys_tick_handler(void);
 extern void control_loop(void);
 extern void sm_emitter_adc(void);
 extern volatile uint16_t *get_aux_adc_raw(void);
 
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
-static uint32_t tick, cycles;
-static uint8_t in_isr, state;
-static unsigned calls;
+static uint32_t cycles;
 
-static void yield(void) {
-  calls = 0;
-  swapcontext(&fw_ctx, &sim_ctx);
-}
-void zsim_poll(void) {
-  if (!in_isr && ++calls >= YIELD_CALLS) yield();
-}
+void zsim_poll(void) { core_poll(); }
 void zsim_wait_tick(void) {
-  if (!in_isr) yield();
+  if (!core_in_isr) core_yield();
 }
 uint32_t zsim_cycles(void) {
   return cycles;
-}
-static void fw_entry(void) {
-  firmware_main();
-  state = ZSIM_HALTED;
-  for (;;) yield();
 }
 
 // ---- GPIO ----
@@ -158,22 +138,18 @@ uint16_t spi_xfer(uint32_t spi, uint16_t data) {   // libopencm3's: a word out, 
 }
 
 // ---- USART3 (printf) ----
-static char tx[1 << 17];
-static uint32_t tx_len;
 void usart_send_blocking(uint32_t usart, uint16_t data) {
   (void)usart;
-  if (tx_len < sizeof(tx)) tx[tx_len++] = (char)data;
+  core_tx_put((char)data);
 }
 void usart_send(uint32_t usart, uint16_t data) {
   usart_send_blocking(usart, data);
 }
 int zsim_printf(const char *fmt, ...) {
-  char b[1024];
   va_list ap;
   va_start(ap, fmt);
-  int n = vsnprintf(b, sizeof(b), fmt, ap);
+  int n = core_vprintf(fmt, ap);
   va_end(ap);
-  for (int i = 0; i < n && i < (int)sizeof(b) - 1; i++) usart_send_blocking(USART3, (uint8_t)b[i]);
   return n;
 }
 
@@ -201,32 +177,23 @@ void flash_program_word(uint32_t address, uint32_t data) {
 }
 
 // ---- Simulator API ----
-int zsim_boot(void) {
-  fw_stack = malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  swapcontext(&sim_ctx, &fw_ctx);
-  return 1;
-}
+int zsim_boot(void) { return core_boot(); }
 
-uint8_t zsim_step(void) {
-  if (state != ZSIM_RUNNING) return state;
-  tick++;
-  cycles += 168000u;
-  in_isr = 1;
+static void interrupts(void) {
   sys_tick_handler();
   control_loop();
   for (int i = 0; i < 16; i++) sm_emitter_adc();
-  in_isr = 0;
-  swapcontext(&sim_ctx, &fw_ctx);
-  return state;
 }
 
-uint32_t zsim_time_ms(void) { return tick; }
+uint8_t zsim_step(void) {
+  if (core_state != CORE_RUNNING) return core_state;
+  core_tick++;
+  cycles += 168000u;
+  core_isr(interrupts);
+  return core_resume();
+}
+
+uint32_t zsim_time_ms(void) { return core_tick; }
 void zsim_set_encoders(int32_t left, int32_t right) {   // ticks, forward positive (encoders.c negates the left)
   cnt[4] = (uint16_t)(-left);
   cnt[3] = (uint16_t)right;
@@ -248,13 +215,7 @@ void zsim_get_motors(int16_t *left, int16_t *right, uint8_t *enabled) {   // dut
 }
 uint32_t zsim_oc(uint8_t tim, uint8_t ch) { return tim < 9 && ch < 4 ? oc[tim][ch] : 0; }
 uint16_t zsim_gpio(uint8_t port) { return odr[port & 3]; }
-uint32_t zsim_uart_tx(char *buffer, uint32_t size) {
-  uint32_t n = tx_len < size ? tx_len : size;
-  memcpy(buffer, tx, n);
-  memmove(tx, tx + n, tx_len - n);
-  tx_len -= n;
-  return n;
-}
+uint32_t zsim_uart_tx(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
 void zsim_flash_load(const uint8_t *data, uint32_t size) {
   memset(eeprom, 0xFF, sizeof(eeprom));
   memcpy(eeprom, data, size < sizeof(eeprom) ? size : sizeof(eeprom));

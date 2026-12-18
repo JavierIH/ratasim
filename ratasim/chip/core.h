@@ -42,6 +42,9 @@
 #ifndef CORE_TX_BYTES
 #define CORE_TX_BYTES (1 << 16)
 #endif
+#ifndef CORE_PRINTF_BYTES
+#define CORE_PRINTF_BYTES 512           // the longest line core_printf sends whole
+#endif
 enum { CORE_RUNNING = 0, CORE_RESET = 1, CORE_HALTED = 2, CORE_FAULT = 3 };
 
 extern int CORE_MAIN(void);
@@ -115,7 +118,7 @@ static inline void core_tx_put(char c) {
 }
 
 static inline int core_vprintf(const char *fmt, va_list ap) {
-  char b[512];
+  char b[CORE_PRINTF_BYTES];
   int n = vsnprintf(b, sizeof(b), fmt, ap);
   for (int i = 0; i < n && i < (int)sizeof(b) - 1; i++) core_tx_put(b[i]);
   return n;

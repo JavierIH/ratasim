@@ -10,7 +10,7 @@ WRAPS    := is_race_started is_motor_saturated get_encoder_avg_micrometers get_i
             get_menu_down_btn get_menu_mode_btn get_sensor_distance lsm6dsr_reset_get
 BUILD    := ../build
 LIB      := $(BUILD)/libzorofw.so
-CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I../../opencm3 -I$(SRC)/include -I$(SRC)/lib/lsm6dsr_reg \
+CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I../../opencm3 -I../../chip -I$(SRC)/include -I$(SRC)/lib/lsm6dsr_reg \
             -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -Dmain=firmware_main -Dprintf=zsim_printf
 
 .PHONY: all clean
@@ -20,7 +20,7 @@ $(BUILD)/obj/%.o: %.c ../../opencm3/fakecm3.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h $(wildcard $(SRC)/include/*.h)
+$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h ../../chip/core.h $(wildcard $(SRC)/include/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) $(SIM) -lm $(addprefix -Wl$(comma)--wrap=,$(WRAPS))
 
