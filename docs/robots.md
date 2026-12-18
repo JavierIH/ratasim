@@ -703,6 +703,11 @@ By [Bulebots](https://github.com/Bulebots) (the Bulebule contributors) ·
   (2019, its docs' videos): its exploration reaches the goal in OSHWDEM 2019's (78.6 s) and Portugal 2019's final
   (54.2 s), its speed run in neither (seeds 0 and 1: OSHWDEM 2019 on post (8, 12) at 21.4 s, Portugal 2019 on (14, 6)
   at 20.2 s), as before this fit (contacts under its axles, friction 1.0, no sink, no incidence: the same posts).
+  Portugal 2019's is its firmware's own control: its side walls' integral (`side_sensors_integral`) stays as it was
+  when its side control turns off (`reset_control_errors` is not called within a run), a heading 1.6 deg off its plan
+  (KI 4 / KP 0.05) over its staircase of one-cell diagonals (no wall control on them), 15 mm off at its next straight;
+  its side control there winds up, its PWM saturates at 2 m/s for 10 ms and it takes that for a collision, touching
+  nothing, its motors left at their last PWM (the same at 0.1 and 0.15 N). Its sensors read right all along.
 
 ## NezumiBot
 

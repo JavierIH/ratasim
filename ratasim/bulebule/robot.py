@@ -64,7 +64,7 @@ class BFirmware(FirmwareLib):
 
     def boot(self):
         if not self.lib.bsim_boot():
-            raise RuntimeError('bsim_boot failed (its flash page at 0x0800FC00 could not be mapped)')
+            raise RuntimeError('bsim_boot failed (its flash page could not be mapped at 0x0020FC00)')
 
     def flash(self):
         n = self.lib.bsim_flash_bytes()

@@ -12,7 +12,7 @@
 // computation takes no simulated time.
 //
 // Addresses: its code hands DMA its buffers as 32-bit addresses ((uint32_t)data): they are statics of this library,
-// so their upper half is the library's. Its maze lives in flash at 0x0800FC00, a page mapped there in this process.
+// so their upper half is the library's. Its maze lives in flash at 0x0800FC00, a page mapped at 0x0020FC00 in this process (bwrap.c translates its address).
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -28,7 +28,12 @@
 #define STACK_BYTES (1024 * 1024)
 #define CYCLES_PER_MS 72000u
 #define TIM1_PER_MS 16                  // its emitters' timer: 16 kHz
-#define FLASH_PAGE 0x0800FC00u          // FLASH_EEPROM_ADDRESS_MAZE
+#define FW_FLASH_PAGE 0x0800FC00u       // FLASH_EEPROM_ADDRESS_MAZE: the address its code uses (bwrap.c translates it)
+// Where its page lives in this process: below the executable (0x400000 for a non-PIE python), where neither glibc's
+// brk heap (above the executable, its start randomized over 1 GB: 0x0800FC00 inside it in ~4% of processes) nor
+// mmap (top-down from the stack) ever puts anything; still a 32-bit address, as its code keeps them.
+#define FLASH_PAGE 0x0020FC00u
+uint32_t bsim_flash_address(uint32_t fw) { return fw - FW_FLASH_PAGE + FLASH_PAGE; }
 #define FLASH_PAGE_BYTES 1024u
 enum { BSIM_RUNNING = 0, BSIM_HALTED = 2 };
 
@@ -244,9 +249,22 @@ static int flash_map(void) {
   uintptr_t base = FLASH_PAGE & ~0xFFFu;
   void *p = mmap((void *)base, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
   if (p == MAP_FAILED) {
-    // already mapped: another of its boots in this process (its maze shared with it)
-    unsigned char vec;
-    if (mincore((void *)base, 4096, &vec) != 0) return 0;
+    // already mapped: only another of its boots' page (anonymous, exactly that page) is taken; anything else (the
+    // heap, a library) would be overwritten by its maze
+    FILE *f = fopen("/proc/self/maps", "r");
+    char line[512];
+    int ours = 0;
+    while (f && fgets(line, sizeof line, f)) {
+      unsigned long a, b, off;
+      char perms[8], name[256] = "";
+      if (sscanf(line, "%lx-%lx %7s %lx %*s %*s %255s", &a, &b, perms, &off, name) < 4) continue;
+      if (a <= base && base < b) ours = a == base && b == base + 4096 && !name[0] && perms[0] == 'r' && perms[1] == 'w';
+    }
+    if (f) fclose(f);
+    if (!ours) {
+      fprintf(stderr, "bchip: the flash page's address %08x is taken in this process\n", FLASH_PAGE);
+      return 0;
+    }
   } else if ((uintptr_t)p != base) {
     munmap(p, 4096);
     return 0;
