@@ -86,6 +86,7 @@ live in your robot's own repository: ratasim finds it there (below), with no for
 - `config.py`: the robot's numbers. Its wheels, gears, motors, mass and inertia, sensors (positions, angles, their
   response to distance), and its makers' start sequence as data (`start()`, steps for `ratasim/start.py`: `lift`,
   `hand`, `press`, `put_down`, `wait`, `say`, ...). Keep the measured values apart from the assumed ones.
+  Name them as in [Its numbers](#its-numbers-names-and-units) below.
 - `model.py`: its MuJoCo scene, made of the maze (`ratasim/model.py`) and its body. Its body is either boxes and
   cylinders from `config.py`, or meshes from its CAD: STEP files through gmsh (`ratasim/zorobot/cad.py`,
   `ratasim/fujin/`), STL files (`ratasim/miniskybot/cad.py`), or its PCB from KiCad (`ratasim/kicad_pcb.py`).
@@ -136,6 +137,31 @@ To add it to this repository instead, put it in `ratasim/yourbot/` (its firmware
 its ROBOT's `needs`), its job in `.github/workflows/ci.yml`, its line in the README's grid and its section in
 [docs/robots.md](robots.md); `ratasim/scenes/common.py` only if it is to appear in the scenes. `python tests/quick.py`
 says what is missing.
+
+## Its numbers: names and units
+
+Use these names in a new robot's `config.py`: SI units for the motor, mm for lengths. The shared code reads them
+(`ratasim/motor.py`, the runner, the HUD). Older robots here use other names in places, such as KERISE's and Fujin's
+`MOTOR_KT`: a constant at the wheel, for motors with no gears.
+
+| Name | Unit | What |
+|---|---|---|
+| `WHEEL_RADIUS_MM` | mm | the tyre's radius, as its firmware counts it |
+| `TIRE_FRICTION` | - | sliding friction, tyre on the floor |
+| `MASS_KG`, `COM_MM` | kg, mm | its mass, its centre of mass in its own frame |
+| `GEAR` | - | motor turns per wheel turn |
+| `GEAR_EFFICIENCY` | - | 0..1 |
+| `MOTOR_KE` | V s/rad (= N m/A) | back-EMF and torque constant, at the motor's shaft |
+| `MOTOR_R_OHM` | ohm | winding resistance (with its driver's, if known) |
+| `MOTOR_FRICTION_NM` | N m | the friction at its shaft: `MOTOR_KE` times its no-load current |
+| `MOTOR_ROTOR_INERTIA` | kg m^2 | the rotor's |
+| `BATTERY_V` | V | the voltage its driver gives at full duty |
+| `IR_SENSORS` | mm, deg | each sensor's position and direction (deg from +x, counter-clockwise) |
+| `IR_NOISE_MM` | mm | a reading's noise (one sigma) |
+
+The motor is `ratasim.motor.DCMotor(ke=MOTOR_KE, r_ohm=MOTOR_R_OHM, gear=GEAR, efficiency=GEAR_EFFICIENCY,
+friction_nm=MOTOR_FRICTION_NM)`, and its `torque(duty, volts, w_wheel)` goes into MuJoCo's actuator at the wheel.
+Next to each value, say where it comes from: measured, from the maker's CAD or datasheet, or fitted, and to what.
 
 ## Checking it against the real robot
 
