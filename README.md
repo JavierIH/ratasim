@@ -199,7 +199,7 @@ simulated robot whose turns end off is off the real one, whether or not it reach
 
 Every robot's runner (`ratasim/runner.py`) takes, besides its own modes (`ratasim ROBOT --help`): `--maze`,
 `--headless`, `--record OUT.mp4` (`--record-speed`, `--camera fixed`), `--no-hud`, `--trace OUT.npz`, `--start`, `--max-s`,
-`--log` and `--echo` (what its firmware prints, to a file or the terminal) and `--console`: after its makers' start,
+`--log` and `--echo` (what its firmware prints, to a file or the terminal), `--json OUT.json` (its result for a script: its runs at the goal and their times, its touches, where it ended, whether its firmware stopped; all but Ratatron) and `--console`: after its makers' start,
 each line typed goes to its firmware as over its serial port or Bluetooth (`--port PATH`: that port also as a
 pseudo-terminal, for a terminal program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` are the
 simulator's. A robot whose firmware reads no serial port says so. Ratatron's console is its own (below).

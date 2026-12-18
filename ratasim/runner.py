@@ -55,6 +55,8 @@ def add_common_args(p, max_s, seed=True, what='its firmware'):
                         ':put-down, :wait, :quit: the simulator\'s)')
     p.add_argument('--port', metavar='PATH', help='with --console: its serial port also as a pseudo-terminal linked '
                    'here, for a terminal program')
+    p.add_argument('--json', metavar='OUT.json', help='its result here at its end: its runs at the goal, its touches, '
+                   'where it ended, whether its firmware stopped (for scripts)')
 
 
 class Runner:
@@ -77,6 +79,9 @@ class Runner:
         self.console = Console(self, a.port) if a.console else None
         self.echo = a.echo or a.console
         self.quit = False
+        self.title = title
+        self.touches = []           # (simulated ms, geom, pose)
+        self.stopped = None         # what was printed when its firmware stopped
 
     # ---- hooks --------------------------------------------------------------------------------------------------
     def watch(self):
@@ -139,7 +144,8 @@ class Runner:
                 if self.quit:
                     return False
             if r.step():
-                print(self.halted())
+                self.stopped = self.halted()
+                print(self.stopped)
                 return False
             self.clock.update(r.fw.time_ms(), r.pose())
             out = r.fw.received()
@@ -151,6 +157,7 @@ class Runner:
             if hit and r.fw.time_ms() - self.crash_t > 1000:
                 self.crash_t = r.fw.time_ms()
                 print(f'{self.stamp()} touches {hit} at {[round(v) for v in r.pose()]}')
+                self.touches.append((r.fw.time_ms(), hit, [round(v) for v in r.pose()]))
             if self.rec:
                 self.rec.maybe_frame(fast=self.fast(fast))
         return True
@@ -173,6 +180,8 @@ class Runner:
         """Its end line (tests/robots.py, matrix and reference read it), and all closed."""
         print(f'end: {self.now():.1f} s simulated in {time.monotonic() - self.t0:.0f} s, '
               f'pose {[round(v) for v in self.r.pose()]}{extra}')
+        if getattr(self.a, 'json', None):
+            self.write_json(self.a.json)
         if self.rec:
             self.rec.close()
         if self.log:
@@ -180,6 +189,29 @@ class Runner:
         if self.console:
             self.console.close()
         self.r.fw.close()
+
+
+    def result(self):
+        """Its run as data (--json): times in seconds, poses as (x mm, y mm, heading deg)."""
+        return {
+            'robot': self.title,
+            'maze': getattr(self.a, 'maze', None),
+            'seed': getattr(self.a, 'seed', None),
+            'simulated_s': round(self.now(), 3),
+            'wall_s': round(time.monotonic() - self.t0, 1),
+            'goal': sorted(self.clock.goal),
+            'runs': self.clock.runs,
+            'at_goal': [{'run': n, 'time_s': ms / 1000, 'at_s': t / 1000} for n, ms, t in self.clock.goals],
+            'touches': [{'at_s': t / 1000, 'geom': g, 'pose': p} for t, g, p in self.touches],
+            'end_pose': [round(v, 1) for v in self.r.pose()],
+            'firmware_stopped': self.stopped,
+        }
+
+    def write_json(self, path):
+        import json
+        with open(path, 'w') as f:
+            json.dump(self.result(), f)
+            f.write('\n')
 
 
 class Console:

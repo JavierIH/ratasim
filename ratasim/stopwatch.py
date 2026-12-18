@@ -19,6 +19,7 @@ class Stopwatch:
         self.last = None            # the last run's time to the goal (ms)
         self.runs = 0
         self.now = 0
+        self.goals = []             # each run at the goal: (run, its time ms, the simulated time ms it got there)
 
     def cell(self, pose):
         return int(pose[0] // CELL_MM), int(pose[1] // CELL_MM)
@@ -35,6 +36,7 @@ class Stopwatch:
             self.say(f'[{t_ms / 1000:7.2f}] stopwatch: run {self.runs} started (left the start cell)')
         if self.t0 is not None and c in self.goal:
             self.last, self.t0 = t_ms - self.t0, None
+            self.goals.append((self.runs, self.last, t_ms))
             self.say(f'[{t_ms / 1000:7.2f}] stopwatch: run {self.runs} at the goal {c} in {self.last / 1000:.3f} s')
 
     def moved(self):
