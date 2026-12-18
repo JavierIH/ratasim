@@ -1,4 +1,4 @@
-// The MMkit's Arduino Leonardo (ATmega32U4 at 16 MHz) simulated under the Arduino core (arduino/): the PORTed
+// The MMkit's Arduino Leonardo (ATmega32U4 at 16 MHz) simulated under the Arduino core (ratasim/arduino, its pins in arduino/board.h): the PORTed
 // firmware's setup() and loop() in a coroutine, its interrupts called as the chip calls them, and the peripherals its
 // code drives through their registers. UKMARSBOT's simulated ATmega328P (ratasim/ukmarsbot/fw/uchip.cpp) with the
 // 32U4's ports and timers. Python (mmkit/robot.py) drives it with the msim_* functions at the end.

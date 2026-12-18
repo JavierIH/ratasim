@@ -1,4 +1,4 @@
-// UKMARSBOT's Arduino Nano (ATmega328P at 16 MHz) simulated under the Arduino core (arduino/): mazerunner-core's
+// UKMARSBOT's Arduino Nano (ATmega328P at 16 MHz) simulated under the Arduino core (ratasim/arduino, its pins in arduino/board.h): mazerunner-core's
 // setup() and loop() in a coroutine, its interrupts called as the chip calls them, and the peripherals its code
 // drives through their registers. Python (ukmarsbot/robot.py) drives it with the usim_* functions at the end.
 //

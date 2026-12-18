@@ -1,6 +1,6 @@
 // avr-libc's ATOMIC_BLOCK: the global interrupt flag cleared for the block and restored after it, however the block
 // is left. What the block costs the chip (the flag's save and restore) is what lets the simulated time pass in the
-// firmware's polling loops (uchip.cpp).
+// firmware's polling loops (its chip file).
 #pragma once
 #include "../avr/interrupt.h"
 struct SimAtomic {

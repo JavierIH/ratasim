@@ -1,6 +1,7 @@
-// The Arduino core for the ATmega328P (ArduinoCore-avr 1.8, the Nano's), simulated on the host: what
-// mazerunner-core uses. The chip behind it: uchip.cpp. As on the chip, min() and max() are macros (the firmware
-// mixes ints and floats in them).
+// The Arduino core (ArduinoCore-avr 1.8) for an AVR robot simulated on the host: what the firmwares here use of it
+// (UKMARSBOT's mazerunner-core on an ATmega328P, the MMkit's PORTed on an ATmega32U4). Its board's pins come from
+// its own arduino/board.h, its chip's registers from its arduino/avr/io.h, and the chip behind them is its chip file
+// (uchip.cpp, mchip.cpp). As on the chip, min() and max() are macros (the firmwares mix ints and floats in them).
 #pragma once
 #include <math.h>
 #include <ctype.h>
@@ -56,19 +57,9 @@ typedef uint8_t byte;
 #define interrupts() sei()
 #define noInterrupts() cli()
 
-// The Nano's pins: D0..D13, A0..A7 (14..21); external interrupts INT0, INT1 on D2, D3
-#define LED_BUILTIN 13
-#define A0 14
-#define A1 15
-#define A2 16
-#define A3 17
-#define A4 18
-#define A5 19
-#define A6 20
-#define A7 21
-#define digitalPinToInterrupt(p) ((p) == 2 ? 0 : ((p) == 3 ? 1 : -1))
+#include "board.h"     // its board's pins (LED_BUILTIN, A0 ..., digitalPinToInterrupt)
 
-// Time: simulated, advanced by the firmware's waits and by what its calls cost (uchip.cpp)
+// Time: simulated, advanced by the firmware's waits and by what its calls cost (its chip file)
 unsigned long millis(void);
 unsigned long micros(void);
 void delay(unsigned long ms);
@@ -94,6 +85,20 @@ class __FlashStringHelper;
 // avr-libc's stdio streams (config-ukmarsbot.h's redirectPrintf(), which the firmware does not call)
 #define _FDEV_SETUP_WRITE 2
 #define fdev_setup_stream(stream, p, g, f) ((void)(stream), (void)(p))
+
+class Print;
+// WString.h, Printable.h: what the MMkit's NullSerial names (it prints nothing)
+class String {
+ public:
+  String(const char *s = "") : s_(s) {}
+  const char *c_str() const { return s_; }
+ private:
+  const char *s_;
+};
+class Printable {
+ public:
+  virtual size_t printTo(Print &p) const = 0;
+};
 
 class Print {
  public:
@@ -144,4 +149,5 @@ class HardwareSerial : public Stream {
   using Print::write;
   operator bool() const { return true; }
 };
-extern HardwareSerial Serial;
+extern HardwareSerial Serial;      // the Nano's USART; the Leonardo's USB (not wired here)
+extern HardwareSerial Serial1;     // the Leonardo's USART (the MMkit's console); a Nano has none

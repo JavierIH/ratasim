@@ -62,7 +62,7 @@ and these already exist:
 |---|---|---|
 | libopencm3 (STM32F1/F4) | NezumiBot (the smallest: 160 lines of chip), Bulebule, ZoroBot3 | `ratasim/opencm3/fakecm3.h` and the robot's `?chip.c` |
 | STM32 Cube HAL | KOGUMA-CHAN Mk3, Ocelli, Ratatron | `kchip.c`, `ochip.c`, `sim_chip.c` (with `include/` stubs of the HAL's headers) |
-| Arduino (AVR) | UKMARSBOT, the MMkit, Miniskybot | `uchip.cpp`, `mchip.cpp`, each with an `arduino/` core |
+| Arduino (AVR) | UKMARSBOT, the MMkit, Miniskybot | `uchip.cpp`, `mchip.cpp` on the shared core `ratasim/arduino/` (each robot's `arduino/board.h`: its pins; `arduino/avr/io.h`: its chip's registers); Miniskybot's own |
 | Arduino (ESP32) | Gamusino | `gchip.cpp` |
 | mbed | KERISE v1 | `kchip.cpp`, `mbed.h`, `rtos.h` |
 | Your own board layer (BSP) | Fujin | `fbsp.cpp`: its board's functions on the simulator |
