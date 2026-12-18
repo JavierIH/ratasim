@@ -11,7 +11,8 @@
     ratasim doctor                  what ratasim needs on this machine, checked
     ratasim help                    this
 
-ratasim ROBOT --help: its modes (explore, race, speeds ...) and its options; no simulation. The robots are those of
+ratasim ROBOT --help: its modes (explore, race, speeds ...) and its options; no simulation. Every robot also takes
+--set NAME=VALUE: one of its config.py's numbers changed for the run (ratasim/overrides.py). The robots are those of
 ratasim/registry.py: this repository's and your own (RATASIM_ROBOTS=FOLDER, docs/your-robot.md).
 """
 import runpy
@@ -67,6 +68,10 @@ def main(argv=None):
         block = modes.text(args_command)
         if block:
             print(block)
+    if robot:
+        from ratasim import overrides
+        args, sets = overrides.split(args)
+        overrides.apply(robot.module, sets)
     sys.argv = [name] + args
     runpy.run_module(module, run_name='__main__')     # sys.argv[0] stays the command's name (argparse prog)
     return 0

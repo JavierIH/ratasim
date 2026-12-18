@@ -169,6 +169,31 @@ def json_result():
     return [f'{k}: {r.get(k)!r}, not {v!r}' for k, v in want.items() if r.get(k) != v]
 
 
+@check('--set: a number changed, a wrong name or type refused')
+def sets():
+    from ratasim import overrides
+    from ratasim.nezumibot import config as N
+    out = []
+    rest, found = overrides.split(['--maze', 'x', '--set', 'BATTERY_V=8', '--set=GEAR_EFFICIENCY=0.5'])
+    if rest != ['--maze', 'x'] or found != ['BATTERY_V=8', 'GEAR_EFFICIENCY=0.5']:
+        out.append(f'split: {rest} {found}')
+    was = N.BATTERY_V, N.GEAR_EFFICIENCY
+    try:
+        overrides.apply('ratasim.nezumibot', found)
+        if (N.BATTERY_V, N.GEAR_EFFICIENCY) != (8.0, 0.5) or not isinstance(N.BATTERY_V, float):
+            out.append(f'not set: {N.BATTERY_V!r} {N.GEAR_EFFICIENCY!r}')
+        for bad in ('NO_SUCH=1', 'BATTERY_V=high', 'BATTERY_V'):
+            try:
+                overrides.apply('ratasim.nezumibot', [bad])
+                out.append(f'{bad}: not refused')
+            except SystemExit:
+                pass
+    finally:
+        N.BATTERY_V, N.GEAR_EFFICIENCY = was
+        overrides.APPLIED.clear()
+    return out
+
+
 @check('firmware builds: another source folder, a full build')
 def builds():
     from ratasim.fwlib import make

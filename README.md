@@ -229,6 +229,11 @@ firmware as over its serial port or Bluetooth (`--port PATH`: that port also as 
 program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` are the simulator's. A robot whose
 firmware reads no serial port says so. Ratatron's console is its own (below).
 
+`--set NAME=VALUE` (repeatable) changes one of its `config.py`'s numbers for that run, without editing the file:
+`ratasim zorobot --set MOTOR_R_OHM=3.1 --set TIRE_FRICTION=0.9`. A dotted name reaches another module
+(`--set robot.IR_SIGMA_DEG=2.0`). Each value is printed at the start and goes into the `--json` result
+([ratasim/overrides.py](ratasim/overrides.py)).
+
 ### The window and its HUD
 
 ![ZoroBot3's speed run in the window, its HUD on the right](docs/images/hud-window.jpg)
