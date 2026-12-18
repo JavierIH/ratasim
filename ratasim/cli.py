@@ -10,6 +10,7 @@
     ratasim turns TRACE.npz ...     each turn of a --trace run: how far off the ideal line it leaves it
     ratasim trace TRACE.npz [OUT.csv]   a --trace run as a table: pose, motors, wheels, gyro, IR, firmware
     ratasim bench ROBOT step|spin|ir [--duty D] [--air]   its motors and sensors alone, as CSV
+    ratasim fit ROBOT step|spin REAL.csv --params A,B   unmeasured values fitted to a real bench log
     ratasim doctor                  what ratasim needs on this machine, checked
     ratasim help                    this
 
@@ -42,6 +43,7 @@ COMMANDS = {     # the robots' are registry.robots(); batch ... real-ir: Ratatro
     'turns': 'ratasim.turns',
     'trace': 'ratasim.trace',
     'bench': 'ratasim.bench',
+    'fit': 'ratasim.fit',
     'doctor': 'ratasim.doctor',
 }
 

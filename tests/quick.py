@@ -217,6 +217,30 @@ def bench():
     return out
 
 
+@check('the fit: a motor resistance found again from a bench run made with it (the starter)')
+def fitting():
+    import io
+    import csv as C
+    import numpy as np
+    from ratasim import bench, fit as F
+    f = F.Fit('starter', 'step', 'speed_mm_s', 0.5, 300, False, ['MOTOR_R_OHM'])
+    was = f.module.MOTOR.r_ohm
+    try:
+        f.module.MOTOR.r_ohm = was * 1.3
+        out = io.StringIO()
+        bench.drive(f.robot, f.module, f.config, (0.5, 0.5), 300, False, out)
+        rows = list(C.DictReader(io.StringIO(out.getvalue())))
+        t = np.array([float(r['t_ms']) for r in rows])
+        v = np.array([float(r['speed_mm_s']) for r in rows])
+        f.module.MOTOR.r_ohm = was
+        best, _ = F.nelder_mead(lambda x: f.rms(np.exp(x), t, v), np.log([was]), 20)
+        found = float(np.exp(best[0]))
+        return [] if abs(found / (was * 1.3) - 1) < 0.03 else [f'found {found:.3g} ohm, not {was * 1.3:.3g}']
+    finally:
+        f.module.MOTOR.r_ohm = was
+        f.robot.fw.close()
+
+
 @check('firmware builds: another source folder, a full build')
 def builds():
     from ratasim.fwlib import make

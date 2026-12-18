@@ -67,6 +67,8 @@ def drive(robot, module, config, duties, ms, air, out):
     volts = getattr(config, 'MOTOR_DRIVER_V', None) or robot.battery_v
     r = radius_m(robot, config)
     m, d = robot.model, robot.data
+    mujoco.mj_resetData(m, d)        # as its model starts: still, every run alike
+    mujoco.mj_forward(m, d)
     put_down(robot, (8, 1))
     a = robot.free_qpos
     held = None
@@ -142,12 +144,17 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='ratasim bench', description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('robot')
+    p.epilog = '--set NAME=VALUE (repeatable): one of its numbers changed (ratasim/overrides.py).'
     p.add_argument('test', choices=('step', 'spin', 'ir'))
     p.add_argument('--duty', type=float, help='each motor\'s duty, 0..1 (step 0.5, spin 0.3)')
     p.add_argument('--ms', type=int, default=1000, help='how long it is driven (ms)')
     p.add_argument('--air', action='store_true', help='held up: its wheels in the air')
     p.add_argument('--out', help='its CSV here (default: the terminal)')
-    a = p.parse_args(argv)
+    from . import overrides
+    args, sets = overrides.split(sys.argv[1:] if argv is None else list(argv))
+    a = p.parse_args(args)
+    if registry.get(a.robot):
+        overrides.apply(registry.get(a.robot).module, sets)
     robot, module, config = make(a.robot)
     out = open(a.out, 'w') if a.out else sys.stdout
     try:

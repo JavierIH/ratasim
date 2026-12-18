@@ -175,7 +175,9 @@ so a faithful simulation ends its turns where the real robot does. Some ways to 
 - `ratasim bench yourbot step|spin|ir`: its motors and sensors alone, with no maze and no firmware, as CSV. Run the
   same tests on the real robot: both motors at a duty for a second (`--air`: held up), spinning in place, and facing
   a wall from 10 to 300 mm. Then compare top speed, time constant, current and readings. It works for robots whose
-  motors are `ratasim/motor.py`'s.
+  motors are `ratasim/motor.py`'s. `ratasim fit yourbot step real.csv --column speed_mm_s --params
+  MOTOR_R_OHM,GEAR_EFFICIENCY` runs the bench again and again to fit those values to the real robot's log of the same
+  test. It prints the best values as `--set` options. Check them in mazes before you write them into `config.py`.
 - `--set NAME=VALUE`: try a value (`MOTOR_R_OHM`, `TIRE_FRICTION` ...) on a run or a bench without editing
   `config.py`. `--trace` and `ratasim trace run.npz run.csv`: its motors, wheels, gyro, IR and, where its robot class
   gives them (`signals()`), its firmware's inputs and outputs, every 10 ms, beside your robot's own log.
