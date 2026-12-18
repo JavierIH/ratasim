@@ -20,7 +20,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ucontext.h>
 #include "stm32f4xx.h"
 
 #define CPU_HZ 168000000u
@@ -28,10 +27,9 @@
 #define POLL_CYCLES 12                 // a waiting loop's pass (load, compare, branch)
 #define ADC_CYCLES ((84 + 12) * 8)     // 84 + 12 ADC cycles at 21 MHz (ADCCLK = 84 MHz / 4)
 #define SPI_BYTE_CYCLES (8 * 8)        // 8 bits at 21 MHz
-#define STACK_BYTES (1024 * 1024)
-enum { FSIM_RUNNING = 0, FSIM_RESET = 1, FSIM_HALTED = 2 };
+#define CORE_STACK_BYTES (1024 * 1024)
+#include "core.h"     // ratasim/chip: main() in a coroutine, its halt
 
-extern int firmware_main(void);
 extern void SysTick_Handler(void);
 extern int fw_fputc(int ch, FILE *f);
 
@@ -42,27 +40,17 @@ ADC_TypeDef fsim_adc1;
 SPI_TypeDef fsim_spi2;
 USART_TypeDef fsim_usart[2];
 
-static ucontext_t sim_ctx, fw_ctx;
-static char *fw_stack;
 static uint64_t cycles, next_tick;
 static uint32_t ticks, systick_load = CYCLES_PER_MS - 1;
-static uint8_t in_isr, state, systick_on;
+static uint8_t systick_on;
 static volatile u32 millis;
 static SysTick_Type systick;
-
-static void yield(void) { swapcontext(&fw_ctx, &sim_ctx); }
 
 // main() spends n cycles; past the millisecond, the time goes back to fsim_step() (SysTick's interrupt)
 static void spend(uint32_t n) {
   cycles += n;
-  if (in_isr) return;
-  while (cycles >= next_tick && state == FSIM_RUNNING) yield();
-}
-
-static void fw_entry(void) {
-  firmware_main();
-  state = FSIM_HALTED;
-  for (;;) yield();
+  if (core_in_isr) return;
+  while (cycles >= next_tick && core_state == CORE_RUNNING) core_yield();
 }
 
 volatile u32 *fsim_millis(void) {
@@ -250,30 +238,21 @@ int fsim_printf(const char *fmt, ...) {
 
 // ---- Simulator API ----
 int fsim_boot(void) {
-  fw_stack = malloc(STACK_BYTES);
-  if (!fw_stack) return 0;
   next_tick = CYCLES_PER_MS;
-  getcontext(&fw_ctx);
-  fw_ctx.uc_stack.ss_sp = fw_stack;
-  fw_ctx.uc_stack.ss_size = STACK_BYTES;
-  fw_ctx.uc_link = NULL;
-  makecontext(&fw_ctx, fw_entry, 0);
-  return 1;
+  return core_prepare(core_entry);
 }
 
 // One millisecond: main() runs to it, then SysTick's interrupt
 uint8_t fsim_step(void) {
-  if (state != FSIM_RUNNING) return state;
-  swapcontext(&sim_ctx, &fw_ctx);
+  if (core_state != CORE_RUNNING) return core_state;
+  core_resume();
   if (cycles < next_tick) cycles = next_tick;    // halted
   next_tick += CYCLES_PER_MS;
   ticks++;
   if (systick_on) {
-    in_isr = 1;
-    SysTick_Handler();
-    in_isr = 0;
+    core_isr(SysTick_Handler);
   }
-  return state;
+  return core_state;
 }
 
 uint32_t fsim_time_ms(void) { return ticks; }

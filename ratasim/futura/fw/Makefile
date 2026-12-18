@@ -15,7 +15,7 @@ SRC  := main.c $(FUTURA_DIR)/user/stm32f4xx_it.c \
 # matrixDisplay.h declares its font static and matrixDisplay.c defines it (armcc took that, gcc does not): in that
 # file alone, where it is the only `static`, the word is dropped.
 DISPLAY := $(FUTURA_DIR)/user_Libraries/src/matrixDisplay.c
-INC  := -Iinclude -I$(FUTURA_DIR)/user -I$(FUTURA_DIR)/user_Libraries/inc
+INC  := -Iinclude -I../../chip -I$(FUTURA_DIR)/user -I$(FUTURA_DIR)/user_Libraries/inc
 # Keil's armcc took what gcc warns about (usart.c's _sys_exit with no type, its #pragma import): warnings stay quiet.
 CFLAGS := -std=gnu11 -O2 -g -fPIC -w -fcommon $(INC) -include fsim.h \
           -Wno-error=implicit-int -Wno-error=implicit-function-declaration -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
@@ -33,7 +33,7 @@ $(BUILD)/controller-sample.o: $(SAMPLE) $(HEADERS) $(wildcard $(FUTURA_DIR)/user
 	@$(CC) $(CFLAGS) -include controller.h -DCONTROLLER_SAMPLE -c -o $@ $<
 
 OBJ := $(BUILD)/matrixDisplay.o $(BUILD)/controller-sample.o
-$(LIB): $(SRC) $(OBJ) fchip.c $(HEADERS) $(wildcard $(FUTURA_DIR)/user_Libraries/inc/*.h)
+$(LIB): $(SRC) $(OBJ) fchip.c ../../chip/core.h $(HEADERS) $(wildcard $(FUTURA_DIR)/user_Libraries/inc/*.h)
 	@mkdir -p $(BUILD)
 	@$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(SRC) $(OBJ) fchip.c
 
