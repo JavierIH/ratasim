@@ -75,7 +75,10 @@ The run is deterministic: the same command gives the same run, bit for bit, on o
 
   A real rubber tyre also compresses under its load. Whether a robot's firmware radius was measured with callipers
   or calibrated by driving it (and so already includes the real tyre's compression) decides whether this is a gap
-  in the simulator; for most robots that is not known.
+  in the simulator; for most robots that is not known. Correcting it was tried for ZoroBot3 with its fan: each tyre
+  sinks 0.054 mm per newton, so its radius grew with its fan's downforce. Its runs on known mazes then reached the
+  goal less often: 23 of 50 against 32 of 50 (five speeds, five mazes, two seeds). It lost its medium run in
+  oshwdem2026. Its firmware works better with the sink, so it stays uncorrected.
 - **Fans:** a downforce on the body, from the fan's measured or assumed force. Fan airflow is not modelled.
 - **Wall touches** are contacts with the robot's collision hulls: the run prints them (`touches ...`) and the robot
   is pushed back by the wall, as in reality.
