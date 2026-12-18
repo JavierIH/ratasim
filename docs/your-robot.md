@@ -40,7 +40,20 @@ and these already exist:
 | Your own board layer (BSP) | Fujin | `fbsp.cpp`: its board's functions on the simulator |
 | dsPIC registers | Perenquén | `pchip.c` |
 
-Copy that robot's package `ratasim/ROBOT/` to `ratasim/yourbot/` and change what differs. Its files:
+Copy that robot's package `ratasim/ROBOT/` to a folder of your own, `yourbot/`, and change what differs. It can
+live in your robot's own repository: ratasim finds it there (below), with no fork of ratasim. Its files:
+
+- `__init__.py`: what it is, for the rest of ratasim (`ratasim/registry.py` describes every field):
+
+  ```python
+  ROBOT = dict(
+      name='YourBot', maker='you', chip='STM32F411 · 4 IR · gyro',    # the HUD
+      about='YourBot in a maze',                                       # its line in `ratasim help`
+      modes=[('ratasim yourbot', 'its search'), ('ratasim yourbot --run', 'search, then a speed run')],
+      matrix=[('search', [], 300, True)],                              # ratasim matrix's runs
+      check=dict(args=[], short_s=10, reference_s=30, started='started'),   # tests/robots.py, tests/reference.py
+  )
+  ```
 
 - `config.py`: the robot's numbers. Its wheels, gears, motors, mass and inertia, sensors (positions, angles, their
   response to distance), and its makers' start sequence as data (`start()`, steps for `ratasim/start.py`: `lift`,
@@ -49,35 +62,47 @@ Copy that robot's package `ratasim/ROBOT/` to `ratasim/yourbot/` and change what
   cylinders from `config.py`, or meshes from its CAD: STEP files through gmsh (`ratasim/zorobot/cad.py`,
   `ratasim/fujin/`), STL files (`ratasim/miniskybot/cad.py`), or its PCB from KiCad (`ratasim/kicad_pcb.py`).
 - `fw/`: its Makefile, which builds the firmware's sources unchanged plus its chip file into a shared library
-  (`-Dmain=firmware_main`, `-fPIC -shared`, `-Wl,-Bsymbolic`). The chip file runs `main()` in a `ucontext`
+  (`-Dmain=firmware_main`, `-fPIC -shared`, `-Wl,-Bsymbolic`). `make` is given `RATASIM`, the folder of ratasim's
+  package, for its shared parts (`-I$(RATASIM)/opencm3`). The chip file runs `main()` in a `ucontext`
   coroutine, as in `nezumibot/fw/nchip.c`: it gives back control whenever the firmware waits (its delays, its
   polling of the clock), and it calls the firmware's timer interrupts once per simulated millisecond. It also holds
   what the firmware reads and writes on the chip: PWM, encoders, ADC, GPIO, UART. Python drives it through a few
   `xsim_*` functions.
-- `robot.py`: the robot. It builds the library (`fwlib.make`), boots it (`fwlib.FirmwareLib`), and each millisecond
+- `robot.py`: the robot (its classes `...Robot` and `...Firmware`). It builds the library (`fwlib.make`), boots it (`fwlib.FirmwareLib`), and each millisecond
   passes the sensors' readings in, runs 1 ms of firmware, and turns its PWM into motor torques for MuJoCo. It must
   follow `ratasim/contract.py`: `step()`, `pose()`, `crashed()`, `press()`, `cover()`, `lift()` and, if its start
   needs them, `put_down()`, `send()`, `set_switches()`. `ratasim/body.py` (`MazeBody`) already has most of these.
 - `run.py`: its command line, built on `ratasim/runner.Runner`. The runner adds the options every robot has
   (`--maze`, `--headless`, `--record`, `--trace`, `--seed`, `--console`, ...).
 
-Check it against the contract at any time:
+Its modules import ratasim's by name (`from ratasim.runner import Runner`, `from ratasim.fwlib import make`) and
+its own relatively (`from . import config`). Then tell ratasim where it is, one of:
 
 ```sh
-python3.11 -c "from ratasim import contract; from ratasim.yourbot.robot import YRobot, YFirmware; \
-print(contract.problems(YRobot, YFirmware))"      # [] when it follows it
+RATASIM_ROBOTS=~/src/yourbot ratasim yourbot --maze apec2026     # its folder (several: separated by ':')
 ```
 
-Then list it in these places (each has a list of the robots):
+or, if it is a Python package you install (`pip install -e .`), an entry point in its `pyproject.toml`:
 
-- `ratasim/cli.py` (the command and its line in `ratasim help`) and `ratasim/paths.py` (its submodule, in `NEEDS`)
-- `ratasim/hud.py` (`ROSTER`: name, maker, chip), `ratasim/modes.py` (its modes, for `ratasim yourbot --help`) and
-  `ratasim/matrix.py` (its runs, for `ratasim matrix`)
-- `tests/robots.py` (its check: what a run must print), `tests/reference.py` (its run, to compare bit for bit before
-  and after a refactor) and `.github/workflows/ci.yml` (its CI job)
-- `ratasim/scenes/common.py`, only if it is to appear in the scenes (maze-race, drag-race, minisumo)
-- its firmware's repository as a submodule in `external/`
-- the README's grid and section, and [docs/robots.md](robots.md)
+```toml
+[project.entry-points."ratasim.robots"]
+yourbot = "yourbot"
+```
+
+`ratasim help` lists it, `ratasim yourbot --help` shows its modes, the HUD shows its name, `ratasim matrix --robots
+yourbot` runs its matrix, and the tests check it:
+
+```sh
+RATASIM_ROBOTS=~/src/yourbot python tests/robots.py yourbot     # built, started, out of its start cell
+RATASIM_ROBOTS=~/src/yourbot ratasim yourbot --headless --max-s 120 --expect goal --json run.json   # its CI
+```
+
+`tests/robots.py` checks it against `ratasim/contract.py` first: what the simulator's shared parts use of a robot.
+
+To add it to this repository instead, put it in `ratasim/yourbot/` (its firmware as a submodule in `external/`, in
+its ROBOT's `needs`), its job in `.github/workflows/ci.yml`, its line in the README's grid and its section in
+[docs/robots.md](robots.md); `ratasim/scenes/common.py` only if it is to appear in the scenes. `python tests/quick.py`
+says what is missing.
 
 ## Checking it against the real robot
 

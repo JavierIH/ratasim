@@ -168,7 +168,8 @@ ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run
 ```
 
 When the folder is not the last build's, its firmware is made again in full. The other robots build theirs from a
-fixed folder. Bringing a robot of your own: [docs/your-robot.md](docs/your-robot.md).
+fixed folder. Bringing a robot of your own, in this repository or in yours (`RATASIM_ROBOTS=~/src/yourbot ratasim
+yourbot`): [docs/your-robot.md](docs/your-robot.md).
 
 ### Mazes
 
@@ -402,8 +403,8 @@ instead of the viewer.
 ## Tests and CI
 
 `tests/quick.py` checks in a second what needs no simulation: every robot's classes against `ratasim/contract.py`,
-every robot in every list of them (the command line, the HUD, the checks, CI: a robot added or renamed by halves),
-every maze, the stopwatch, `--json` and the firmware builds.
+every robot's declaration (its package's `ROBOT`, `ratasim/registry.py`) and its CI job, every maze, the stopwatch,
+`--json` and the firmware builds.
 
 `tests/robots.py` puts each robot in the OSHWDEM 2026 maze and checks what it prints. CI runs the short check, one job
 per robot:
