@@ -119,6 +119,15 @@ ZoroBot3's 3D model is the one file to fetch by hand: in [its Onshape
 document](https://cad.onshape.com/documents/c2349433f4c043eb0ce1efdc/w/394e4193cf2128d0e3f2c628/e/d0ea661264a18ad6b8f6ed22),
 export its "Full Assembly" as one STEP file to `ratasim/zorobot/cad/Full_Assembly.step`.
 
+On macOS or Windows, or without root on Linux, a container (`Dockerfile`; Docker or Podman) runs it headless,
+your clone of the repository mounted in it:
+
+```sh
+docker build -t ratasim .
+docker run --rm -it -v "$PWD":/ratasim -u "$(id -u):$(id -g)" ratasim doctor
+docker run --rm -it -v "$PWD":/ratasim -u "$(id -u):$(id -g)" ratasim ukmarsbot --headless --record ukmarsbot.mp4
+```
+
 ### Quick start
 
 ```sh

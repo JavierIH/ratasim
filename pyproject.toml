@@ -9,7 +9,9 @@ description = "Micromouse robots in MuJoCo, each driven by its own firmware"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-dependencies = ["mujoco>=3.2", "numpy", "pillow"]
+# MuJoCo pinned: its contacts and solver change between versions, and with them runs at the edge (docs/simulated-times.md
+# was measured with this one)
+dependencies = ["mujoco==4.0.1", "numpy", "pillow"]
 
 [project.optional-dependencies]
 demo = ["pyte"]     # ratasim demo (and the ratatron tools: pip install -e external/ratatron/software)
