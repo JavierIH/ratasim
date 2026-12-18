@@ -95,18 +95,79 @@ what time: [simulated-times.md](docs/simulated-times.md).
 
 ## Getting started
 
-Linux (the firmware runs in a `ucontext` coroutine; on Windows, WSL2), Python 3.10+, a C compiler and `make`, and
-`ffmpeg` for videos:
+Linux (the firmware runs in a `ucontext` coroutine; on Windows, WSL2), Python 3.10+ (CI runs 3.11), a C compiler and
+`make`, `ffmpeg` for videos, Tk for the HUD's window, and the X and GL libraries MuJoCo and gmsh load even without a
+screen. Fujin's firmware is C++23: g++ 13 or clang++ 15 or later.
 
 ```sh
-sudo apt install git python3-venv build-essential ffmpeg
+sudo apt install git python3-venv python3-tk build-essential ffmpeg \
+                 libgl1 libegl1 libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
 git clone https://github.com/JavierIH/ratasim
 cd ratasim
-git submodule update --init
+git submodule update --init      # optional: each command asks for the ones it needs (all of them: ~500 MB)
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e .[cad]            # with gmsh, to make some robots' meshes from their 3D models
 ```
+
+The submodules are the robots' own repositories (their firmware, PCBs and 3D models) and the mazes. Some robots fetch
+more the first time they run, kept in their build folders: Futura's files from its maker's site, Bulebule's and
+UKMARSBOT's parts from KiCad's 3D libraries (and Bulebule's PCB layout), Fujin's board, Miniskybot's SkyMega board,
+Gamusino's IMU driver.
+ZoroBot3's 3D model is the one file to fetch by hand: in [its Onshape
+document](https://cad.onshape.com/documents/c2349433f4c043eb0ce1efdc/w/394e4193cf2128d0e3f2c628/e/d0ea661264a18ad6b8f6ed22),
+export its "Full Assembly" as one STEP file to `ratasim/zorobot/cad/Full_Assembly.step`.
+
+### Quick start
+
+```sh
+ratasim help                                  # the robots and the tools
+ratasim ukmarsbot --help                      # one robot's modes and options; nothing simulated
+ratasim ukmarsbot --maze oshwdem2026          # its search, in a window with its HUD
+ratasim ukmarsbot --maze oshwdem2026 --headless --record ukmarsbot.mp4   # no window: a video
+```
+
+The first run builds its firmware (a few seconds; again only when a source changes) and its meshes. A run prints what
+the simulator does to the robot (its start: buttons, a hand at a sensor), what its firmware says (`it says:`), the
+stopwatch and every touch of a wall, then where it ended:
+
+```
+[   0.00] switched on with its button held: its maze map cleared
+[   2.20] a hand in front of its left front sensor, then away: GO
+[   2.80] function 2: its search: to the goal and back to the start
+[   3.71] stopwatch: run 1 started (left the start cell)
+[  59.81] touches wall_h_13_3 at [2430, 467, 32]
+[ 128.97] stopwatch: run 1 at the goal (8, 8) in 125.259 s
+[ 185.10] it says: Arrived! (2)
+end: 186.3 s simulated in 188 s, pose [91, 90, 0]
+```
+
+(times in simulated seconds; a touch is x, y in mm from the maze's south-west corner and the heading in degrees). Each
+robot's own section (below, and [docs/robots.md](docs/robots.md)) has its modes and what it does in the simulator.
+
+### Your own firmware
+
+Every robot builds its makers' firmware from its submodule, or from a folder you give it: your fork, with your
+changes, built for the simulated chip as theirs is. A change to a robot's firmware is then tried in any maze, traced
+(`--trace`), and its turns measured (`ratasim turns`) before it goes onto the robot.
+
+| Robot | Its firmware's folder |
+|---|---|
+| ZoroBot3 | `ZOROBOT3_DIR` |
+| KOGUMA-CHAN Mk3 | `KOGUMA_DIR` |
+| Fujin | `FUJIN_DIR` |
+| KERISE v1 | `KERISE_DIR` |
+| Bulebule | `BULEBULE_DIR` |
+| NezumiBot | `NEZUMIBOT_DIR` |
+| Perenquén | `PERENQUEN_DIR` (its library: `AVERSIVE_DIR`) |
+| UKMARSBOT | `MAZERUNNER_DIR` |
+
+```sh
+ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run
+```
+
+When the folder is not the last build's, its firmware is made again in full. The other robots build theirs from a
+fixed folder. Bringing a robot of your own: [docs/your-robot.md](docs/your-robot.md).
 
 ### Mazes
 

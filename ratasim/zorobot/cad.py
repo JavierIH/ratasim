@@ -197,7 +197,7 @@ def ensure(step, out):
         return out
     if not os.path.exists(step):
         raise SystemExit(f'ZoroBot3: its STEP is missing. In Onshape, export its "Full Assembly" as one STEP file '
-                         f'to {step} (README: ZoroBot3 in a maze).')
+                         f'to {step} (README: Getting started).')
     try:
         import gmsh     # noqa: F401
     except ImportError:
