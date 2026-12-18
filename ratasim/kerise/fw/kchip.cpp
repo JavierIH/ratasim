@@ -15,6 +15,8 @@
 
 #include <cstdarg>
 
+#define CORE_TX_BYTES (1 << 18)
+#include "core.h"     // its console's buffer (its threads are its own: below)
 #include "mbed.h"
 
 int kerise_main();      // its main() (main.cpp, built with main renamed)
@@ -176,11 +178,9 @@ static void mpu_snapshot() {
 }
 
 // ---- Its console --------------------------------------------------------------------------------------------------
-static char tx[1 << 18];
-static uint32_t tx_len;
 static void console_out(const char *s, size_t n) {
-    for (size_t i = 0; i < n && tx_len < sizeof(tx); i++)
-        if (s[i] != '\r') tx[tx_len++] = s[i];
+    for (size_t i = 0; i < n; i++)
+        if (s[i] != '\r') core_tx_put(s[i]);
 }
 
 }  // namespace ksim
@@ -562,11 +562,5 @@ int ksim_buzzer_hz(void) {
 }
 int ksim_emitters(void) { return (pwm[PB_14].pulse_us ? 1 : 0) | (pwm[PB_15].pulse_us ? 2 : 0); }
 
-uint32_t ksim_console(char *buffer, uint32_t size) {
-    const uint32_t n = tx_len < size ? tx_len : size;
-    memcpy(buffer, tx, n);
-    memmove(tx, tx + n, tx_len - n);
-    tx_len -= n;
-    return n;
-}
+uint32_t ksim_console(char *buffer, uint32_t size) { return core_tx_take(buffer, size); }
 }

@@ -15,13 +15,13 @@ OBJ       := $(BUILD)/obj
 LIB       := $(BUILD)/libkerisefw.so
 GOAL      ?= 7,7 7,8 8,7 8,8
 CXX       ?= g++
-CXXFLAGS  := -std=gnu++14 -O2 -g -fPIC -funsigned-char -fno-builtin-printf -fno-builtin-puts -U_FORTIFY_SOURCE -I.
+CXXFLAGS  := -std=gnu++14 -O2 -g -fPIC -funsigned-char -fno-builtin-printf -fno-builtin-puts -U_FORTIFY_SOURCE -I. -I../../chip
 
 FW_FILES := $(wildcard $(FW)/*.h $(FW)/*.cpp $(FW)/MazeSolver/*.h $(FW)/MazeSolver/*.cpp)
 GOAL_LIST := {$(shell echo '$(GOAL)' | sed -E 's/([0-9]+),([0-9]+)/IndexVec(\1,\2)/g; s/ +/,/g')}
 APP  := main MazeSolver/Agent MazeSolver/Maze MazeSolver/mazeData MazeSolver/Operation MazeSolver/ShortestPath
 OBJS := $(APP:%=$(OBJ)/app/%.o) $(OBJ)/kchip.o
-OURS := mbed.h rtos.h Makefile
+OURS := mbed.h rtos.h Makefile ../../chip/core.h
 
 .PHONY: all clean FORCE
 all: $(LIB)
