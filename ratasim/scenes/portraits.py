@@ -46,9 +46,9 @@ STUDIO = ('<geom name="floor" type="plane" size="4 4 0.1" rgba="0.10 0.11 0.13 1
 
 
 MAZE_BOTS = (     # prefix, cell (x, y), heading (deg), its trail (cells): each its own way, in the middle of the maze
-    ('', 6.1, 5.5, 0, 1.3),          # Ratatron east along its corridor
-    ('g_', 7.5, 6.25, 80, 0.75),     # Gamusino north through the gap (its trail short of the wall behind it)
-    ('z_', 8.8, 6.5, 0, 1.6))        # ZoroBot3 east, the fastest
+    ('', 6.1, 5.5, 0, 0.9),          # Ratatron east along its corridor
+    ('g_', 7.5, 6.25, 80, 0.55),     # Gamusino north through the gap (its trail short of the wall behind it)
+    ('z_', 8.8, 6.5, 0, 1.1))        # ZoroBot3 east, the fastest
 
 
 TRAIL = 48            # ghosts behind each robot in the maze picture: many and faint, a smooth streak
@@ -97,7 +97,7 @@ def maze_picture(out, w=1600, h=800):
     for k in range(TRAIL, 0, -1):                       # the furthest ghost first, the nearest over it
         f = frame(k / TRAIL)
         mask = (np.abs(f - bg).max(axis=2, keepdims=True) > 12).astype(np.float32)
-        alpha = 0.16 * (1 - k / (TRAIL + 1)) ** 1.3 * mask
+        alpha = 0.09 * (1 - k / (TRAIL + 1)) ** 1.6 * mask
         img = img * (1 - alpha) + f * alpha
     f = frame(0.0)
     mask = (np.abs(f - bg).max(axis=2, keepdims=True) > 12).astype(np.float32)
