@@ -236,7 +236,7 @@ firmware reads no serial port says so. Ratatron's console is its own (below).
 
 `--trace OUT.npz` records its run every 10 ms with no window: its pose and joints, each motor's torque, each wheel's
 speed, its turn rate, each IR sensor's distance to the wall, and, where its robot gives them, its firmware's inputs
-and outputs (the starter and NezumiBot: duties, encoder counts, sensor readings). `ratasim trace OUT.npz OUT.csv`
+and outputs (the starter, NezumiBot and ZoroBot3: duties, encoder counts, sensor readings). `ratasim trace OUT.npz OUT.csv`
 turns it into a table to plot or to set beside your robot's own log.
 
 `ratasim bench ROBOT step|spin|ir` puts a robot's motors and sensors on a bench, with no maze and no firmware: both

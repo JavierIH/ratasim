@@ -243,6 +243,10 @@ class ZRobot(MazeBody):
         w = self.data.qvel[self.free_dof + 3:self.free_dof + 6]    # body frame
         return math.degrees(w[2]) + self.rng.gauss(0.0, 0.05)
 
+    def signals(self):
+        """What its firmware was given and gave back, its last millisecond (--trace: ratasim/trace.py)."""
+        return getattr(self, 'fed', {})
+
     # ---- one millisecond -----------------------------------------------------------------------------------------
     def _torque(self, s, duty, enabled):
         w = self.data.qvel[self.wheel_dof[s]]
@@ -258,8 +262,10 @@ class ZRobot(MazeBody):
             self.hand.sensors = ()
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
-        dl, dr, en, fan = self.fw.step(self.encoders(), self.ir_signals(), self.gyro_dps(), self.battery_raw,
-                                       BUTTON_RAW[self.button])
+        enc, ir, gyro = self.encoders(), self.ir_signals(), self.gyro_dps()
+        dl, dr, en, fan = self.fw.step(enc, ir, gyro, self.battery_raw, BUTTON_RAW[self.button])
+        self.fed = dict(duty_l=dl, duty_r=dr, enabled=en, fan=fan, enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,
+                        **{f'ir_{n}': v for n, v in zip(Z.IR_SENSORS, ir)})
         self.data.ctrl[self.act['l']] = self._torque('l', dl, en)
         self.data.ctrl[self.act['r']] = self._torque('r', dr, en)
         self.fan = fan
