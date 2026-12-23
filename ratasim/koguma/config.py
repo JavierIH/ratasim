@@ -4,8 +4,8 @@ z up, origin on the axle between the wheels.
 
 Its specification (APEC 2026 Micromouse Contest report, where it was second, with the fastest run, 6.308 s): 120 x 70 x
 30 mm, 78 g, STM32F446RE at 180 MHz, 24 x 8 mm wheels, turns up to 2.4 m/s, 30 m/s^2, 6.0 m/s; IR SFH 229FA photodiodes
-and OPV332 laser diodes x 4; NFP-D0816-3-3.4 motors (two to drive, one for its fan) on MP6550 drivers; a 4-cell
-LiPo (15.2 V).
+and OPV332 laser diodes x 4; two NFP-D0816-3-3.4 motors on MP6550 drivers, 71:20 gears (hardware/README.md,
+2026-12-03), an 8520 one for its fan; a 4-cell LiPo (15.2 V).
 
 Its repository has no licence: its author has given his permission to use it. Nothing of it is copied here: the
 submodule external/KOGUMA.MkIIl is read at build time, its firmware built from it (fw/), its meshes made from its
@@ -75,7 +75,8 @@ IR_Z_MM = 5.56                  # its emitters' axis over its axle (its photodio
 # ---- From its firmware (external/KOGUMA.MkIIl/Core) --------------------------------------------------------------
 WHEEL_RADIUS_MM = 23.42 / 2     # Define.h TIREDIAMETER: its tyres measured (2026-10-21)
 GEAR_RATIO = 1.7073             # Define.h GEARRATIO: its encoders' gear (41 teeth) turns this much a wheel's turn
-                                # (70:41; its STEP's spur gear has 71)
+                                # (70:41; its spur gear has 71: 1.4 % off, made up for by TIREDIAMETER, set on the
+                                # floor: hardware/README.md. Its drive's ratio, 71:20, is in the motor's K at the wheel)
 TREAD_MM = 55.0                 # Define.h TIREBETWEEN (its feed-forward's)
 # Its wall sensors' readings (lit minus dark, ADC counts) at the distances it measured (WallDistance.c, 2026-10-06):
 # square in a cell, the side sensors at D mm from its middle line to the wall (D = 84 centred), the front ones at

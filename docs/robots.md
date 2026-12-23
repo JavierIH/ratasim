@@ -37,7 +37,8 @@ By [OPRobots](https://oprobots.org) · [OPRobots/ZoroBot3](https://github.com/OP
   coroutine, SysTick, its control loop (TIM5) and its IR emitter/ADC state machine (TIM2, 16 kHz) every simulated
   millisecond; the LSM6DSR on SPI, the AS5145B encoders, the MP6551 motor PWM, the fan, the RGB LED, the EEPROM
   sector, the UART. Its firmware at 1056343 (2026-03-24): with its makers' latest (8b71701, 2026-10-26, from
-  2026-11-26 to 2026-12-04 here) its speed runs at 3-5 ended on posts in the simulator.
+  2026-11-26 to 2026-12-04 here; compared again on 2026-12-23) its search is slower (74 s to the goal, not 64) and
+  its speed runs at 2-5 end on posts in the simulator.
 - **Model:** its Onshape assembly (the "Full Assembly", exported as one STEP file, 297 parts where its designers
   placed them), tessellated with gmsh (`ratasim/zorobot/cad.py`, `pip install -e .[cad]`). The STEP is not in its
   repository nor in this one: put it at `ratasim/zorobot/cad/Full_Assembly.step`.
@@ -92,11 +93,11 @@ to use it: nothing of it is copied here, everything is made from the submodule a
 
 Winner of the classic contest at the 46th All Japan Micromouse Contest, second at APEC 2026 with its fastest run
 (6.308 s). Its specification (APEC 2026's report): 120 x 70 x 30 mm, 78 g, an STM32F446RE at 180 MHz, a carbon fibre
-frame, two NFP-D0816 coreless motors through 71:20 gears to Mini-Z narrow wheels (24 x 8 mm) and a third one on its
+frame, two NFP-D0816 coreless motors through 71:20 gears to Mini-Z narrow wheels (24 x 8 mm) and an 8520 one on its
 suction fan, MP6550 drivers, AS5047P encoders on a gear of their own, an LSM6DSR gyro, four IR sensors (OPV332 laser
 diodes, SFH 229FA photodiodes through op-amps), a 4-cell LiPo; turns up to 2.4 m/s, 30 m/s², 6 m/s.
 
-- **Firmware:** `external/KOGUMA.MkIIl` at 90f1b71 (2026-11-24): all of `Core/Src` (its CubeMX files, its search,
+- **Firmware:** `external/KOGUMA.MkIIl` at bb0ae48 (2026-12-17; its firmware as at 90f1b71, 2026-11-24): all of `Core/Src` (its CubeMX files, its search,
   its maze, its Dijkstra, its turns' tables, its wall control and wall cuts, its fail-safe) compiled unchanged, its
   `main()` renamed; only its ARM build's own files left out (`system_stm32f4xx.c`, `syscalls.c`, `sysmem.c`). ST's
   HAL in its `Drivers/` is not used: `ratasim/koguma/fw/include/stm32f4xx_hal.h` gives the types, registers and
@@ -566,8 +567,10 @@ By the [UK Micromouse and Robotics Society](https://ukmars.org/projects/ukmarsbo
   (`pwm_compensated()` at boot, 0 V over a battery not yet read: 0 on the AVR's 16-bit int, full reverse on x86).
   Why that commit: its tag V0.2.0 (the UK contest of 2023, OSMIUM CORE) misses its stop before a wall when its
   sensors reach their reference before its motion profile ends (it drives into the wall), the bug Peter fixed in
-  October 2025 (1f1fd7a); its last commit (a revert of May 2026) applies its steering 500 times stronger than the
-  gains it keeps were set for. What it runs: function 2 of its switches, its search to the goal and back,
+  October 2025 (1f1fd7a); its commits of May 2026 (92fb779, the last) apply its steering 500 times stronger than the
+  gains it keeps were set for (it touches a wall at 8 s), and from March 2026 (eb86e77) its search stops at the goal,
+  its new check for a blocked target taking it for one ("no route to target"), and does not come back to the start
+  (run here on 2026-12-23). What it runs: function 2 of its switches, its search to the goal and back,
   mapping the maze by flood fill (3: a left wall follower).
 - **Model:** its two boards from their KiCad files (`ecad/kicad`: `mainboard`, `wall-sensor-advanced`, read by
   `ratasim/ukmarsbot/kicad.py`) and the Gerber files its repository ships for them (`hardware/`: the main board's

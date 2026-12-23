@@ -15,7 +15,8 @@ centre, and ORION's sensor calibration for UK contests. Not its tag V0.2.0 (the 
 its stop_at_center() can miss its stop and drive into the wall ahead (its sensors reaching their reference before
 its motion profile ends: the profile's end then sets its speed back to 30 mm/s), the bug that commit 1f1fd7a of
 October 2025 fixed. Not its last commit either: a revert of May 2026 adds its steering's adjustment, in deg/s, to its
-angle error each 2 ms tick, with gains set for it multiplied by the tick: 500 times stronger.
+angle error each 2 ms tick, with gains set for it multiplied by the tick: 500 times stronger. Nor those of March 2026
+(eb86e77): at the goal its search stops, its new check for a blocked target taking it for one ("no route to target").
 """
 import math
 import os
