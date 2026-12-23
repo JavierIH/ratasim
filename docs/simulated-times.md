@@ -8,7 +8,8 @@ back at 1056343 (2026-03; with its makers' latest, 8b71701, its best was 7.81 s,
 2026-12-06, its IR spot drawn smooth across a wall's end and its chip's clock fixed (62ac79b, bfdc397). On 2026-12-23
 (3d99430) each robot's best mode was run again, or, for Ratatron, Fujin and Bulebule, its full check (`tests/robots.py
 --full`): the same times, but NezumiBot's and the MMkit's, whose models had changed since (its tyres' grip, f4f9799;
-its dimensions, measured on its photo, fe7beb9): theirs are the new ones. For each robot that reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
+its dimensions, measured on its photo, fe7beb9): theirs are the new ones. NezumiBot was measured once more that day,
+its pads a little over the floor (9c7fd9d). Its other mazes are [below](#in-other-mazes). For each robot that reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
 
 The time is the stopwatch's (`ratasim/stopwatch.py`): from the robot leaving the start cell to it entering a goal
 cell, as a contest's timer takes it. A speed run's time is that run's alone, after its own search (its search's time
@@ -25,7 +26,7 @@ between runs is not one).
 | 5 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
 | 6 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
 | 7 | Perenquén | its wall following, the left wall (`--side left`) | **65.0 s** ² | | grazes 2 walls and a post |
-| 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **104.50 s** | | grazes 2 posts (its second time there; its first 105.44 s, 3 posts) |
+| 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **101.91 s** | | grazes a post |
 | 9 | UKMARSBOT | function 2: its search | **125.26 s** | 125.3 s | grazes 2 walls |
 | 10 | MMkit | its search (selector SEL1 high) | **256.82 s** | 256.8 s | grazes a wall ³ |
 
@@ -43,6 +44,58 @@ does not steer by the walls in it.
 ⁴ Bulebule measured again on 2026-12-17: its motors as its docs name them (2026-12-05), its tyres fitted to its speed
 run, its IR walls by their incidence (task 18, docs/robots.md). Its exploration at 0.40 N and up, which reached the
 goal before (57.25 s at 0.40 N), hits a wall since its motors' change.
+
+## In other mazes
+
+Ten contests' mazes, every robot with its makers' firmware as it is, the same modes in all of them (its searches, and
+its speed runs after its own search, at each of their speeds), measured on 2026-12-23 (NezumiBot, Ratatron, Bulebule,
+UKMARSBOT, Perenquén and the starter at 9c7fd9d, the others at a51decf). A time is the quickest of its modes'. \*: it
+touched a wall on that way. –: none of its runs reached the goal. Ocelli's reached none.
+
+Its first time at the goal, by its search (or following a wall: Perenquén and NezumiBot), in seconds:
+
+| Maze | ZoroBot3 | KOGUMA | Fujin | Bulebule | Ratatron | Starter ¹ | KERISE | Perenquén | NezumiBot | UKMARSBOT | MMkit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| oshwdem2026 | 64.2\* | 48.2 | 66.8\* | 73.4 | 122.5 | 77.4 | 84.2 | 75.0\* | 101.9\* | 125.3\* | 256.8\* |
+| Portugal-2025-Final | 25.7\* | 17.0 | 16.8 | 29.5 | 59.7 | 30.7 | 41.3 | – | – | – | 129.5\* |
+| alljapan-046-2025-exp-fin | 18.8\* | 27.4 | 24.2 | 29.7 | 66.5 | 34.8 | 33.7 | – | – | – | 145.5\* |
+| AAMC24Maze | 20.0\* | 12.0 | 12.3 | 18.1 | 31.0 | 33.5 | 26.2 | – | – | 29.1 | 65.4\* |
+| apec2026 | 25.6\* | 31.8 | – | 84.1 | 167.0 | 87.7 | 51.9 | – | – | – | 198.8\* |
+| br2026-rcx-day2 | 42.5\* | 40.8 | 39.3 | 57.8 | 109.1 | 59.3 | 89.0 | 45.6\* | – | 95.9 | 230.0\* |
+| japan2023-student | 21.2\* | 26.7 | – | 49.3 | 89.4 | 51.3 | 38.8 | – | 100.6\* | – | 144.8\* |
+| oshwdem2019 | 11.9 | 44.3 | 61.0 | 78.6 | 131.0 | 85.1 | 24.6 | 28.0\* | – | 136.9 | 270.4 |
+| taiwan2024 | 30.6\* | 21.4 | – | 29.1 | 51.6 | 31.2 | 41.8 | – | – | 86.7 | 179.2 |
+| uk2026-minos-classic | 27.4\* | 19.9 | 60.8 | 33.2 | 61.6 | 36.3 | 72.3 | – | – | 62.4 | 132.4\* |
+
+Its quickest time there, by its search or after it:
+
+| Maze | ZoroBot3 | KOGUMA | Fujin | Bulebule | Ratatron | Starter ¹ | KERISE | Perenquén | NezumiBot | UKMARSBOT | MMkit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| oshwdem2026 | 5.1\* | 6.5\* | 9.0 | 15.6 | 25.1 | 20.4 | 34.6 | 65.0\* | 101.9\* | 125.3\* | 256.8\* |
+| Portugal-2025-Final | 2.6 | 17.0 | 4.9 | 29.5 | 15.6 | 11.9 | 20.4 | – | – | – | 129.5\* |
+| alljapan-046-2025-exp-fin | 18.8\* | 27.4 | 24.2 | 29.7 | 14.1 | 10.9 | 18.2 | – | – | – | 145.5\* |
+| AAMC24Maze | 1.3 | 1.7 | 12.3 | 3.9 | 6.2 | 5.1 | 7.5 | – | – | 29.1 | 65.4\* |
+| apec2026 | 6.3\* | 31.8 | – | 84.1 | 29.3 | 23.5 | 42.1 | – | – | – | 198.8\* |
+| br2026-rcx-day2 | 42.5\* | 40.8 | 39.3 | 57.8 | 16.5 | 13.6 | 21.8 | 45.6\* | – | 95.9 | 230.0\* |
+| japan2023-student | 2.6 | 26.7 | – | 49.3 | 15.8 | 12.8 | 23.2 | – | 100.6\* | – | 144.8\* |
+| oshwdem2019 | 2.7\* | 44.3 | 4.9 | 78.6 | 14.5 | 11.7 | 16.4 | 28.0\* | – | 136.9 | 270.4 |
+| taiwan2024 | 1.9 | 21.4 | – | 29.1 | 10.6 | 8.4 | 11.2\* | – | – | 86.7 | 179.2 |
+| uk2026-minos-classic | 4.6 | 5.1 | 60.8 | 33.2 | 23.8 | 19.3 | 40.3 | – | – | 62.4 | 132.4\* |
+
+¹ Ratasim's own example firmware (`ratasim starter --fw solver`), something to compare yours with.
+
+Where a robot with speed runs has the same time in both tables, none of its speed runs reached the goal there. They
+ended on a post or a wall, the robot's own fail-safe stopped them (KOGUMA's), or the way back from the search had already
+ended against a wall (Fujin's in several mazes). Their makers tuned those speeds on the real robots, so this is where
+the simulated ones still differ from them. KERISE's runs get faster one after another, until the time limit.
+
+To make them again, or with your robot in them (`--fw`, or a robot of yours by its folder):
+
+```sh
+ratasim matrix out --robots all --mazes oshwdem2026,oshwdem2019,Portugal-2025-Final,alljapan-046-2025-exp-fin,\
+apec2026,uk2026-minos-classic,br2026-rcx-day2,taiwan2024,AAMC24Maze,japan2023-student
+ratasim matrix out --best         # these two tables; --table: every run, and where it first touched a wall
+```
 
 ## Each robot's modes
 
@@ -69,7 +122,7 @@ goal before (57.25 s at 0.40 N), hits a wall since its motors' change.
 | Bulebule | its exploration at 0.25 N (its boot's), 0.30, 0.35 N (`--force-steps 3` to `5`) ⁴ | 73.39 s, 69.25 s, 65.85 s |
 | | at 0.40, 0.45, 0.50 N (`--force-steps 6` to `8`) ⁴ | do not reach it: a wall |
 | | its run on the path it saved (`--run`) at 0.25 N / 0.30, 0.35 N ⁴ | 15.59 s / do not reach it: a post |
-| NezumiBot | its wall following, left / right | 105.44 s, 104.50 s / 138.0 s (209.8 s from its first start); grazing |
+| NezumiBot | its wall following, left / right | 101.91 s / 153.5 s; grazing |
 | | `--party` (swapping hands) | does not reach it |
 | UKMARSBOT | function 2, its search / function 3, its left wall follower | 125.26 s / 137.92 s (clean) |
 | Perenquén | its wall following, left / right | 156.4 s, then 85.5 s, 65.0 s ² / 338.9 s from its first start (81.1 s from its last); grazing |

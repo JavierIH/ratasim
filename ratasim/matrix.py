@@ -5,6 +5,7 @@ For comparing the simulator's changes on more than one maze (a change that helps
     ratasim matrix OUT_DIR [--robots zorobot,koguma,fujin|all] [--mazes oshwdem2026,spiral,...] [--runs SUBSTR]
                            [--seeds 0,1] [--workers N]
     ratasim matrix OUT_DIR --table [--md]   # the table of a matrix run (or still running), from its logs
+    ratasim matrix OUT_DIR --best [--md]    # shorter: each robot's first time at the goal and its quickest
     ratasim matrix OUT_DIR --args='--start wall'    # these options added to every run (a change to try everywhere)
     ratasim matrix OUT_DIR --robots zorobot --fw makers,~/src/ZoroBot3     # its firmware from these folders, each in
                                             # every run ("makers": its submodule's): your change beside theirs
@@ -137,9 +138,44 @@ def table(rows, markdown=False):
         cells.setdefault((r['robot'], r['run']), {}).setdefault(r['maze'], []).append(text.strip())
     lines = [['', '', *mazes]] + [[*k, *(' / '.join(of.get(m, [])) for m in mazes)] for k, of in cells.items()]
     if markdown:
-        return '\n'.join('| ' + ' | '.join(line) + ' |' for line in [lines[0], ['---'] * len(lines[0]), *lines[1:]])
+        return in_markdown(lines)
     w = max(len(f'{robot} {run}') for robot, run, *_ in lines) + 2
     return '\n'.join(f'{robot} {run}'.ljust(w) + ''.join(c[:19].ljust(20) for c in of) for robot, run, *of in lines)
+
+
+def in_markdown(lines):
+    return '\n'.join('| ' + ' | '.join(line) + ' |' for line in [lines[0], ['---'] * len(lines[0]), *lines[1:]])
+
+
+def best(out, rows, markdown=False):
+    """Two tables, mazes down and robots across: the first time each robot was at the goal, in the quickest of its
+    searches there, and its quickest time there of all, by its search or after it. *: it touched a wall on that way;
+    -: no run of its reached it. Not its runs that are given the maze (--known)."""
+    mazes = sorted({r['maze'] for r in rows}, key=lambda m: (MAZES.index(m) if m in MAZES else len(MAZES), m))
+    found = {}
+    for r in rows:
+        robot, name = registry.get(r['robot']), r['run'].partition('@')[0]
+        given = any('--known' in run[1] for run in (robot.matrix if robot else []) if run[0] == name)
+        after = any(run[4:] for run in (robot.matrix if robot else []) if run[0] == name)
+        label = r['robot'] + r['run'][len(name):]
+        of = found.setdefault(label, {}).setdefault(r['maze'], ([], []))
+        did = not given and many.result(out, r['tag']) or {'at_goal': []}
+        for n, g in enumerate(did['at_goal']):
+            touched = any(g['at_s'] - g['time_s'] <= t['at_s'] <= g['at_s'] and t['geom'] != BACK_WALL
+                          for t in did['touches'])
+            of[1].append((g['time_s'], touched))
+            if n == 0 and not after:
+                of[0].append((g['time_s'], touched))
+    texts = []
+    for i, title in enumerate(('Its first time at the goal, s', 'Its quickest time at the goal, s')):
+        lines = [[title, *found]]
+        for maze in mazes:
+            times = [min(of.get(maze, ([], []))[i], default=None) for of in found.values()]
+            lines.append([maze, *('-' if t is None else f'{t[0]:.1f}' + '*' * t[1] for t in times)])
+        w = [max(len(line[k]) for line in lines) + 2 for k in range(len(lines[0]))]
+        texts.append(in_markdown(lines) if markdown else
+                     '\n'.join(''.join(c.ljust(n) for c, n in zip(line, w)).rstrip() for line in lines))
+    return '\n\n'.join(texts)
 
 
 def main():
@@ -155,18 +191,22 @@ def main():
                    "submodule's; the starter's examples by their names), side by side")
     p.add_argument('--args', default='', help="options added to every run's command (e.g. '--start wall')")
     p.add_argument('--table', action='store_true', help="only print the table of OUT's runs")
+    p.add_argument('--best', action='store_true', help="only print each robot's first time at the goal and its "
+                   "quickest, in each maze of OUT's runs")
     p.add_argument('--md', action='store_true', help='the table in Markdown, its cells whole')
     a = p.parse_args()
-    if a.table:         # from its logs (a matrix still running, or one stopped, has no summary yet)
+    if a.table or a.best:         # from its logs (a matrix still running, or one stopped, has no summary yet)
         rows = []
         for n in sorted(os.listdir(a.out) if os.path.isdir(a.out) else []):
             if n.endswith('.log'):
                 robot, maze, name, *seed = n[:-4].split('__')
                 rows.append({'robot': robot, 'maze': maze, 'run': name, 'seed': seed[0][1:] if seed else '',
+                             'tag': n[:-4],
                              **row_of(a.out, n[:-4])})
         if not rows:
             raise SystemExit(f'ratasim matrix: no runs in {a.out}')
-        print(table(sorted(rows, key=place), a.md))
+        rows.sort(key=place)
+        print(best(a.out, rows, a.md) if a.best else table(rows, a.md))
         return
     robots = []
     for slug in a.robots.split(','):

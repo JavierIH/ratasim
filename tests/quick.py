@@ -593,6 +593,16 @@ def many():
         rows = list(csv.DictReader(open(os.path.join(d, 'm', 'summary.csv')))) if got == 0 else []
         if [(r['run'], r['error'], r['end_s']) for r in rows] != [('fw@fw', '', '3.0'), ('fw@makers', '', '3.0')]:
             out.append(f'matrix: exit {got}, {rows or text.strip().splitlines()[-1:]}')
+        for name, goals in ('a', [(9, 20), (5, 30)]), ('b', [(8.04, 20)]):        # two runs' results: a race touched
+            with open(os.path.join(d, 'm', f'starter__mine.txt__fw@{name}.json'), 'w') as f:
+                json.dump({'runs': 2, 'at_goal': [{'time_s': t, 'at_s': at} for t, at in goals], 'simulated_s': 40,
+                           'touches': [{'at_s': 26, 'geom': 'wall_v_1_1', 'pose': [9, 9, 0]}], 'end_pose': [9, 9, 0],
+                           'firmware_stopped': None}, f)
+            open(os.path.join(d, 'm', f'starter__mine.txt__fw@{name}.log'), 'w').close()
+        got, text = ratasim('matrix', 'm', '--best', cwd=d)
+        if [line.split()[1:] for line in text.splitlines() if line.startswith('mine.txt')] != [
+                ['9.0', '8.0', '-', '-'], ['5.0*', '8.0', '-', '-']]:
+            out.append(f'matrix --best: exit {got}, {text}')
         got, text = ratasim('sweep', 's', 'starter', '--vary', 'BATTERY_V=7,8', '--seeds', '2', '--maze', 'mine.txt',
                             '--max-s', '2', '--', '--fw', 'fw', cwd=d)
         rows = list(csv.DictReader(open(os.path.join(d, 's', 'sweep.csv')))) if got == 0 else []
