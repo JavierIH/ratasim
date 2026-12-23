@@ -122,8 +122,8 @@ later, and the meshes in `assets/` their makers'. What is in each file:
   `hand`, `press`, `put_down`, `wait`, `say`, ...). Keep the measured values apart from the assumed ones.
   Name them as in [Its numbers](#its-numbers-names-and-units) below.
 - `model.py`: its MuJoCo scene, made of the maze (`ratasim/model.py`) and its body. Its body is either boxes and
-  cylinders from `config.py`, or meshes from its CAD: STEP files through gmsh (`ratasim/zorobot/cad.py`,
-  `ratasim/fujin/`), STL files (`ratasim/miniskybot/cad.py`), or its PCB from KiCad (`ratasim/kicad_pcb.py`).
+  cylinders from `config.py`, or meshes from its CAD, made with `ratasim/meshes.py`: STEP files through gmsh
+  (`ratasim/fujin/cad.py`), STL files (`ratasim/miniskybot/cad.py`), or its PCB from KiCad (`ratasim/kicad_pcb.py`).
 - `fw/`: its Makefile, which builds the firmware's sources unchanged plus its chip file into a shared library
   (`-Dmain=firmware_main`, `-fPIC -shared`, `-Wl,-Bsymbolic`). `make` is given `RATASIM`, the folder of ratasim's
   package, for its shared parts (`-I$(RATASIM)/opencm3`, `-I$(RATASIM)/chip`). The chip file includes

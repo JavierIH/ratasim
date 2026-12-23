@@ -12,12 +12,12 @@ tyres.
 """
 import math
 import os
-import struct
 
 import numpy as np
 
-from ..made import alone
 from ..hand import hand_xml
+from ..made import alone, fresh
+from ..meshes import read_stl, write_stl
 from ..model import MM, ROBOT_GROUP, _f, assemble_xml
 from .. import config as C
 from . import config as F
@@ -39,26 +39,6 @@ MOUNT_TOP = TOP + F.MOTOR_MOUNT_Z_MM            # its printed mount's blocks' to
 HULL_TOP = TOP + 13.0                           # the collision hull's top
 
 
-def _read_stl(path):
-    data = open(path, 'rb').read()
-    n = struct.unpack('<I', data[80:84])[0]
-    if 84 + 50 * n == len(data):
-        rec = np.frombuffer(data[84:84 + 50 * n], dtype=np.dtype([('n', '<f4', 3), ('v', '<f4', 9), ('a', '<u2')]))
-        return rec['v'].reshape(-1, 3, 3).astype(np.float64)
-    v = [list(map(float, line.split()[1:4])) for line in data.decode(errors='replace').splitlines()
-         if line.strip().startswith('vertex')]
-    return np.array(v).reshape(-1, 3, 3)
-
-
-def _write_stl(path, tris):
-    tris = np.asarray(tris, np.float32)
-    rec = np.zeros(len(tris), dtype=np.dtype([('n', '<f4', 3), ('v', '<f4', 9), ('a', '<u2')]))
-    rec['v'] = tris.reshape(-1, 9)
-    with open(path + '.part', 'wb') as f:
-        f.write(b'ratasim futura'.ljust(80, b' ') + struct.pack('<I', len(tris)) + rec.tobytes())
-    os.replace(path + '.part', path)
-
-
 @alone(F.BUILD)
 def meshes():
     """Its meshes in MESHES (made again when pcb.py or config.py is newer): its board's faces and their textures
@@ -70,27 +50,26 @@ def meshes():
                  for k in ('pcb_top', 'pcb_bottom', 'pcb_side', 'enc_top', 'enc_bottom', 'enc_side')})
     made = [os.path.join(MESHES, n) for n in ('top.png', 'bottom.png', 'enc_top.png', 'enc_bottom.png')] + list(path.values())
     sources = [pcb.__file__, F.__file__, n20.__file__]
-    if all(os.path.exists(p) for p in made) and \
-            min(map(os.path.getmtime, made)) > max(map(os.path.getmtime, sources)):
+    if fresh(made, sources):
         return path
     F.download()
     os.makedirs(MESHES, exist_ok=True)
     pcb.build(MESHES)
-    w = _read_stl(os.path.join(F.PRINTS, 'solid wheel wide.stl'))
+    w = read_stl(os.path.join(F.PRINTS, 'solid wheel wide.stl'))
     w -= (F.WHEEL_STL_CENTRE[0], F.WHEEL_STL_CENTRE[1], F.WHEEL_WIDTH_MM / 2)
-    _write_stl(path['wheel'], w[..., [2, 0, 1]])          # its axis (z) to x
-    s = _read_stl(os.path.join(F.PRINTS, 'skate.stl'))
+    write_stl(path['wheel'], w[..., [2, 0, 1]])          # its axis (z) to x
+    s = read_stl(os.path.join(F.PRINTS, 'skate.stl'))
     s -= (F.SKATE_STL_CENTRE[0], F.SKATE_STL_CENTRE[1], 0.0)
-    _write_stl(path['skate'], s)
-    m = _read_stl(os.path.join(F.PRINTS, 'Futura enhanced spacer.stl'))
+    write_stl(path['skate'], s)
+    m = read_stl(os.path.join(F.PRINTS, 'Futura enhanced spacer.stl'))
     m -= (F.MOUNT_STL_CENTRE[0], F.MOUNT_STL_CENTRE[1], 0.0)
     m = m[..., [1, 0, 2]]                               # its length (STL y) along the axle (x)
     m[..., 0] *= F.MOTOR_MOUNT_HOLES[-1][0] / F.MOUNT_STL_HOLE_X     # its holes 31 mm apart, to the board's 29.7
     m[..., 2] += F.BOARD_TOP_MM
-    _write_stl(path['mount'], m[:, ::-1])               # (the swap of two axes mirrors it: its faces turned back)
-    _write_stl(path['ring'], _annulus(*F.RING_MM))
+    write_stl(path['mount'], m[:, ::-1])               # (the swap of two axes mirrors it: its faces turned back)
+    write_stl(path['ring'], _annulus(*F.RING_MM))
     for k, tris in parts.items():
-        _write_stl(path[k], tris)
+        write_stl(path[k], tris)
     return path
 
 

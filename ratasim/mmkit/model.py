@@ -13,8 +13,9 @@ import os
 import re
 
 from .. import config as RC
-from ..made import alone
 from ..hand import hand_xml
+from ..made import alone, fresh
+from ..meshes import triangulate, write_faces
 from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, torus_mesh_xml, wire_xml
 from . import config as M
 
@@ -193,32 +194,23 @@ def label_texture(path):
     img.save(path)
 
 
-def _quad_obj(path, corners, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
-    with open(path, 'w') as f:
-        f.write(''.join(f'v {x:.4f} {y:.4f} {z:.4f}\n' for x, y, z in corners))
-        f.write(''.join(f'vt {u} {v}\n' for u, v in uvs))
-        f.write('f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n')
-
-
 @alone(M.BUILD)
 def ensure_art(out=ART):
     """Its board's top face (board_top.obj, UVs on board_top.png) and its label (label.obj, label.png), made if
     missing or older than this file."""
     files = [os.path.join(out, n) for n in ('board_top.png', 'board_top.obj', 'label.png', 'label.obj')]
-    if all(os.path.exists(f) and os.path.getmtime(f) >= os.path.getmtime(__file__) for f in files):
+    if fresh(files, [__file__]):
         return out
-    from ..ukmarsbot.model import _triangulate
     os.makedirs(out, exist_ok=True)
     board_texture(files[0])
     x0, y0, x1, y1 = _frame()
     poly = outline_cut()
-    with open(files[1], 'w') as f:
-        f.write(''.join(f'v {x:.4f} {y:.4f} {M.BOARD_TOP_MM:.4f}\n' for x, y in poly))
-        f.write(''.join(f'vt {(x - x0) / (x1 - x0):.5f} {(y - y0) / (y1 - y0):.5f}\n' for x, y in poly))
-        f.write(''.join(f'f {a + 1}/{a + 1} {b + 1}/{b + 1} {c + 1}/{c + 1}\n' for a, b, c in _triangulate(poly)))
+    write_faces(files[1], [(x, y, M.BOARD_TOP_MM) for x, y in poly], triangulate(poly),
+                [((x - x0) / (x1 - x0), (y - y0) / (y1 - y0)) for x, y in poly])
     label_texture(files[2])
     z = M.WHEEL_RADIUS_MM + M.MOTOR_SIDE_MM / 2 + 0.1
-    _quad_obj(files[3], [(-14, -7, z), (14, -7, z), (14, 7, z), (-14, 7, z)])
+    write_faces(files[3], [(-14, -7, z), (14, -7, z), (14, 7, z), (-14, 7, z)], [(0, 1, 2), (0, 2, 3)],
+                [(0, 0), (1, 0), (1, 1), (0, 1)])
     return out
 
 

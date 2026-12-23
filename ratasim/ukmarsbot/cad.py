@@ -27,7 +27,8 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 
-from ..made import alone, fetch, whole
+from ..made import alone, fetch, fresh, whole
+from ..meshes import gmsh_model, tessellate, write_stl
 from . import config as U
 from . import pcb
 from .kicad import ORIGIN, Board, find, one
@@ -176,41 +177,19 @@ def _x3d(path):
 def _step(path):
     """[(rgb 0-255, triangles)] of a STEP file: each face in its own colour, else its volume's, else as uncoloured()
     tells (gmsh reads no colour from the ukmarsbot repository's models: theirs are on sub-shapes)."""
-    import gmsh
-    from ..zorobot.cad import outward
-    gmsh.initialize()
-    gmsh.option.setNumber('General.Terminal', 0)
-    gmsh.option.setString('Geometry.OCCTargetUnit', 'MM')
-    gmsh.option.setNumber('Geometry.OCCImportLabels', 1)
-    gmsh.model.occ.importShapes(path)
-    gmsh.model.occ.synchronize()
-    gmsh.option.setNumber('Mesh.MeshSizeMin', 0.05)
-    gmsh.option.setNumber('Mesh.MeshSizeMax', 1.5)
-    gmsh.option.setNumber('Mesh.MeshSizeFromCurvature', 10)
-    gmsh.model.mesh.generate(2)
-    tags, xyz, _ = gmsh.model.mesh.getNodes()
-    index = np.zeros(int(tags.max()) + 1, int)
-    index[tags.astype(int)] = np.arange(len(tags))
-    xyz = xyz.reshape(-1, 3)
     by_colour = {}
     model = os.path.basename(path)
-    for d, v in gmsh.model.getEntities(3):
-        name = gmsh.model.getEntityName(d, v)
-        bbox = np.array(gmsh.model.getBoundingBox(d, v)).reshape(2, 3)
-        own = tuple(gmsh.model.getColor(d, v)[:3])
-        faces, colours = [], []
-        for _, sface in gmsh.model.getBoundary([(d, v)], oriented=False):
-            types, _, nodes = gmsh.model.mesh.getElements(2, abs(sface))
-            for ty, nd in zip(types, nodes):
-                if ty == 2:
-                    faces.append(index[nd.astype(int).reshape(-1, 3)])
-                    c = tuple(gmsh.model.getColor(2, abs(sface))[:3])
-                    if c == UNCOLOURED:
-                        c = own if own != UNCOLOURED else uncoloured(model, name, bbox)
-                    colours.append(c)
-        for tris, rgb in zip(outward(faces, xyz), colours):
-            by_colour.setdefault(rgb, []).append(tris)
-    gmsh.finalize()
+    with gmsh_model(path) as gmsh:
+        points, volumes = tessellate(gmsh, (0.05, 1.5), 10)
+        for v, faces in volumes:
+            name = gmsh.model.getEntityName(3, v)
+            bbox = np.array(gmsh.model.getBoundingBox(3, v)).reshape(2, 3)
+            own = tuple(gmsh.model.getColor(3, v)[:3])
+            for s, f in faces:
+                rgb = tuple(gmsh.model.getColor(2, s)[:3])
+                if rgb == UNCOLOURED:
+                    rgb = own if own != UNCOLOURED else uncoloured(model, name, bbox)
+                by_colour.setdefault(rgb, []).append(points[f])
     return [(rgb, np.concatenate(t)) for rgb, t in by_colour.items()]
 
 
@@ -219,7 +198,7 @@ def tessellation(path):
     """[(rgb 0-255, triangles (n, 3, 3) in the model's units)] of a model, cached (made again when this file is
     newer: its colours)."""
     npz = os.path.join(PARTS, os.path.basename(path) + '.npz')
-    if not (os.path.exists(npz) and os.path.getmtime(npz) >= max(os.path.getmtime(path), os.path.getmtime(__file__))):
+    if not fresh([npz], [path, __file__]):
         groups = _x3d(path) if path.lower().endswith('.x3d') else _step(path)
         with whole(npz) as f:
             np.savez_compressed(f, rgb=np.array([c for c, _ in groups]),
@@ -290,7 +269,6 @@ def parts():
 
 
 def build(out=MESHES):
-    from ..zorobot.cad import write_stl
     groups = {}
     for ref, name, rgb, t in parts():
         groups.setdefault(rgb, []).append((f'{ref} {name}', t))
@@ -313,12 +291,8 @@ def ensure(out=MESHES):
     boards."""
     m = os.path.join(out, 'manifest.json')
     sources = [__file__, pcb.__file__, U.__file__, U.MAINBOARD, U.SENSOR_BOARD]
-    if os.path.exists(m) and os.path.getmtime(m) >= max(map(os.path.getmtime, sources)):
+    if fresh([m], sources):
         return out
-    try:
-        import gmsh     # noqa: F401
-    except ImportError:
-        raise SystemExit('UKMARSBOT: gmsh is needed to make its parts from their 3D models (pip install -e .[cad]).')
     print('UKMARSBOT: its parts from their 3D models (once)', flush=True)
     return build(out)
 

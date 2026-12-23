@@ -13,14 +13,13 @@ PCB_ORIGIN on the axle. The STL files' in mm: their parts side by side, each lyi
 import json
 import math
 import os
-import re
 import struct
 
 import numpy as np
 
-from ..futura.pcb import _triangulate
-from ..made import alone
-from ..miniskybot.cad import write_obj
+from ..kicad_pcb import find, one, parse, rot as _rot, xy
+from ..made import alone, fresh
+from ..meshes import write_board, write_obj
 from . import config as K
 
 PCB = os.path.join(K.KERISE_DIR, 'kicad', 'Mouse-01.kicad_pcb')     # its board as at its contest (2016-11-02)
@@ -36,35 +35,6 @@ CORNER_MM = 0.4                         # its outline's corners rounded (its rou
 PLASTIC = (0.07, 0.07, 0.075, 1)        # its printed mounts, black
 
 
-# ---- KiCad's s-expressions ---------------------------------------------------------------------------------------
-def _sexp(text):
-    tokens = re.findall(r'"(?:[^"\\]|\\.)*"|\(|\)|[^\s()"]+', text)
-    stack, cur = [], []
-    for t in tokens:
-        if t == '(':
-            stack.append(cur)
-            cur = []
-        elif t == ')':
-            done, cur = cur, stack.pop()
-            cur.append(done)
-        else:
-            cur.append(t.strip('"'))
-    return cur[0]
-
-
-def _kids(node, name):
-    return [k for k in node[1:] if isinstance(k, list) and k and k[0] == name]
-
-
-def _kid(node, name):
-    k = _kids(node, name)
-    return k[0] if k else None
-
-
-def _xy(node):
-    return float(node[1]), float(node[2])
-
-
 _BOARD = None
 
 
@@ -72,19 +42,13 @@ def board():
     global _BOARD
     if _BOARD is None:
         with open(PCB, encoding='utf-8') as f:
-            _BOARD = _sexp(f.read())
+            _BOARD = parse(f.read())
     return _BOARD
 
 
 def to_robot(x, y):
     """A KiCad point (mm) in the robot's frame (x, y)."""
     return x - K.PCB_ORIGIN[0], K.PCB_ORIGIN[1] - y
-
-
-def _rot(x, y, deg):
-    """A footprint's point rotated as KiCad does (its angles counter-clockwise on screen, y down)."""
-    a = math.radians(deg)
-    return x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
 
 
 def _arc(c, start, deg, step=5.0):
@@ -104,12 +68,12 @@ def outline():
     the bridges to its tab closed straight."""
     pieces = []
     for g in board()[1:]:
-        if not isinstance(g, list) or g[0] not in ('gr_line', 'gr_arc') or _kid(g, 'layer')[1] != 'Edge.Cuts':
+        if not isinstance(g, list) or g[0] not in ('gr_line', 'gr_arc') or one(g, 'layer')[1] != 'Edge.Cuts':
             continue
         if g[0] == 'gr_line':
-            pts = [_xy(_kid(g, 'start')), _xy(_kid(g, 'end'))]
+            pts = [xy(one(g, 'start')), xy(one(g, 'end'))]
         else:
-            pts = _arc(_xy(_kid(g, 'start')), _xy(_kid(g, 'end')), float(_kid(g, 'angle')[1]))
+            pts = _arc(xy(one(g, 'start')), xy(one(g, 'end')), float(one(g, 'angle')[1]))
         if max(p[1] for p in pts) <= TAB_Y - 0.4:
             pieces.append(pts)
     chain = pieces.pop(0)
@@ -137,19 +101,19 @@ def modules():
     """Its footprints: (library name, reference, (x, y) KiCad mm, rotation deg, pads), each pad
     (shape, (x, y) KiCad mm, rotation deg, (w, h), drill or 0, layers)."""
     out = []
-    for m in _kids(board(), 'module'):
-        at = _kid(m, 'at')
-        x, y = _xy(at)
+    for m in find(board(), 'module'):
+        at = one(m, 'at')
+        x, y = xy(at)
         rot = float(at[3]) if len(at) > 3 else 0.0
-        ref = next((t[2] for t in _kids(m, 'fp_text') if t[1] == 'reference'), '')
+        ref = next((t[2] for t in find(m, 'fp_text') if t[1] == 'reference'), '')
         pads = []
-        for p in _kids(m, 'pad'):
-            pa = _kid(p, 'at')
-            px, py = _rot(*_xy(pa), rot)
-            drill = _kid(p, 'drill')
+        for p in find(m, 'pad'):
+            pa = one(p, 'at')
+            px, py = _rot(*xy(pa), rot)
+            drill = one(p, 'drill')
             d = float(drill[1]) if drill and len(drill) > 1 and drill[1] != 'oval' else 0.0
             pads.append((p[3], (x + px, y + py), float(pa[3]) if len(pa) > 3 else rot,
-                         (float(_kid(p, 'size')[1]), float(_kid(p, 'size')[2])), d, _kid(p, 'layers')[1:]))
+                         (float(one(p, 'size')[1]), float(one(p, 'size')[2])), d, one(p, 'layers')[1:]))
         out.append((m[1], ref, (x, y), rot, pads))
     return out
 
@@ -268,38 +232,38 @@ def _layer_items(layer):
     """What its board draws on a layer: ('seg', a, b, width), ('poly', points), ('pad', ...), ('circle', c, r, w)."""
     out = []
     b = board()
-    for s in _kids(b, 'segment'):
-        if _kid(s, 'layer')[1] == layer:
-            out.append(('seg', _xy(_kid(s, 'start')), _xy(_kid(s, 'end')), float(_kid(s, 'width')[1])))
-    for z in _kids(b, 'zone'):
-        if _kid(z, 'layer')[1] == layer:
-            for fp in _kids(z, 'filled_polygon'):
-                out.append(('poly', [_xy(p) for p in _kids(_kid(fp, 'pts'), 'xy')]))
+    for s in find(b, 'segment'):
+        if one(s, 'layer')[1] == layer:
+            out.append(('seg', xy(one(s, 'start')), xy(one(s, 'end')), float(one(s, 'width')[1])))
+    for z in find(b, 'zone'):
+        if one(z, 'layer')[1] == layer:
+            for fp in find(z, 'filled_polygon'):
+                out.append(('poly', [xy(p) for p in find(one(fp, 'pts'), 'xy')]))
     if layer.endswith('Cu'):
-        for v in _kids(b, 'via'):
-            out.append(('circle', _xy(_kid(v, 'at')), float(_kid(v, 'size')[1]) / 2, 0))
+        for v in find(b, 'via'):
+            out.append(('circle', xy(one(v, 'at')), float(one(v, 'size')[1]) / 2, 0))
     if layer.endswith('SilkS'):
         for g in b[1:]:
-            if isinstance(g, list) and g[0] in ('gr_line', 'gr_circle') and _kid(g, 'layer')[1] == layer:
-                a, e = _xy(_kid(g, 'center' if g[0] == 'gr_circle' else 'start')), _xy(_kid(g, 'end'))
-                w = float(_kid(g, 'width')[1])
+            if isinstance(g, list) and g[0] in ('gr_line', 'gr_circle') and one(g, 'layer')[1] == layer:
+                a, e = xy(one(g, 'center' if g[0] == 'gr_circle' else 'start')), xy(one(g, 'end'))
+                w = float(one(g, 'width')[1])
                 out.append(('seg', a, e, w) if g[0] == 'gr_line' else ('circle', a, math.dist(a, e), w))
-        for m in _kids(b, 'module'):
-            at = _kid(m, 'at')
-            mx, my = _xy(at)
+        for m in find(b, 'module'):
+            at = one(m, 'at')
+            mx, my = xy(at)
             rot = float(at[3]) if len(at) > 3 else 0.0
             for g in m[1:]:
-                if not isinstance(g, list) or g[0] not in ('fp_line', 'fp_circle', 'fp_arc') or _kid(g, 'layer')[1] != layer:
+                if not isinstance(g, list) or g[0] not in ('fp_line', 'fp_circle', 'fp_arc') or one(g, 'layer')[1] != layer:
                     continue
-                a, e = (_rot(*_xy(_kid(g, k)), rot) for k in ('center' if g[0] == 'fp_circle' else 'start', 'end'))
+                a, e = (_rot(*xy(one(g, k)), rot) for k in ('center' if g[0] == 'fp_circle' else 'start', 'end'))
                 a, e = (mx + a[0], my + a[1]), (mx + e[0], my + e[1])
-                w = float(_kid(g, 'width')[1])
+                w = float(one(g, 'width')[1])
                 if g[0] == 'fp_line':
                     out.append(('seg', a, e, w))
                 elif g[0] == 'fp_circle':
                     out.append(('circle', a, math.dist(a, e), w))
                 else:
-                    pts = _arc(a, e, float(_kid(g, 'angle')[1]))
+                    pts = _arc(a, e, float(one(g, 'angle')[1]))
                     out += [('seg', p, q, w) for p, q in zip(pts, pts[1:])]
     return out
 
@@ -315,7 +279,7 @@ def _pads(side):
 
 
 def _drills():
-    out = [(_xy(_kid(v, 'at')), 0.3) for v in _kids(board(), 'via')]
+    out = [(xy(one(v, 'at')), 0.3) for v in find(board(), 'via')]
     for _name, _ref, _at, _rot_, pads in modules():
         out += [(c, d) for _s, c, _r, _size, d, _l in pads if d]
     return out
@@ -376,28 +340,13 @@ def textures(out):
 def board_meshes(out):
     """kerise_top.obj, kerise_bottom.obj (UVs on the textures) and kerise_side.obj, robot frame (mm)."""
     poly = rounded([to_robot(*p) for p in outline()], CORNER_MM)
-    tris = _triangulate(poly)
     x0, y0, x1, y1 = frame()
-    top, bottom = K.BOARD_Z_MM, K.BOARD_Z_MM - K.PCB_MM
-    for face, z, flip in (('top', top, False), ('bottom', bottom, True)):
-        with open(os.path.join(out, f'kerise_{face}.obj'), 'w') as f:
-            for x, y in poly:
-                f.write(f'v {x:.4f} {y:.4f} {z:.4f}\n')
-            for x, y in poly:
-                kx, ky = x + K.PCB_ORIGIN[0], K.PCB_ORIGIN[1] - y
-                u = (kx - x0) / (x1 - x0)
-                f.write(f'vt {1 - u if flip else u:.5f} {1 - (ky - y0) / (y1 - y0):.5f}\n')
-            for t in tris:
-                a, b, c = (i + 1 for i in (t[::-1] if flip else t))
-                f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
-    with open(os.path.join(out, 'kerise_side.obj'), 'w') as f:
-        n = len(poly)
-        for x, y in poly:
-            f.write(f'v {x:.4f} {y:.4f} {top:.4f}\nv {x:.4f} {y:.4f} {bottom:.4f}\n')
-        for i in range(n):
-            j = (i + 1) % n
-            t0, b0, t1, b1 = 2 * i + 1, 2 * i + 2, 2 * j + 1, 2 * j + 2
-            f.write(f'f {t0} {b0} {b1}\nf {t0} {b1} {t1}\n')
+
+    def uv(x, y, face):
+        kx, ky = x + K.PCB_ORIGIN[0], K.PCB_ORIGIN[1] - y
+        u = (kx - x0) / (x1 - x0)
+        return 1 - u if face == 'bottom' else u, 1 - (ky - y0) / (y1 - y0)
+    write_board(os.path.join(out, 'kerise_'), poly, K.BOARD_Z_MM, K.BOARD_Z_MM - K.PCB_MM, uv)
 
 
 def rounded(poly, r, min_turn=20.0, n=6):
@@ -636,7 +585,7 @@ def build():
 @alone(K.BUILD)
 def meshes():
     manifest = os.path.join(OUT, 'manifest.json')
-    if not os.path.exists(manifest) or os.path.getmtime(manifest) < max(os.path.getmtime(p) for p in _sources()):
+    if not fresh([manifest], _sources()):
         return build()
     with open(manifest) as f:
         return json.load(f)

@@ -9,11 +9,38 @@ too (seen through the board): a mesh's UVs on it are ((x - x0) / (x1 - x0), 1 - 
 """
 import math
 import os
-
-from .kerise.cad import _kid, _kids, _sexp, _xy
+import re
 
 # A black solder mask, its copper a shade lighter under it, gold pads (ENIG), white silkscreen (KOGUMA's)
 COLOURS = dict(mask=(16, 16, 18), copper=(34, 34, 37), pad=(206, 168, 92), silk=(236, 236, 232), drill=(8, 8, 8))
+
+
+def parse(text):
+    """KiCad's S-expressions as nested lists of strings."""
+    stack = [[]]
+    for tok in re.findall(r'\(|\)|"(?:\\.|[^"\\])*"|[^\s()"]+', text):
+        if tok == '(':
+            stack.append([])
+        elif tok == ')':
+            node = stack.pop()
+            stack[-1].append(node)
+        else:
+            stack[-1].append(tok[1:-1] if tok[0] == '"' else tok)
+    return stack[0][0]
+
+
+def find(node, key):
+    """Its children of that name."""
+    return [c for c in node if isinstance(c, list) and c and c[0] == key]
+
+
+def one(node, key):
+    """Its first child of that name, or None."""
+    return next(iter(find(node, key)), None)
+
+
+def xy(node):
+    return float(node[1]), float(node[2])
 
 
 def rot(x, y, deg):
@@ -24,13 +51,13 @@ def rot(x, y, deg):
 
 def at(node):
     """Its (at x y [angle] [unlocked]): x, y, angle."""
-    a = [float(v) for v in _kid(node, 'at')[1:] if v != 'unlocked']
+    a = [float(v) for v in one(node, 'at')[1:] if v != 'unlocked']
     return a[0], a[1], (a[2] if len(a) > 2 else 0.0)
 
 
 def width(g):
-    s = _kid(g, 'stroke')
-    w = _kid(s, 'width') if s else _kid(g, 'width')
+    s = one(g, 'stroke')
+    w = one(s, 'width') if s else one(g, 'width')
     return float(w[1]) if w else 0.12
 
 
@@ -62,15 +89,15 @@ class Pcb:
     def board(self):
         if self._board is None:
             with open(self.path, encoding='utf-8') as f:
-                self._board = _sexp(f.read())
+                self._board = parse(f.read())
         return self._board
 
     def frame(self):
         """Its board's extent in KiCad (x0, y0, x1, y1) mm: its Edge.Cuts (above max_y)."""
         pts = []
         for g in self.board()[1:]:
-            if isinstance(g, list) and g[0] in ('gr_line', 'gr_arc') and _kid(g, 'layer')[1] == 'Edge.Cuts':
-                p = [_xy(_kid(g, k)) for k in ('start', 'mid', 'end') if _kid(g, k)]
+            if isinstance(g, list) and g[0] in ('gr_line', 'gr_arc') and one(g, 'layer')[1] == 'Edge.Cuts':
+                p = [xy(one(g, k)) for k in ('start', 'mid', 'end') if one(g, k)]
                 if self.max_y is None or max(y for _, y in p) < self.max_y:
                     pts += arc3(*p) if len(p) == 3 else p
         xs, ys = zip(*pts)
@@ -79,14 +106,14 @@ class Pcb:
     def footprints(self):
         """Its footprints (above max_y): (library name, reference, side 'F' or 'B', (x, y, rotation), node)."""
         out = []
-        for f in _kids(self.board(), 'footprint'):
+        for f in find(self.board(), 'footprint'):
             x, y, r = at(f)
             if self.max_y is not None and y > self.max_y:
                 continue
-            ref = next((p[2] for p in _kids(f, 'property') if p[1] == 'Reference'), '')
+            ref = next((p[2] for p in find(f, 'property') if p[1] == 'Reference'), '')
             if not ref:                                 # KiCad 6: its reference an fp_text
-                ref = next((t[2] for t in _kids(f, 'fp_text') if t[1] == 'reference'), '')
-            out.append((f[1], ref, _kid(f, 'layer')[1][0], (x, y, r), f))
+                ref = next((t[2] for t in find(f, 'fp_text') if t[1] == 'reference'), '')
+            out.append((f[1], ref, one(f, 'layer')[1][0], (x, y, r), f))
         return out
 
     @staticmethod
@@ -94,14 +121,14 @@ class Pcb:
         """A footprint's pads: (shape, (x, y) KiCad, rotation, (w, h), drill, layers)."""
         x, y, r = place
         out = []
-        for p in _kids(f, 'pad'):
+        for p in find(f, 'pad'):
             px, py, prot = at(p)
             dx, dy = rot(px, py, r)
-            drill = _kid(p, 'drill')
+            drill = one(p, 'drill')
             d = float(drill[1]) if drill and len(drill) > 1 and drill[1] != 'oval' else 0.0
-            size = _kid(p, 'size')
-            out.append((p[3], (x + dx, y + dy), prot if len([v for v in _kid(p, 'at') if v != 'unlocked']) > 3 else r,
-                        (float(size[1]), float(size[2])), d, _kid(p, 'layers')[1:]))
+            size = one(p, 'size')
+            out.append((p[3], (x + dx, y + dy), prot if len([v for v in one(p, 'at') if v != 'unlocked']) > 3 else r,
+                        (float(size[1]), float(size[2])), d, one(p, 'layers')[1:]))
         return out
 
     def silk(self, side, texts=True):
@@ -113,34 +140,34 @@ class Pcb:
         def shape(g, place):
             kind = g[0].split('_')[1]
             w = width(g)
-            fill = _kid(g, 'fill')
+            fill = one(g, 'fill')
             filled = fill is not None and fill[1] in ('yes', 'solid')
             if kind == 'line':
-                out.append(('seg', [place(_xy(_kid(g, 'start'))), place(_xy(_kid(g, 'end')))], w))
+                out.append(('seg', [place(xy(one(g, 'start'))), place(xy(one(g, 'end')))], w))
             elif kind == 'arc':
-                out.append(('seg', [place(p) for p in arc3(*(_xy(_kid(g, k)) for k in ('start', 'mid', 'end')))], w))
+                out.append(('seg', [place(p) for p in arc3(*(xy(one(g, k)) for k in ('start', 'mid', 'end')))], w))
             elif kind == 'circle':
-                c, e = place(_xy(_kid(g, 'center'))), place(_xy(_kid(g, 'end')))
+                c, e = place(xy(one(g, 'center'))), place(xy(one(g, 'end')))
                 out.append(('circle', c, math.dist(c, e), 0 if filled else w))
             elif kind == 'rect':
-                (ax, ay), (bx, by) = _xy(_kid(g, 'start')), _xy(_kid(g, 'end'))
+                (ax, ay), (bx, by) = xy(one(g, 'start')), xy(one(g, 'end'))
                 pts = [place(p) for p in ((ax, ay), (bx, ay), (bx, by), (ax, by), (ax, ay))]
                 out.append(('poly', pts) if filled else ('seg', pts, w))
             elif kind == 'poly':
-                pts = [place(_xy(p)) for p in _kids(_kid(g, 'pts'), 'xy')]
+                pts = [place(xy(p)) for p in find(one(g, 'pts'), 'xy')]
                 out.append(('poly', pts) if filled else ('seg', pts + pts[:1], w))
 
         def text(t, s, place):
-            if _kid(t, 'hide') or 'hide' in t or not s or s.startswith('${'):
+            if one(t, 'hide') or 'hide' in t or not s or s.startswith('${'):
                 return
             tx, ty, angle = at(t)
-            eff = _kid(t, 'effects')
-            h = float(_kid(_kid(eff, 'font'), 'size')[1])
-            j = _kid(eff, 'justify')
+            eff = one(t, 'effects')
+            h = float(one(one(eff, 'font'), 'size')[1])
+            j = one(eff, 'justify')
             out.append(('text', s, place((tx, ty)), angle, h, bool(j and 'mirror' in j)))
 
         for g in self.board()[1:]:
-            if not (isinstance(g, list) and _kid(g, 'layer') and _kid(g, 'layer')[1] == layer):
+            if not (isinstance(g, list) and one(g, 'layer') and one(g, 'layer')[1] == layer):
                 continue
             if g[0].startswith('gr_') and g[0] != 'gr_text':
                 shape(g, lambda p: p)
@@ -151,7 +178,7 @@ class Pcb:
                 dx, dy = rot(p[0], p[1], r)
                 return x + dx, y + dy
             for g in f[1:]:
-                if not isinstance(g, list) or not _kid(g, 'layer') or _kid(g, 'layer')[1] != layer:
+                if not isinstance(g, list) or not one(g, 'layer') or one(g, 'layer')[1] != layer:
                     continue
                 if g[0] in ('fp_line', 'fp_arc', 'fp_circle', 'fp_rect', 'fp_poly'):
                     shape(g, place)
@@ -173,7 +200,7 @@ class Pcb:
         def px(p):
             return (p[0] - x0) * k, (p[1] - y0) * k
 
-        vias = [(_xy(_kid(v, 'at')), float(_kid(v, 'size')[1]), float(_kid(v, 'drill')[1])) for v in _kids(b, 'via')]
+        vias = [(xy(one(v, 'at')), float(one(v, 'size')[1]), float(one(v, 'drill')[1])) for v in find(b, 'via')]
         for face, side in (('top', 'F'), ('bottom', 'B')):
             img = Image.new('RGB', size, c['mask'])
             d = ImageDraw.Draw(img)
@@ -190,13 +217,13 @@ class Pcb:
                 d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=colour)
 
             # its copper, under its mask
-            for z in _kids(b, 'zone'):
-                for fp in _kids(z, 'filled_polygon'):
-                    if _kid(fp, 'layer')[1] == f'{side}.Cu':
-                        d.polygon([px(_xy(p)) for p in _kids(_kid(fp, 'pts'), 'xy')], fill=c['copper'])
-            for s in _kids(b, 'segment'):
-                if _kid(s, 'layer')[1] == f'{side}.Cu':
-                    line([_xy(_kid(s, 'start')), _xy(_kid(s, 'end'))], float(_kid(s, 'width')[1]), c['copper'])
+            for z in find(b, 'zone'):
+                for fp in find(z, 'filled_polygon'):
+                    if one(fp, 'layer')[1] == f'{side}.Cu':
+                        d.polygon([px(xy(p)) for p in find(one(fp, 'pts'), 'xy')], fill=c['copper'])
+            for s in find(b, 'segment'):
+                if one(s, 'layer')[1] == f'{side}.Cu':
+                    line([xy(one(s, 'start')), xy(one(s, 'end'))], float(one(s, 'width')[1]), c['copper'])
             for centre, dia, _drill in vias:
                 disc(centre, dia / 2, c['copper'])
             # its pads, where its mask opens

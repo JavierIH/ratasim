@@ -11,7 +11,7 @@ import struct
 
 import numpy as np
 
-from ..made import alone
+from ..made import alone, fresh
 from . import config as G
 
 _DT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -224,7 +224,7 @@ def build(glb=G.CAD_GLB, out=G.CAD_MESHES):
 def ensure():
     """The meshes' directory, made first if they are missing or older than its GLB or this file."""
     m = os.path.join(G.CAD_MESHES, 'manifest.json')
-    if not os.path.exists(m) or os.path.getmtime(m) < max(os.path.getmtime(G.CAD_GLB), os.path.getmtime(__file__)):
+    if not fresh([m], [G.CAD_GLB, __file__]):
         build()
     return G.CAD_MESHES
 

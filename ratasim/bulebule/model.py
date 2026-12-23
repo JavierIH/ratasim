@@ -8,13 +8,13 @@ Collisions: the board's outline as a convex hull up to the battery, its four tir
 import json
 import math
 import os
-import struct
 
 import numpy as np
 
 from .. import config as RC
-from ..made import alone
 from ..hand import hand_xml
+from ..made import alone, fresh
+from ..meshes import write_stl
 from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia
 from . import config as B, parts, pcb
 
@@ -113,7 +113,7 @@ def tube(r_out, r_in, length, n=40):
 
 def gear(teeth, module, width):
     """A spur gear along x (its axis on y = z = 0): trapezoid teeth on its root circle."""
-    rp, ra, rf = module * teeth / 2, module * (teeth / 2 + 1), module * (teeth / 2 - 1.25)
+    ra, rf = module * (teeth / 2 + 1), module * (teeth / 2 - 1.25)
     prof = []
     for k in range(teeth):
         t = 2 * math.pi * k / teeth
@@ -307,7 +307,7 @@ def build():
     manifest = []
     for k, ((body, rgb), items) in enumerate(sorted(groups.items())):
         f = f'{body}_{k:02d}.stl'
-        _write_stl(os.path.join(OUT, f), np.concatenate(items))
+        write_stl(os.path.join(OUT, f), np.concatenate(items))
         manifest.append({'file': f, 'body': body, 'rgba': [round(c / 255, 3) for c in rgb] + [1]})
     for name, tex in (('pcb_top', 'top.png'), ('pcb_bottom', 'bottom.png')):
         manifest.append({'file': name + '.obj', 'body': 'chassis', 'rgba': [1, 1, 1, 1], 'texture': tex})
@@ -317,20 +317,11 @@ def build():
     return OUT
 
 
-def _write_stl(path, tris):
-    tris = np.asarray(tris, np.float32).reshape(-1, 3, 3)
-    rec = np.zeros(len(tris), dtype=np.dtype([('n', '<3f4'), ('v', '<9f4'), ('a', '<u2')]))
-    rec['v'] = tris.reshape(-1, 9)
-    with open(path, 'wb') as fh:
-        fh.write(b'\0' * 80 + struct.pack('<I', len(tris)) + rec.tobytes())
-
-
 @alone(B.BUILD)
 def _manifest():
     """Its meshes, made first if they are missing or older than this file, parts.py, pcb.py or config.py."""
     m = os.path.join(OUT, 'manifest.json')
-    if not os.path.exists(m) or os.path.getmtime(m) < max(os.path.getmtime(f.__file__) for f in (parts, pcb, B)) or \
-            os.path.getmtime(m) < os.path.getmtime(__file__):
+    if not fresh([m], [__file__, parts.__file__, pcb.__file__, B.__file__]):
         build()
     return json.load(open(m))
 

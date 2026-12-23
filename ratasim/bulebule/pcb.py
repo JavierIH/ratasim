@@ -12,6 +12,7 @@ import os
 import numpy as np
 
 from ..made import fetch
+from ..meshes import write_board
 from . import config as B
 
 LAYOUT_URL = ('https://raw.githubusercontent.com/Bulebots/20180216-bulebule-making-of-presentation/master/'
@@ -54,30 +55,6 @@ def outline():
     pts = [(0.0, TAB_BOTTOM)] + right + dome[1:]
     left = [(-x, y) for x, y in reversed(pts[1:-1])]
     return _drop_collinear(pts + left)
-
-
-def _triangulate(poly):
-    """Ear clipping (the outline is simple, counter-clockwise, without collinear points): index triples."""
-    p = np.array(poly)
-
-    def area(a, b, c):
-        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    idx = list(range(len(poly)))
-    tris = []
-    while len(idx) > 3:
-        for k in range(len(idx)):
-            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
-            if area(p[i0], p[i1], p[i2]) <= 1e-9:
-                continue
-            if any(area(p[i0], p[i1], p[j]) >= 0 and area(p[i1], p[i2], p[j]) >= 0 and area(p[i2], p[i0], p[j]) >= 0
-                   for j in idx if j not in (i0, i1, i2)):
-                continue
-            tris.append((i0, i1, i2))
-            idx.pop(k)
-            break
-        else:
-            raise ValueError('no ear: the outline is not simple')
-    return tris + [tuple(idx)]
 
 
 def _drop_collinear(poly):
@@ -125,29 +102,12 @@ def textures(img, out):
 def meshes(out):
     """pcb_top.obj, pcb_bottom.obj (with UVs on the textures), pcb_side.obj, in the robot frame (mm)."""
     poly = outline()
-    tris = _triangulate(poly)
     x0, y0, x1, y1 = CROP
 
-    def uv(x, y):
+    def uv(x, y, face):
         px, py = to_px(x, y)
         return (px - x0) / (x1 - x0), 1 - (py - y0) / (y1 - y0)
-    for name, z, flip in (('pcb_top.obj', B.PCB_TOP, False), ('pcb_bottom.obj', B.PCB_BOTTOM, True)):
-        with open(os.path.join(out, name), 'w') as f:
-            for x, y in poly:
-                f.write(f'v {x:.4f} {y:.4f} {z:.4f}\n')
-            for x, y in poly:
-                f.write('vt %.5f %.5f\n' % uv(x, y))
-            for t in tris:
-                a, b, c = (i + 1 for i in (t[::-1] if flip else t))
-                f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
-    with open(os.path.join(out, 'pcb_side.obj'), 'w') as f:
-        n = len(poly)
-        for x, y in poly:
-            f.write(f'v {x:.4f} {y:.4f} {B.PCB_TOP:.4f}\nv {x:.4f} {y:.4f} {B.PCB_BOTTOM:.4f}\n')
-        for i in range(n):
-            j = (i + 1) % n
-            t0, b0, t1, b1 = 2 * i + 1, 2 * i + 2, 2 * j + 1, 2 * j + 2
-            f.write(f'f {t0} {b0} {b1}\nf {t0} {b1} {t1}\n')
+    write_board(os.path.join(out, 'pcb_'), poly, B.PCB_TOP, B.PCB_BOTTOM, uv)
 
 
 def build(out):

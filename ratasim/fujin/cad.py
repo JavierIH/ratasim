@@ -1,6 +1,6 @@
 """Fujin's meshes from its STEP (boards/Fujin_V1/Fujin_Body_Full.step in its repository: its board with every
-component and its mechanics): every part where the STEP puts it, tessellated with gmsh (as ZoroBot3's: zorobot/cad.py)
-and merged per moving body and colour, in the robot frame (mm: x right, y forward, z up, origin on the axle between
+component and its mechanics): every part where the STEP puts it, tessellated with gmsh (ratasim/meshes.py) and
+merged per moving body and colour, in the robot frame (mm: x right, y forward, z up, origin on the axle between
 the wheels, found from the two tyres). Its board's two faces textured with its team's photos of them (board.py: its
 art, printed in colour, is in none of its files); the black printed caps its IR sensors wear in its photos (not in its
 STEP) made here, round each emitter and phototransistor pair.
@@ -20,7 +20,8 @@ import sys
 
 import numpy as np
 
-from ..made import alone
+from ..made import alone, fresh
+from ..meshes import gmsh_model, merged, solid, step_parts, write_flat_faces
 from . import board as B
 from . import config as F
 
@@ -46,7 +47,7 @@ PART_RGB = (                        # name contains: colour
     ((TYRE,), TYRE_RGB),
     (('spur_gear',), (236, 236, 230)),               # white
     (('MM_8523_motor',), (40, 40, 44)),               # its coreless motors' black cans
-    (('SKF_', 'Cylinder'), METAL_RGB),               # the wheels' bearings, its pin header
+    (('SKF_', 'Cylinder', 'screw'), METAL_RGB),      # the wheels' bearings, its pin header, its screws
     (('cap0603',), (160, 125, 85)),
     (('SW3dPS-0603', 'CircuitWorks-SOT-223', 'b3u-1000p'), (25, 25, 25)),
     (('ws2812B',), (240, 240, 232)),
@@ -96,8 +97,6 @@ def caps(parts):
     """The caps' triangles (robot frame, mm): for each sensor (config.IR_SENSORS: its emitter's centre and axis), the
     parts lying by its emitter (their centres within 8 mm of it, 2 to 5 mm over the board), its phototransistor the
     biggest of them besides the emitter."""
-    import gmsh
-    from ..zorobot.cad import outward
     top = F.PCB_BOTTOM_MM + 1.5
     out = []
     for _, (x, y), deg in F.IR_SENSORS.values():
@@ -114,33 +113,18 @@ def caps(parts):
         front = max(float(((v[:, :2] - (x, y)) @ a).max()) for _, _, v in near)
         z = emitter[1][2]
         lobes = ((0.0, CAP_HOLES_MM[0]), (float((pt[1][:2] - (x, y)) @ side), CAP_HOLES_MM[1]))
-        gmsh.initialize()
-        gmsh.option.setNumber('General.Terminal', 0)
-        occ = gmsh.model.occ
         y0 = front - CAP_LEN_MM                     # local: x right, y along its axis from the emitter, z up
-        solid = [(3, occ.addCylinder(u, y0, z, 0, CAP_LEN_MM, 0, CAP_RADIUS_MM)) for u, _ in lobes]
         lo, hi = min(u for u, _ in lobes), max(u for u, _ in lobes)
-        solid += [(3, occ.addBox(lo, y0, top, hi - lo, CAP_LEN_MM, z + CAP_RADIUS_MM - top)),
-                  (3, occ.addBox(lo - CAP_RADIUS_MM, y0, top, hi - lo + 2 * CAP_RADIUS_MM, CAP_LEN_MM, z - top))]
-        body, _ = occ.fuse(solid[:1], solid[1:])
-        cut = [(3, occ.addCylinder(u, y0 - 1, z, 0, CAP_LEN_MM + 2, 0, r)) for u, r in lobes]
-        cut.append((3, occ.addBox(lo - 10, y0 - 1, top - 10, hi - lo + 20, CAP_LEN_MM + 2, 10)))
-        body, _ = occ.cut(body, cut)
-        occ.synchronize()
-        gmsh.option.setNumber('Mesh.MeshSizeMax', 1.0)
-        gmsh.option.setNumber('Mesh.MeshSizeFromCurvature', 16)
-        gmsh.model.mesh.generate(2)
-        tags, xyz, _ = gmsh.model.mesh.getNodes()
-        index = np.zeros(int(tags.max()) + 1, int)
-        index[tags.astype(int)] = np.arange(len(tags))
-        xyz = xyz.reshape(-1, 3)
-        faces = []
-        for d, v in body:
-            for _, s in gmsh.model.getBoundary([(d, v)], oriented=False):
-                types, _, nodes = gmsh.model.mesh.getElements(2, abs(s))
-                faces += [index[nd.astype(int).reshape(-1, 3)] for ty, nd in zip(types, nodes) if ty == 2]
-        gmsh.finalize()
-        t = np.concatenate(outward(faces, xyz))
+        with gmsh_model() as gmsh:
+            occ = gmsh.model.occ
+            block = [(3, occ.addCylinder(u, y0, z, 0, CAP_LEN_MM, 0, CAP_RADIUS_MM)) for u, _ in lobes]
+            block += [(3, occ.addBox(lo, y0, top, hi - lo, CAP_LEN_MM, z + CAP_RADIUS_MM - top)),
+                      (3, occ.addBox(lo - CAP_RADIUS_MM, y0, top, hi - lo + 2 * CAP_RADIUS_MM, CAP_LEN_MM, z - top))]
+            body, _ = occ.fuse(block[:1], block[1:])
+            cut = [(3, occ.addCylinder(u, y0 - 1, z, 0, CAP_LEN_MM + 2, 0, r)) for u, r in lobes]
+            cut.append((3, occ.addBox(lo - 10, y0 - 1, top - 10, hi - lo + 20, CAP_LEN_MM + 2, 10)))
+            body, _ = occ.cut(body, cut)
+            t = solid(gmsh, (0, 1.0), 16, body)
         xy = (x, y) + t[..., :1] * side + t[..., 1:2] * a
         out.append(np.concatenate([xy, t[..., 2:]], axis=-1))
     return np.concatenate(out)
@@ -149,25 +133,12 @@ def caps(parts):
 def board_faces(tris, out):
     """The board's triangles: its top and bottom faces written as board_top.obj and board_bottom.obj, UVs on their
     textures (board.py); the rest (its edges, its holes' walls) returned."""
-    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
-    n = n[:, 2] / np.linalg.norm(n, axis=1)
-    z0, z1 = tris[..., 2].min(), tris[..., 2].max()
-    faces = {'top': (n > 0.99) & (np.abs(tris[..., 2] - z1).max(1) < 0.01),
-             'bottom': (n < -0.99) & (np.abs(tris[..., 2] - z0).max(1) < 0.01)}
-    for face, m in faces.items():
-        v, idx = np.unique(tris[m].reshape(-1, 3).round(4), axis=0, return_inverse=True)
-        idx = idx.reshape(-1, 3) + 1
-        with open(os.path.join(out, f'board_{face}.obj'), 'w') as f:
-            f.write(''.join(f'v {a:.4f} {b:.4f} {c:.4f}\n' for a, b, c in v))
-            f.write(''.join(f'vt {u:.5f} {w:.5f}\n' for u, w in B.uv(v[:, :2])))
-            f.write(''.join(f'f {a}/{a} {b}/{b} {c}/{c}\n' for a, b, c in idx))
-    return tris[~(faces['top'] | faces['bottom'])]
+    return write_flat_faces(os.path.join(out, 'board_'), tris, lambda v: B.uv(v[:, :2]))
 
 
 def build(step=F.CAD_STEP, out=F.CAD_MESHES):
-    from ..zorobot.cad import tessellate, write_stl
     B.download()
-    parts = tessellate(step)
+    parts = step_parts(step)
     tyres = [t.reshape(-1, 3) for n, _, t in parts if TYRE in n]
     if len(tyres) != 2:
         raise SystemExit(f'Fujin: expected two tyres ({TYRE}) in its STEP, found {len(tyres)}')
@@ -193,11 +164,7 @@ def build(step=F.CAD_STEP, out=F.CAD_MESHES):
         groups.setdefault((body(name, t), rgb), []).append((name, t))
     parts = [(n, rgb, t - axle) for n, rgb, t in parts]
     groups.setdefault(('chassis', PRINTED_RGB), []).append(('IR sensors\' caps', caps(parts)))
-    for i, ((b, rgb), items) in enumerate(sorted(groups.items())):
-        f = f'{b}_{i:02d}.stl'
-        write_stl(os.path.join(out, f), np.concatenate([t for _, t in items]))
-        manifest.append({'file': f, 'body': b, 'rgba': [round(c / 255, 3) for c in rgb] + [1],
-                         'parts': sorted({n.split('/')[-1] for n, _ in items})})
+    manifest += merged(groups, out)
     json.dump(manifest, open(os.path.join(out, 'manifest.json'), 'w'), indent=1)
     print(f'{len(parts)} parts, {sum(len(t) for *_, t in parts)} triangles, {len(manifest)} meshes in {out}')
     return out
@@ -208,15 +175,10 @@ def ensure(step=F.CAD_STEP, out=F.CAD_MESHES):
     """The meshes' directory, built first if they are missing or older than the STEP, this file (its colours, its
     caps) or board.py (its textures)."""
     m = os.path.join(out, 'manifest.json')
-    if os.path.exists(m) and os.path.getmtime(m) >= max(os.path.getmtime(__file__), os.path.getmtime(B.__file__)) and \
-            (not os.path.exists(step) or os.path.getmtime(m) >= os.path.getmtime(step)):
+    if fresh([m], [__file__, B.__file__, step]):
         return out
     if not os.path.exists(step):
         raise SystemExit(f'Fujin: its STEP is missing ({step}): git submodule update --init external/fujin')
-    try:
-        import gmsh     # noqa: F401
-    except ImportError:
-        raise SystemExit('Fujin: gmsh is needed to make its meshes from its STEP (pip install -e .[cad]).')
     print('Fujin: its meshes from its STEP (once, about two minutes)', flush=True)
     build(step, out)
     return out

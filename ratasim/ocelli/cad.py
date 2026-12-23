@@ -16,7 +16,8 @@ import sys
 
 import numpy as np
 
-from ..made import alone
+from ..made import alone, fresh
+from ..meshes import triangulate, write_faces, write_stl
 from . import config as O
 
 MESHES = os.path.join(O.BUILD, 'meshes')
@@ -46,9 +47,8 @@ def outline():
 
 
 def _extrude(poly, z0, z1, top=True):
-    from ..ukmarsbot.model import _triangulate
     tris = []
-    for a, b, c in _triangulate(poly):
+    for a, b, c in triangulate(poly):
         if top:
             tris.append([(*poly[a], z1), (*poly[b], z1), (*poly[c], z1)])
         tris.append([(*poly[a], z0), (*poly[c], z0), (*poly[b], z0)])
@@ -88,23 +88,17 @@ def board_top(out):
     """pcb_top.png, its top face from its KiCad file, and pcb_top.obj, that face (its outline at its top) with UVs on
     it; its manifest's entry."""
     from ..kicad_pcb import Pcb
-    from ..ukmarsbot.model import _triangulate
     fx0, fy0, fx1, fy1 = Pcb(O.KICAD_PCB, px_mm=PCB_PX_MM, colours=PCB_COLOURS).textures(out, 'pcb')
     poly = outline()
-    with open(os.path.join(out, 'pcb_top.obj'), 'w') as f:
-        for x, y in poly:
-            f.write(f'v {x:.4f} {y:.4f} {O.BOARD_TOP_MM:.4f}\n')
-        for x, y in poly:                   # KiCad's x along our y, its y along our x (config.to_robot)
-            kx, ky = y + O.ORIGIN_KICAD[0], x + O.ORIGIN_KICAD[1]
-            f.write(f'vt {(kx - fx0) / (fx1 - fx0):.5f} {1 - (ky - fy0) / (fy1 - fy0):.5f}\n')
-        for t in _triangulate(poly):
-            a, b, c = (i + 1 for i in t)
-            f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
+    uvs = []
+    for x, y in poly:                       # KiCad's x along our y, its y along our x (config.to_robot)
+        kx, ky = y + O.ORIGIN_KICAD[0], x + O.ORIGIN_KICAD[1]
+        uvs.append(((kx - fx0) / (fx1 - fx0), 1 - (ky - fy0) / (fy1 - fy0)))
+    write_faces(os.path.join(out, 'pcb_top.obj'), [(x, y, O.BOARD_TOP_MM) for x, y in poly], triangulate(poly), uvs)
     return {'file': 'pcb_top.obj', 'rgba': [1, 1, 1, 1], 'parts': ['board top'], 'texture': 'pcb_top.png'}
 
 
 def build(out=MESHES):
-    from ..zorobot.cad import write_stl
     groups = {BOARD_RGB: [('board', _extrude(outline(), O.BOARD_Z_MM, O.BOARD_TOP_MM, top=False))]}
     for ref, name, rgb, t in parts():
         groups.setdefault(rgb, []).append((f'{ref} {name}', t))
@@ -127,13 +121,7 @@ def ensure(out=MESHES):
     m = os.path.join(out, 'manifest.json')
     from .. import kicad_pcb
     sources = [__file__, O.__file__, O.KICAD_PCB, kicad_pcb.__file__]
-    if os.path.exists(m) and os.path.getmtime(m) >= max(map(os.path.getmtime, sources)):
-        return out
-    try:
-        import gmsh     # noqa: F401
-    except ImportError:
-        raise SystemExit('Ocelli: gmsh is needed to make its parts from their 3D models (pip install -e .[cad]).')
-    return build(out)
+    return out if fresh([m], sources) else build(out)
 
 
 if __name__ == '__main__':

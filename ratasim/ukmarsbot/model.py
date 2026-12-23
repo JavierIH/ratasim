@@ -36,36 +36,6 @@ def boards():
 
 
 # ---- geometry ----------------------------------------------------------------------------------------------------
-def _triangulate(poly):
-    """Ear clipping of a simple counter-clockwise polygon: index triangles."""
-    idx = list(range(len(poly)))
-    tris = []
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    def inside(p, a, b, c):
-        return cross(a, b, p) >= 0 and cross(b, c, p) >= 0 and cross(c, a, p) >= 0
-    guard = 0
-    while len(idx) > 3 and guard < 10000:
-        guard += 1
-        for k in range(len(idx)):
-            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
-            a, b, c = poly[i0], poly[i1], poly[i2]
-            if cross(a, b, c) <= 1e-9:
-                continue
-            if any(inside(poly[j], a, b, c) for j in idx if j not in (i0, i1, i2)):
-                continue
-            tris.append((i0, i1, i2))
-            idx.pop(k)
-            break
-        else:
-            break
-    if len(idx) == 3:
-        tris.append(tuple(idx))
-    return tris
-
-
 def _box(lo, hi, rgba):
     c = [(a + b) / 2 * MM for a, b in zip(lo, hi)]
     s = [abs(b - a) / 2 * MM for a, b in zip(lo, hi)]

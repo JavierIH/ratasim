@@ -18,8 +18,7 @@ import os
 
 import numpy as np
 
-from ..kerise.cad import _kid, _kids
-from ..kicad_pcb import Pcb, at as _at
+from ..kicad_pcb import Pcb, at as _at, find, one
 from . import config as K
 
 PCB = os.path.join(K.KOGUMA_DIR, 'hardware', 'ecad', 'KOGUMA-CHAN.MkII_v2.kicad_pcb')
@@ -135,9 +134,9 @@ def _local_pads(f):
     """A footprint's pads in its own frame: ((x, y), (w, h) along its x and y)."""
     _x, _y, rot = _at(f)
     out = []
-    for p in _kids(f, 'pad'):
+    for p in find(f, 'pad'):
         px, py, prot = _at(p)
-        size = _kid(p, 'size')
+        size = one(p, 'size')
         w, h = float(size[1]), float(size[2])
         if round((prot - rot) / 90) % 2:
             w, h = h, w

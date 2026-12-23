@@ -7,6 +7,7 @@ import os
 import numpy as np
 
 from ..made import fetch, whole
+from ..meshes import gmsh_model, tessellate as mesh
 from . import config as B
 
 KICAD = 'https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/master/'
@@ -41,34 +42,12 @@ CACHE = os.path.join(B.BUILD, 'parts')
 
 def tessellate(step):
     """[(rgb, triangles)] of a STEP, by its faces' colours (KiCad's models colour faces, not volumes)."""
-    import gmsh
-    from ..zorobot.cad import outward
-    gmsh.initialize()
-    gmsh.option.setNumber('General.Terminal', 0)
-    gmsh.option.setString('Geometry.OCCTargetUnit', 'MM')
-    gmsh.option.setNumber('Geometry.OCCImportLabels', 1)
-    gmsh.model.occ.importShapes(step)
-    gmsh.model.occ.synchronize()
-    gmsh.option.setNumber('Mesh.MeshSizeMin', 0.05)
-    gmsh.option.setNumber('Mesh.MeshSizeMax', 1.5)
-    gmsh.option.setNumber('Mesh.MeshSizeFromCurvature', 10)
-    gmsh.model.mesh.generate(2)
-    tags, xyz, _ = gmsh.model.mesh.getNodes()
-    index = np.zeros(int(tags.max()) + 1, int)
-    index[tags.astype(int)] = np.arange(len(tags))
-    xyz = xyz.reshape(-1, 3)
     by_colour = {}
-    for d, v in gmsh.model.getEntities(3):
-        faces, colours = [], []
-        for _, sface in gmsh.model.getBoundary([(d, v)], oriented=False):
-            types, _, nodes = gmsh.model.mesh.getElements(2, abs(sface))
-            for ty, nd in zip(types, nodes):
-                if ty == 2:
-                    faces.append(index[nd.astype(int).reshape(-1, 3)])
-                    colours.append(gmsh.model.getColor(2, abs(sface))[:3])
-        for tris, rgb in zip(outward(faces, xyz), colours):
-            by_colour.setdefault(rgb, []).append(tris)
-    gmsh.finalize()
+    with gmsh_model(step) as gmsh:
+        points, volumes = mesh(gmsh, (0.05, 1.5), 10)
+        for _, faces in volumes:
+            for s, f in faces:
+                by_colour.setdefault(gmsh.model.getColor(2, s)[:3], []).append(points[f])
     return [(rgb, np.concatenate(t)) for rgb, t in by_colour.items()]
 
 

@@ -12,32 +12,10 @@ A footprint's local point (u, v), at (x, y) rotated by a (degrees, counter-clock
 are already mirrored).
 """
 import math
-import re
+
+from ..kicad_pcb import find, one, parse
 
 ORIGIN = (105.0, 105.0)
-
-
-def parse(text):
-    """An S-expression as nested lists of strings."""
-    stack = [[]]
-    for tok in re.findall(r'\(|\)|"(?:\\.|[^"\\])*"|[^\s()"]+', text):
-        if tok == '(':
-            stack.append([])
-        elif tok == ')':
-            node = stack.pop()
-            stack[-1].append(node)
-        else:
-            stack[-1].append(tok[1:-1] if tok[0] == '"' else tok)
-    return stack[0][0]
-
-
-def find(node, key):
-    return [c for c in node if isinstance(c, list) and c and c[0] == key]
-
-
-def one(node, key):
-    found = find(node, key)
-    return found[0] if found else None
 
 
 def to_robot(kx, ky):

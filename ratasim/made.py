@@ -48,6 +48,12 @@ def whole(path, mode='wb'):
             os.unlink(part)
 
 
+def fresh(made, sources):
+    """Are the files made there, none older than what it comes from (a missing source does not count)?"""
+    return all(map(os.path.exists, made)) and \
+        min(map(os.path.getmtime, made)) >= max(map(os.path.getmtime, filter(os.path.exists, sources)))
+
+
 def fetch(url, path, timeout=60):
     """The file at url to path, whole."""
     import urllib.request

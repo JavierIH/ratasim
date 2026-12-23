@@ -1,5 +1,5 @@
 """KOGUMA's meshes from its STEP (hardware/KOGUMA.Mk3.step in its repository: its Fusion 360 assembly, every part
-where it is), tessellated with gmsh (as ZoroBot3's: zorobot/cad.py) and merged per moving body and colour, in the
+where it is), tessellated with gmsh (ratasim/meshes.py) and merged per moving body and colour, in the
 robot frame (mm: x right, y forward, z up, origin on the axle between its tyres). Its colours are its photo's (its
 maker's: KOGUMA-CHAN. Mk3), not its STEP's: its carbon fibre bottom plate (its two faces textured with a 2/2 twill
 weave, drawn here), its board's faces and parts from its KiCad board (board(): pcb.py), its printed parts black
@@ -27,7 +27,8 @@ import sys
 
 import numpy as np
 
-from ..made import alone
+from ..made import alone, fresh
+from ..meshes import gmsh_model, merged, solid, step_parts, write_faces, write_flat_faces
 from . import config as K
 
 TYRE = ('コンポーネント1', 'Component1')
@@ -133,20 +134,7 @@ def carbon_texture(path):
 def plate_faces(tris, out, prefix='plate', uv=None):
     """A plate's top and bottom faces as OBJ files (OUT/PREFIX_top.obj, PREFIX_bottom.obj), their UVs by uv (from
     their vertices, mm: by default on the weave's tile, which MuJoCo repeats); the rest of it (its edges) returned."""
-    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
-    n = n[:, 2] / np.linalg.norm(n, axis=1)
-    z0, z1 = tris[..., 2].min(), tris[..., 2].max()
-    faces = {'top': (n > 0.99) & (np.abs(tris[..., 2] - z1).max(1) < 0.01),
-             'bottom': (n < -0.99) & (np.abs(tris[..., 2] - z0).max(1) < 0.01)}
-    for face, m in faces.items():
-        v, idx = np.unique(tris[m].reshape(-1, 3).round(4), axis=0, return_inverse=True)
-        idx = idx.reshape(-1, 3) + 1
-        uvs = v[:, :2] / (4 * TOW_MM) if uv is None else uv(v)
-        with open(os.path.join(out, f'{prefix}_{face}.obj'), 'w') as f:
-            f.write(''.join(f'v {a:.4f} {b:.4f} {c:.4f}\n' for a, b, c in v))
-            f.write(''.join(f'vt {a:.5f} {b:.5f}\n' for a, b in uvs))
-            f.write(''.join(f'f {a}/{a} {b}/{b} {c}/{c}\n' for a, b, c in idx))
-    return tris[~(faces['top'] | faces['bottom'])]
+    return write_flat_faces(os.path.join(out, f'{prefix}_'), tris, uv or (lambda v: v[:, :2] / (4 * TOW_MM)))
 
 
 def board(tris, out):
@@ -180,38 +168,14 @@ def board(tris, out):
         c = robot(mcu[None])[0][::-1]           # its corners from its pin 1's, in order
         uvs = ((0, 1), (1, 1), (1, 0), (0, 0))
         n = np.cross(c[1] - c[0], c[2] - c[0])[2]
-        faces = ((1, 2, 3), (1, 3, 4)) if n > 0 else ((1, 3, 2), (1, 4, 3))
-        with open(os.path.join(out, 'mcu_top.obj'), 'w') as f:
-            f.write(''.join(f'v {a:.4f} {b:.4f} {z:.4f}\n' for a, b, z in c))
-            f.write(''.join(f'vt {a} {b}\n' for a, b in uvs))
-            f.write(''.join(f'f {a}/{a} {b}/{b} {c_}/{c_}\n' for a, b, c_ in faces))
+        faces = ((0, 1, 2), (0, 2, 3)) if n > 0 else ((0, 2, 1), (0, 3, 2))
+        write_faces(os.path.join(out, 'mcu_top.obj'), c, faces, uvs)
         entries.append({'file': 'mcu_top.obj', 'body': 'chassis', 'rgba': [1, 1, 1, 1], 'parts': ['STM32F446RET6'],
                         'texture': 'mcu_top.png'})
     return entries, groups
 
 
-def _occ_triangles(volumes, size=(0.1, 1.0), curvature=24):
-    """The surface triangles (mm) of these OCC volumes of the current gmsh model, outward: their elements from
-    size[0] to size[1] mm, curvature of them a circle."""
-    import gmsh
-    from ..zorobot.cad import outward
-    gmsh.model.occ.synchronize()
-    gmsh.option.setNumber('Mesh.MeshSizeMin', size[0])
-    gmsh.option.setNumber('Mesh.MeshSizeMax', size[1])
-    gmsh.option.setNumber('Mesh.MeshSizeFromCurvature', curvature)
-    gmsh.model.mesh.generate(2)
-    tags, xyz, _ = gmsh.model.mesh.getNodes()
-    index = np.zeros(int(tags.max()) + 1, int)
-    index[tags.astype(int)] = np.arange(len(tags))
-    xyz = xyz.reshape(-1, 3)
-    out = []
-    for d, v in volumes:
-        faces = []
-        for _, s in gmsh.model.getBoundary([(d, v)], oriented=False):
-            types, _, nodes = gmsh.model.mesh.getElements(2, abs(s))
-            faces += [index[nd.astype(int).reshape(-1, 3)] for ty, nd in zip(types, nodes) if ty == 2]
-        out += outward(faces, xyz)
-    return np.concatenate(out)
+FINE = (0.1, 1.0), 24            # its small round parts' triangles (mm), and how many round a circle
 
 
 def rim():
@@ -222,66 +186,57 @@ def rim():
     pairs, the two of a pair close and nearly parallel (side by side at the disc, a little apart at the lip); each
     spoke curved (the dish's concave profile), narrower at the hub, its top edges chamfered. The right one in the
     robot frame (mm, from the axle's middle); the left one is its mirror."""
-    import gmsh
     x_in, x_out = RIM_X_MM
-    gmsh.initialize()
-    gmsh.option.setNumber('General.Terminal', 0)
-    occ = gmsh.model.occ
+    with gmsh_model() as gmsh:
+        occ = gmsh.model.occ
 
-    def tube(x0, x1, r0, r1):
-        return occ.cut([(3, occ.addCylinder(x0, 0, 0, x1 - x0, 0, 0, r1))],
-                       [(3, occ.addCylinder(x0 - 1, 0, 0, x1 - x0 + 2, 0, 0, r0))])[0]
+        def tube(x0, x1, r0, r1):
+            return occ.cut([(3, occ.addCylinder(x0, 0, 0, x1 - x0, 0, 0, r1))],
+                           [(3, occ.addCylinder(x0 - 1, 0, 0, x1 - x0 + 2, 0, 0, r0))])[0]
 
-    def section(x, r, a, half_w, depth):
-        """A spoke's section at radius r, angle a: half_w across it, depth along the axle (its top at x), its top
-        edges chamfered."""
-        c, s = math.cos(a), math.sin(a)
-        ch = min(0.3, half_w * 0.6)
-        local = ((x - depth, -half_w), (x - depth, half_w), (x - ch, half_w), (x, half_w - ch),
-                 (x, -half_w + ch), (x - ch, -half_w))
-        pts = [occ.addPoint(px, r * c - w * s, r * s + w * c) for px, w in local]
-        return occ.addWire([occ.addLine(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))])
+        def section(x, r, a, half_w, depth):
+            """A spoke's section at radius r, angle a: half_w across it, depth along the axle (its top at x), its top
+            edges chamfered."""
+            c, s = math.cos(a), math.sin(a)
+            ch = min(0.3, half_w * 0.6)
+            local = ((x - depth, -half_w), (x - depth, half_w), (x - ch, half_w), (x, half_w - ch),
+                     (x, -half_w + ch), (x - ch, -half_w))
+            pts = [occ.addPoint(px, r * c - w * s, r * s + w * c) for px, w in local]
+            return occ.addWire([occ.addLine(pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts))])
 
-    lip = x_out - 0.1
-    solids = tube(x_in, lip - 1.0, 9.7, 10.9)                       # its barrel, under its tyre
-    solids += tube(lip - 1.4, lip - 0.55, 9.5, 11.3)                # its lip
-    solids += [(3, occ.addTorus(lip - 0.55, 0, 0, 10.4, 0.55, zAxis=[1, 0, 0]))]   # its lip's rounded edge
-    solids += tube(x_in, x_in + 0.6, 3.3, 10.9)                     # its back wall
-    hub_x = x_out - 3.4                                             # its hub disc's face
-    solids += tube(hub_x - 0.9, hub_x, 3.3, 5.5)                    # its hub disc
-    solids += tube(hub_x - 0.9, hub_x + 0.8, 3.3, 4.3)              # its raised ring
-    pitch = 2 * math.pi / RIM_SPOKES
-    for k in range(RIM_SPOKES):
-        pair, side = divmod(k, 2)
-        sign = 1 if side else -1
-        centre = 2 * pitch * pair
-        # (radius, its top's x, its angle off the pair's middle: its middle line PAIR_MM[i] off the pair's, half
-        # its width)
-        stations = ((5.0, hub_x + 0.05, sign * RIM_PAIR_MM[0] / 5.0, 0.52),
-                    (7.6, hub_x + 1.55, sign * RIM_PAIR_MM[1] / 7.6, 0.55),
-                    (9.9, lip - 0.75, sign * RIM_PAIR_MM[2] / 9.9, 0.6))
-        wires = [section(x, r, centre + a, w, 1.25) for r, x, a, w in stations]
-        solids += [e for e in occ.addThruSections(wires, makeSolid=True, makeRuled=False) if e[0] == 3]
-    whole, _ = occ.fuse(solids[:1], solids[1:])
-    t = _occ_triangles(whole)
-    gmsh.finalize()
-    return t
+        lip = x_out - 0.1
+        solids = tube(x_in, lip - 1.0, 9.7, 10.9)                       # its barrel, under its tyre
+        solids += tube(lip - 1.4, lip - 0.55, 9.5, 11.3)                # its lip
+        solids += [(3, occ.addTorus(lip - 0.55, 0, 0, 10.4, 0.55, zAxis=[1, 0, 0]))]   # its lip's rounded edge
+        solids += tube(x_in, x_in + 0.6, 3.3, 10.9)                     # its back wall
+        hub_x = x_out - 3.4                                             # its hub disc's face
+        solids += tube(hub_x - 0.9, hub_x, 3.3, 5.5)                    # its hub disc
+        solids += tube(hub_x - 0.9, hub_x + 0.8, 3.3, 4.3)              # its raised ring
+        pitch = 2 * math.pi / RIM_SPOKES
+        for k in range(RIM_SPOKES):
+            pair, side = divmod(k, 2)
+            sign = 1 if side else -1
+            centre = 2 * pitch * pair
+            # (radius, its top's x, its angle off the pair's middle: its middle line PAIR_MM[i] off the pair's, half
+            # its width)
+            stations = ((5.0, hub_x + 0.05, sign * RIM_PAIR_MM[0] / 5.0, 0.52),
+                        (7.6, hub_x + 1.55, sign * RIM_PAIR_MM[1] / 7.6, 0.55),
+                        (9.9, lip - 0.75, sign * RIM_PAIR_MM[2] / 9.9, 0.6))
+            wires = [section(x, r, centre + a, w, 1.25) for r, x, a, w in stations]
+            solids += [e for e in occ.addThruSections(wires, makeSolid=True, makeRuled=False) if e[0] == 3]
+        whole, _ = occ.fuse(solids[:1], solids[1:])
+        return solid(gmsh, *FINE, whole)
 
 
 def _rounded_box(lo, hi, radius):
     """A box from lo to hi (mm) with every edge rounded to radius: its triangles."""
-    import gmsh
-    gmsh.initialize()
-    gmsh.option.setNumber('General.Terminal', 0)
-    occ = gmsh.model.occ
-    box = occ.addBox(*lo, *(np.asarray(hi) - lo))
-    occ.synchronize()
-    edges = [abs(e[1]) for e in gmsh.model.getBoundary([(2, s) for _, s in gmsh.model.getBoundary([(3, box)])],
-                                                         combined=False, oriented=False)]
-    rounded = occ.fillet([box], sorted(set(edges)), [radius])
-    t = _occ_triangles(rounded, size=(0.5, 8.0), curvature=8)
-    gmsh.finalize()
-    return t
+    with gmsh_model() as gmsh:
+        occ = gmsh.model.occ
+        box = occ.addBox(*lo, *(np.asarray(hi) - lo))
+        occ.synchronize()
+        faces = [(2, s) for _, s in gmsh.model.getBoundary([(3, box)])]
+        edges = {abs(e) for _, e in gmsh.model.getBoundary(faces, combined=False, oriented=False)}
+        return solid(gmsh, (0.5, 8.0), 8, occ.fillet([box], sorted(edges), [radius]))
 
 
 def battery(cells):
@@ -295,40 +250,33 @@ def nose_screw(holder):
     """The screw its photo shows on its fan motor holder's nose (none in its STEP): an M3 pan head with a cross
     recess (5.5 mm across, 2 mm high), on the ring round the hole over its two stacked spacers. [(name, triangles)]
     in the STEP frame."""
-    import gmsh
     v = holder.reshape(-1, 3)
     centre = np.array(NOSE_HOLE_XY)
     top = v[np.hypot(v[:, 0] - centre[0], v[:, 1] - centre[1]) < 2.6, 2].max()      # the ring's top face
-    gmsh.initialize()
-    gmsh.option.setNumber('General.Terminal', 0)
-    occ = gmsh.model.occ
-    head = occ.addCylinder(0, 0, 0, 0, 0, 2.0, 2.75)
-    occ.synchronize()
-    faces = gmsh.model.getBoundary([(3, head)], oriented=False)
-    rim = {abs(c[1]) for c in gmsh.model.getBoundary(faces, combined=False, oriented=False)}
-    ring_top = [c for c in rim if gmsh.model.getBoundingBox(1, c)[2] > 1.99]
-    head = occ.fillet([head], ring_top, [0.8])
-    slots = [(3, occ.addBox(-1.6, -0.35, 1.0, 3.2, 0.7, 1.5)), (3, occ.addBox(-0.35, -1.6, 1.0, 0.7, 3.2, 1.5))]
-    head, _ = occ.cut(head, slots)
-    t = _occ_triangles(head)
-    gmsh.finalize()
+    with gmsh_model() as gmsh:
+        occ = gmsh.model.occ
+        head = occ.addCylinder(0, 0, 0, 0, 0, 2.0, 2.75)
+        occ.synchronize()
+        faces = gmsh.model.getBoundary([(3, head)], oriented=False)
+        rim = {abs(c[1]) for c in gmsh.model.getBoundary(faces, combined=False, oriented=False)}
+        ring_top = [c for c in rim if gmsh.model.getBoundingBox(1, c)[2] > 1.99]
+        head = occ.fillet([head], ring_top, [0.8])
+        slots = [(3, occ.addBox(-1.6, -0.35, 1.0, 3.2, 0.7, 1.5)), (3, occ.addBox(-0.35, -1.6, 1.0, 0.7, 3.2, 1.5))]
+        head, _ = occ.cut(head, slots)
+        t = solid(gmsh, *FINE, head)
     return [('全体v2/ナベ小ネジ M3 (its photo)', t + (centre[0], centre[1], top))]
 
 
 def bullet(tip=5.3):
     """A 3 mm through-hole LED's (or photodiode's) epoxy body, its axis +x, its flange's back at 0: a 0.8 mm
     flange 3.6 mm across, a 3 mm body, a round dome at its tip (5.3 mm long in all)."""
-    import gmsh
-    gmsh.initialize()
-    gmsh.option.setNumber('General.Terminal', 0)
-    occ = gmsh.model.occ
     r = 1.5
-    parts = [(3, occ.addCylinder(0, 0, 0, 0.8, 0, 0, 1.8)), (3, occ.addCylinder(0.8, 0, 0, tip - r - 0.8, 0, 0, r)),
-             (3, occ.addSphere(tip - r, 0, 0, r))]
-    whole, _ = occ.fuse(parts[:1], parts[1:])
-    t = _occ_triangles(whole)
-    gmsh.finalize()
-    return t
+    with gmsh_model() as gmsh:
+        occ = gmsh.model.occ
+        parts = [(3, occ.addCylinder(0, 0, 0, 0.8, 0, 0, 1.8)), (3, occ.addCylinder(0.8, 0, 0, tip - r - 0.8, 0, 0, r)),
+                 (3, occ.addSphere(tip - r, 0, 0, r))]
+        whole, _ = occ.fuse(parts[:1], parts[1:])
+        return solid(gmsh, *FINE, whole)
 
 
 def holder_holes(tris, origin, axis):
@@ -445,8 +393,7 @@ def sensors(holders):
 
 
 def build(step=K.CAD_STEP, out=K.CAD_MESHES):
-    from ..zorobot.cad import tessellate, write_stl
-    parts = [(step_name(n), t) for n, _, t in tessellate(step)]
+    parts = [(step_name(n), t) for n, _, t in step_parts(step)]
     parts += sensors([(n, t) for n, t in parts if 'センサホルダ' in n])
     cells = [(n, t) for n, t in parts if 'Lipo' in n]
     parts = [(n, t) for n, t in parts if 'Lipo' not in n] + battery(cells)
@@ -486,11 +433,7 @@ def build(step=K.CAD_STEP, out=K.CAD_MESHES):
             groups.setdefault(('chassis', FAN_CAP_RGB), []).append((name, t[cap]))
             t = t[~cap]
         groups.setdefault((body(name, t), colour(name, t)), []).append((name, t))
-    for i, ((b, rgb), items) in enumerate(sorted(groups.items())):
-        f = f'{b}_{i:02d}.stl'
-        write_stl(os.path.join(out, f), np.concatenate([t for _, t in items]))
-        manifest.append({'file': f, 'body': b, 'rgba': [round(c / 255, 3) for c in rgb] + [1],
-                         'parts': sorted({n.split('/')[-1] or '(unnamed)' for n, _ in items})})
+    manifest += merged(groups, out)
     json.dump(manifest, open(os.path.join(out, 'manifest.json'), 'w'), indent=1, ensure_ascii=False)
     print(f'{len(parts)} parts, {sum(len(t) for _, t in parts)} triangles, {len(manifest)} meshes in {out}')
     return out
@@ -501,15 +444,10 @@ def ensure(step=K.CAD_STEP, out=K.CAD_MESHES):
     """The meshes' directory, built first if they are missing or older than the STEP, the KiCad board or the code."""
     from . import pcb
     m = os.path.join(out, 'manifest.json')
-    sources = [__file__, pcb.__file__] + [f for f in (step, pcb.PCB) if os.path.exists(f)]
-    if os.path.exists(m) and all(os.path.getmtime(m) >= os.path.getmtime(f) for f in sources):
+    if fresh([m], [__file__, pcb.__file__, pcb.PCB, step]):
         return out
     if not os.path.exists(step):
         raise SystemExit(f'KOGUMA: its STEP is missing ({step}): git submodule update --init external/KOGUMA.MkIIl')
-    try:
-        import gmsh     # noqa: F401
-    except ImportError:
-        raise SystemExit('KOGUMA: gmsh is needed to make its meshes from its STEP (pip install -e .[cad]).')
     print('KOGUMA: its meshes from its STEP (once, about a minute)', flush=True)
     build(step, out)
     return out

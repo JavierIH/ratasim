@@ -11,6 +11,7 @@ import os
 import re
 import zipfile
 
+from ..meshes import write_board
 from . import config as U
 from .kicad import ORIGIN, Board
 
@@ -203,28 +204,10 @@ def textures(board, out):
 # ---- its meshes --------------------------------------------------------------------------------------------------
 def meshes(board, out):
     """<board>_top.obj and <board>_bottom.obj (UVs on the textures) and <board>_side.obj, mm."""
-    from .model import _triangulate
     poly = outlines(board)[0]
-    tris = _triangulate(poly)
     x0, y0, x1, y1 = frame(board)
-    top, bottom = BOARDS[board][3:5]
-    for face, z, flip in (('top', top, False), ('bottom', bottom, True)):
-        with open(os.path.join(out, f'{board}_{face}.obj'), 'w') as f:
-            for x, y in poly:
-                f.write(f'v {x:.4f} {y:.4f} {z:.4f}\n')
-            for x, y in poly:
-                f.write(f'vt {(x - x0) / (x1 - x0):.5f} {(y - y0) / (y1 - y0):.5f}\n')
-            for t in tris:
-                a, b, c = (i + 1 for i in (t[::-1] if flip else t))
-                f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
-    with open(os.path.join(out, f'{board}_side.obj'), 'w') as f:
-        n = len(poly)
-        for x, y in poly:
-            f.write(f'v {x:.4f} {y:.4f} {top:.4f}\nv {x:.4f} {y:.4f} {bottom:.4f}\n')
-        for i in range(n):
-            j = (i + 1) % n
-            t0, b0, t1, b1 = 2 * i + 1, 2 * i + 2, 2 * j + 1, 2 * j + 2
-            f.write(f'f {t0} {b0} {b1}\nf {t0} {b1} {t1}\n')
+    write_board(os.path.join(out, f'{board}_'), poly, *BOARDS[board][3:5],
+                lambda x, y, face: ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0)))
 
 
 def build(out):

@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from .pcb import _triangulate
+from ..meshes import triangulate
 
 # The motor (the diagram)
 WIDTH, HEIGHT = 12.0, 10.0                  # its cross-section: a 12 mm can with two flats 10 mm apart
@@ -41,8 +41,8 @@ def prism(poly, x0, x1):
     """A simple polygon in (y, z) between x0 and x1."""
     p = _ccw(poly)
     a, b = np.c_[np.full(len(p), x0), p], np.c_[np.full(len(p), x1), p]
-    tris = [(b[i], b[j], b[k]) for i, j, k in _triangulate([tuple(v) for v in p])]
-    tris += [(a[i], a[k], a[j]) for i, j, k in _triangulate([tuple(v) for v in p])]
+    tris = [(b[i], b[j], b[k]) for i, j, k in triangulate([tuple(v) for v in p])]
+    tris += [(a[i], a[k], a[j]) for i, j, k in triangulate([tuple(v) for v in p])]
     for i in range(len(p)):
         j = (i + 1) % len(p)
         tris += [(a[i], a[j], b[j]), (a[i], b[j], b[i])]

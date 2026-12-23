@@ -18,61 +18,15 @@ the left).
 """
 import json
 import os
-import struct
 
 import numpy as np
 
-from ..made import alone
+from ..made import alone, fresh
+from ..meshes import read_stl, write_obj
 from . import config as S
 from . import skymega
 
 MESHES = os.path.join(S.BUILD, 'meshes')
-CREASE_DEG = 35                 # faces meeting at less than this are shaded as one smooth surface
-
-# ---- reading and writing -------------------------------------------------------------------------------------------
-
-
-def read_stl(path):
-    """An STL file's triangles (n, 3, 3): OpenSCAD's ASCII, or binary; its degenerate triangles dropped."""
-    with open(path, 'rb') as f:
-        data = f.read()
-    if not data.lstrip().startswith(b'solid') or b'facet' not in data[:1000]:
-        n = struct.unpack('<I', data[80:84])[0]
-        rec = np.frombuffer(data[84:84 + 50 * n], dtype=np.dtype([('n', '<f4', 3), ('v', '<f4', 9), ('a', '<u2')]))
-        t = rec['v'].reshape(-1, 3, 3).astype(np.float64)
-    else:
-        v = [ln.split()[1:4] for ln in data.decode(errors='replace').splitlines() if ln.strip().startswith('vertex')]
-        t = np.array(v, np.float64).reshape(-1, 3, 3)
-    return t[np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) > 1e-6]
-
-
-def write_obj(path, tris, crease=CREASE_DEG):
-    """Triangles (n, 3, 3) as an OBJ file, each corner's normal the mean of its vertex's faces within the crease
-    angle of its own face (weighted by their areas); its degenerate triangles dropped."""
-    tris = np.asarray(tris, np.float64)
-    tris = tris[np.linalg.norm(np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]), axis=1) > 1e-6]
-    v, idx = np.unique(tris.reshape(-1, 3).round(4), axis=0, return_inverse=True)
-    idx = idx.reshape(-1, 3)
-    fn = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])      # its length twice the area
-    unit = fn / np.linalg.norm(fn, axis=1, keepdims=True)
-    cos = np.cos(np.radians(crease))
-    corners = idx.ravel()
-    face = np.repeat(np.arange(len(idx)), 3)
-    order = np.argsort(corners, kind='stable')
-    starts = np.searchsorted(corners[order], np.arange(len(v) + 1))
-    normals = np.empty((len(corners), 3))
-    for k in range(len(v)):
-        cs = order[starts[k]:starts[k + 1]]
-        fs = face[cs]
-        near = unit[fs] @ unit[fs].T >= cos                             # (its corners, its faces)
-        n = near @ fn[fs]
-        normals[cs] = n / np.linalg.norm(n, axis=1, keepdims=True)
-    lines = [f'v {x:.4f} {y:.4f} {z:.4f}\n' for x, y, z in v]
-    lines += [f'vn {x:.4f} {y:.4f} {z:.4f}\n' for x, y, z in normals]
-    lines += [f'f {a + 1}//{3 * i + 1} {b + 1}//{3 * i + 2} {c + 1}//{3 * i + 3}\n' for i, (a, b, c) in enumerate(idx)]
-    with open(path + '.part', 'w') as f:
-        f.writelines(lines)
-    os.replace(path + '.part', path)
 
 
 # ---- frames ------------------------------------------------------------------------------------------------------
@@ -327,12 +281,11 @@ def build(out=MESHES):
     """Its meshes in out: {name: path}."""
     path = {k: os.path.join(out, f'{k}.obj') for k in names()}
     sources = [__file__, S.__file__, skymega.__file__]
-    if all(os.path.exists(p) for p in [*path.values(), PARTS_JSON]) and \
-            min(map(os.path.getmtime, [*path.values(), PARTS_JSON])) > max(map(os.path.getmtime, sources)):
+    if fresh([*path.values(), PARTS_JSON], sources):
         return path
     os.makedirs(out, exist_ok=True)
     cx, cy, top = board_top()
-    colours = skymega.build(out, (cx, cy, top), write_obj)
+    colours = skymega.build(out, (cx, cy, top))
     with open(PARTS_JSON, 'w') as f:
         json.dump(colours, f)
     stl = {k: read_stl(os.path.join(S.MINISKYBOT_DIR, p)) for k, p in S.STL.items()}
@@ -350,7 +303,7 @@ def build(out=MESHES):
     # its wheels, about their own axle
     for side, deg in (('r', 90), ('l', -90)):
         for k, tris in (('wheel', stl['wheel']), ('horn', horn()), ('horn_screws', horn_screws()), ('o_ring', o_ring())):
-            write_obj(path[f'{k}_{side}'], _wheel_to_own(tris, deg), crease=60 if k == 'o_ring' else CREASE_DEG)
+            write_obj(path[f'{k}_{side}'], _wheel_to_own(tris, deg), crease=60 if k == 'o_ring' else 35)
     return path
 
 

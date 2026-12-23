@@ -23,7 +23,8 @@ import math
 import os
 import sys
 
-from ..made import alone
+from ..made import alone, fresh
+from ..meshes import write_faces
 from . import config as U
 
 # The standard's sizes (mm)
@@ -93,18 +94,6 @@ def _rounded_rect(w, d, r, n=CORNER_N):
     return pts, s
 
 
-def _write_obj(path, verts, faces, uvs=None):
-    with open(path, 'w') as f:
-        for v in verts:
-            f.write('v {:.4f} {:.4f} {:.4f}\n'.format(*v))
-        if uvs:
-            for u in uvs:
-                f.write('vt {:.5f} {:.5f}\n'.format(*u))
-        for t in faces:
-            a, b, c = (i + 1 for i in t)
-            f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n' if uvs else f'f {a} {b} {c}\n')
-
-
 def _side_obj(path):
     """The body's sides with their label's UVs: u round the section (from the corner at -y -z, by +y first), v along
     its length (0 at its bottom)."""
@@ -120,7 +109,7 @@ def _side_obj(path):
     for i in range(n - 1):
         a, b, c, d = i, i + 1, n + i + 1, n + i
         faces += [(a, b, c), (a, c, d)]  # outward: the outline counter-clockwise from +x, x growing
-    _write_obj(path, verts, faces, uvs)
+    write_faces(path, verts, faces, uvs)
     return per
 
 
@@ -129,7 +118,7 @@ def _cap_obj(path, x, pts, outward):
     verts = [(x, Y_MID, Z_MID)] + [(x, Y_MID + y, Z_MID + z) for y, z in pts]
     n = len(pts)
     faces = [(0, 1 + i, 1 + (i + 1) % n) if outward > 0 else (0, 1 + (i + 1) % n, 1 + i) for i in range(n)]
-    _write_obj(path, verts, faces)
+    write_faces(path, verts, faces)
 
 
 def _shoulder_obj(path):
@@ -144,7 +133,7 @@ def _shoulder_obj(path):
     for i in range(n):
         j = (i + 1) % n
         faces += [(i, j, n + j), (i, n + j, n + i), (2 * n, n + i, n + j)]
-    _write_obj(path, verts, faces)
+    write_faces(path, verts, faces)
 
 
 def _lathe(profile, centre, sides):
@@ -208,7 +197,7 @@ def _snaps_obj(path):
     for v, f in ((v1, f1), (v2, f2), (v3, f3), (v4, f4)):
         faces += [tuple(i + len(verts) for i in t) for t in f]
         verts += v
-    _write_obj(path, verts, faces)
+    write_faces(path, verts, faces)
 
 
 def _label_png(path, per):
@@ -257,10 +246,7 @@ def build(out=MESHES):
 @alone(U.BUILD)
 def ensure(out=MESHES):
     """The battery's meshes and label, made first if missing or older than this file or config.py."""
-    f = os.path.join(out, 'battery_label.png')
-    if os.path.exists(f) and os.path.getmtime(f) >= max(os.path.getmtime(__file__), os.path.getmtime(U.__file__)):
-        return out
-    return build(out)
+    return out if fresh([os.path.join(out, 'battery_label.png')], [__file__, U.__file__]) else build(out)
 
 
 # ---- MuJoCo -------------------------------------------------------------------------------------------------------

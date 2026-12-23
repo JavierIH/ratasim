@@ -20,6 +20,7 @@ import zipfile
 import numpy as np
 
 from ..made import alone, whole
+from ..meshes import write_board, write_obj
 from . import config as S
 
 URL = 'https://raw.githubusercontent.com/Obijuan/obijuan-designs/master/Skymega-board/'
@@ -371,32 +372,15 @@ def parts():
 def board_meshes(out, origin):
     """skymega_top.obj and skymega_bottom.obj (UVs on the textures) and skymega_side.obj, in the robot's frame (the
     board's, its middle at origin = (x, y, z of its top face))."""
-    poly = outline()
-    n = len(poly)
     x0, y0, x1, y1 = frame()
     ox, oy, oz = origin
-    for face, z, flip in (('top', oz, False), ('bottom', oz - PCB_MM, True)):
-        with open(os.path.join(out, f'skymega_{face}.obj'), 'w') as f:
-            for x, y in poly:
-                f.write(f'v {x + ox:.4f} {y + oy:.4f} {z:.4f}\n')
-            for x, y in poly:
-                f.write(f'vt {(x - x0) / (x1 - x0):.5f} {(y - y0) / (y1 - y0):.5f}\n')
-            for k in range(1, n - 1):       # its outline is convex: a fan
-                a, b, c = (i + 1 for i in ((0, k + 1, k) if flip else (0, k, k + 1)))
-                f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
-    with open(os.path.join(out, 'skymega_side.obj'), 'w') as f:
-        for x, y in poly:
-            f.write(f'v {x + ox:.4f} {y + oy:.4f} {oz:.4f}\nv {x + ox:.4f} {y + oy:.4f} {oz - PCB_MM:.4f}\n')
-        for i in range(n):
-            j = (i + 1) % n
-            t0, b0, t1, b1 = 2 * i + 1, 2 * i + 2, 2 * j + 1, 2 * j + 2
-            f.write(f'f {t0} {b0} {b1}\nf {t0} {b1} {t1}\n')
+    write_board(os.path.join(out, 'skymega_'), [(x + ox, y + oy) for x, y in outline()], oz, oz - PCB_MM,
+                lambda x, y, face: ((x - ox - x0) / (x1 - x0), (y - oy - y0) / (y1 - y0)))
 
 
-def build(out, origin, write_obj):
-    """Everything in out (once downloaded): the faces' textures and meshes, its components' meshes (one per colour,
-    write_obj(path, triangles, crease) from cad.py), in the robot's frame with the board's middle at origin.
-    Returns {'colours': [(name, path, rgba)], 'files': [every path]}."""
+def build(out, origin):
+    """Everything in out (once downloaded): the faces' textures and meshes, its components' meshes (one per colour),
+    in the robot's frame with the board's middle at origin. Returns those: [(name, path, rgba)]."""
     download()
     os.makedirs(out, exist_ok=True)
     textures(out)

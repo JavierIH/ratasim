@@ -7,8 +7,7 @@ import math
 import os
 import re
 
-import numpy as np
-
+from ..meshes import write_board
 from . import config as F
 
 IN = 25.4
@@ -166,29 +165,6 @@ def outline(b=MAIN):
     return out
 
 
-def _triangulate(poly):
-    """Ear clipping of a simple counter-clockwise polygon: index triples."""
-    p = np.array(poly)
-
-    def area(a, b, c):
-        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    idx, tris = list(range(len(poly))), []
-    while len(idx) > 3:
-        for k in range(len(idx)):
-            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
-            if area(p[i0], p[i1], p[i2]) <= 1e-9:
-                continue
-            if any(area(p[i0], p[i1], p[j]) >= 0 and area(p[i1], p[i2], p[j]) >= 0 and area(p[i2], p[i0], p[j]) >= 0
-                   for j in idx if j not in (i0, i1, i2)):
-                continue
-            tris.append((i0, i1, i2))
-            idx.pop(k)
-            break
-        else:
-            raise ValueError('no ear: the outline is not simple')
-    return tris + [tuple(idx)]
-
-
 # ---- its textures ------------------------------------------------------------------------------------------------
 def _frame(poly):
     xs, ys = zip(*poly)
@@ -245,25 +221,9 @@ def meshes(out, b=MAIN, prefix='pcb_', z_top=None, z_bottom=None):
     z_top = F.BOARD_TOP_MM if z_top is None else z_top
     z_bottom = F.BOARD_BOTTOM_MM if z_bottom is None else z_bottom
     poly = outline(b)
-    tris = _triangulate(poly)
     x0, y0, x1, y1 = _frame(poly)
-    for name, z, flip in ((prefix + 'top.obj', z_top, False), (prefix + 'bottom.obj', z_bottom, True)):
-        with open(os.path.join(out, name), 'w') as f:
-            for x, y in poly:
-                f.write(f'v {x:.4f} {y:.4f} {z:.4f}\n')
-            for x, y in poly:
-                f.write(f'vt {(x - x0) / (x1 - x0):.5f} {(y - y0) / (y1 - y0):.5f}\n')
-            for t in tris:
-                a, b, c = (i + 1 for i in (t[::-1] if flip else t))
-                f.write(f'f {a}/{a} {b}/{b} {c}/{c}\n')
-    with open(os.path.join(out, prefix + 'side.obj'), 'w') as f:
-        n = len(poly)
-        for x, y in poly:
-            f.write(f'v {x:.4f} {y:.4f} {z_top:.4f}\nv {x:.4f} {y:.4f} {z_bottom:.4f}\n')
-        for i in range(n):
-            j = (i + 1) % n
-            t0, b0, t1, b1 = 2 * i + 1, 2 * i + 2, 2 * j + 1, 2 * j + 2
-            f.write(f'f {t0} {b0} {b1}\nf {t0} {b1} {t1}\n')
+    write_board(os.path.join(out, prefix), poly, z_top, z_bottom,
+                lambda x, y, face: ((x - x0) / (x1 - x0), (y - y0) / (y1 - y0)))
 
 
 def build(out):
