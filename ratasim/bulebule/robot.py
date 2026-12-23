@@ -16,9 +16,8 @@ import mujoco
 import numpy as np
 
 from .. import config as RC
-from ..hand import Hand
 from ..motor import DCMotor
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..start import back_mm
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
@@ -33,7 +32,6 @@ MOTOR = DCMotor(ke=B.MOTOR_KE, r_ohm=B.MOTOR_R_OHM, gear=B.GEAR, efficiency=B.GE
 FLASH_FILE = os.path.join(B.BUILD, 'flash.bin')         # its maze's flash page between runs
 RAYS = np.arange(-2, 3)                                 # its beam's rays, in sigmas of its profile
 RAY_WEIGHTS = np.exp(-0.5 * RAYS ** 2) / np.exp(-0.5 * RAYS ** 2).sum()
-HAND_MM = 10.0                  # its front sensors 66 mm apart look 10 deg out: a palm close enough for both
 
 
 def build():
@@ -127,31 +125,15 @@ class BRobot(MazeBody):
     # its tail 0.5 mm off the wall's face (as its firmware starts: MOUSE_START_SHIFT)
     START_BACK_MM = RC.CELL_MM / 2 - B.WALL_WIDTH / 2 - B.TAIL - 0.5
     START_Z_M = 0.0002
+    IR_FAR_MM = B.IR_FAR_MM
+    HAND_MM = 10.0          # its front sensors 66 mm apart look 10 deg out: a palm close enough for both
 
     def __init__(self, maze, seed=0, battery_v=B.BATTERY_V, flash_file=FLASH_FILE, erase=False):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in self.IR_SENSORS}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
-        self._cos = {}
         self.r = B.WHEEL_RADIUS * MM
-        self.hand = Hand(self.model, self.data)
         self.button_until = 0
         self.put_down((0, 0), 0.0)
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
         self.fw = BFirmware(build(), flash_file)
         self.fw.lib.bsim_set_battery(int(round(min(battery_v / 2, 3.3) / 3.3 * 4095)))    # its divider by 2
         self.fw.boot()
@@ -188,48 +170,26 @@ class BRobot(MazeBody):
         mujoco.mj_forward(self.model, self.data)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else B.IR_FAR_MM
-
-    def _incidence_cos(self, origin, direction, length_mm):
-        """The cosine between the last ray and the face it hit (a box's: the maze's walls and posts); 1 for others."""
-        g = int(self.ray_geom[0])
-        if g < 0 or length_mm >= B.IR_FAR_MM or self.model.geom_type[g] != mujoco.mjtGeom.mjGEOM_BOX:
-            return 1.0
-        r = self.data.geom_xmat[g].reshape(3, 3)
-        local = r.T @ (origin + direction * length_mm * MM - self.data.geom_xpos[g])
-        axis = int(np.argmax(np.abs(local) / self.model.geom_size[g]))
-        return abs(float(np.dot(direction, r[:, axis])))
-
     def beam_m(self, name):
         """Each of the beam's rays as the distance its firmware's calibration gives for that length of beam (m): as
         it was calibrated, the sides facing a side wall (to its face, from the robot's axis), the fronts facing a
-        front wall (to its middle, from its position's point) (config.py)."""
+        front wall (to its middle, from its position's point) (config.py); and its incidence's cosine over its
+        calibration's."""
         _, (x, y, _), deg = self.IR_SENSORS[name]
         if name in ('SL', 'SR'):
             base, along = abs(x), abs(math.cos(math.radians(deg)))
         else:
             base, along = y - B.REFERENCE_Y + B.WALL_WIDTH / 2, math.sin(math.radians(deg))
-        sid = self.sites[name]
-        p = self.data.site_xpos[sid]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        out, self._cos[name] = [], []
-        for k in RAYS:
-            a = math.radians(deg + k * B.IR_BEAM_DEG)
-            d = rot @ np.array([math.cos(a), math.sin(a), 0.0])
-            length = min(self._ray(p, d), B.IR_FAR_MM)
-            out.append(max(base + length * along, 1.0) * MM)
-            self._cos[name].append(self._incidence_cos(p, d, length) / along)
-        return out
+        rays = self.hits.fan(self.sites[name], tuple(deg + k * B.IR_BEAM_DEG for k in RAYS))
+        return [(max(base + min(mm, B.IR_FAR_MM) * along, 1.0) * MM, (cos if mm < B.IR_FAR_MM else 1.0) / along)
+                for mm, cos in zip(*rays)]
 
     def light(self, name):
         """The light its emitter adds: its calibration's for each ray's distance, by its incidence's cosine against its
         calibration's (a matte wall's), the beam's mean (a wall that fills it reads as its calibration says, a post
         that fills part of it less, a wall seen aslant less)."""
         a, b = B.SENSOR_AB[name]
-        beam = self.beam_m(name)
-        return float(np.dot(RAY_WEIGHTS, [math.exp(min(a / (d + b), 8.4)) * c for d, c in zip(beam, self._cos[name])]))
+        return float(np.dot(RAY_WEIGHTS, [math.exp(min(a / (d + b), 8.4)) * cos for d, cos in self.beam_m(name)]))
 
     def distance_m(self, name):
         """What its firmware reads now, without noise (m)."""
@@ -252,7 +212,7 @@ class BRobot(MazeBody):
 
     def encoders(self):
         q = self.data.qpos
-        return tuple(int(math.floor((q[self.wheel_qpos[s]] - self.enc_zero[s]) / (2 * math.pi) * B.COUNTS_PER_REV * B.GEAR))
+        return tuple(int(math.floor(q[self.wheel_qpos[s]] / (2 * math.pi) * B.COUNTS_PER_REV * B.GEAR))
                      for s in 'lr')
 
     # ---- one millisecond ---------------------------------------------------------------------------------------
@@ -266,12 +226,7 @@ class BRobot(MazeBody):
 
     def step(self):
         t = self.fw.time_ms()
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors], HAND_MM)
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         enc, ir, gyro = self.encoders(), self.ir(), self.gyro()
         dl, dr, on_l, on_r = self.fw.step(enc, ir, gyro, t < self.button_until)
         self.fed = dict(duty_l=dl if on_l else float('nan'), duty_r=dr if on_r else float('nan'), enc_l=enc[0],

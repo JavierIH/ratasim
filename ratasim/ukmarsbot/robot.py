@@ -14,12 +14,8 @@ import math
 import os
 import random
 
-import mujoco
-import numpy as np
 
 from .. import config as RC
-from ..hand import Hand
-from ..model import MM, WALL_GROUP
 from .. import tyre
 from ..motor import DCMotor
 from ..fwlib import FirmwareLib, make
@@ -85,6 +81,7 @@ class UFirmware(FirmwareLib):
 class URobot(MazeBody):
     IR_SENSORS = U.IR_SENSORS
     IR_AXIS = 3
+    IR_FAR_MM = U.IR_FAR_MM
     # backed up to the wall behind it, as its firmware starts (BACK_WALL_TO_CENTER): its tail 1 mm off it
     START_BACK_MM = RC.CELL_MM / 2 - RC.WALL_MM / 2 + U.BACK_MM - 1.0
     START_Z_M = 0.0005
@@ -92,27 +89,9 @@ class URobot(MazeBody):
     STEP_NS = 500000
 
     def __init__(self, maze, seed=0, battery_v=U.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in U.IR_SENSORS}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self.battery_v = battery_v
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
         self.switches, self.button_until = 0, -1
         self.fw = UFirmware(build())
         self._inputs()
@@ -135,41 +114,18 @@ class URobot(MazeBody):
         self.fw.send(line + '\n')
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        """How far a wall is along a ray (mm; IR_FAR_MM: none), and the cosine of the angle it meets it at."""
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        if d < 0 or d / MM >= U.IR_FAR_MM:
-            return U.IR_FAR_MM, 0.0
-        g = self.ray_geom[0]
-        hit = origin + d * direction
-        rot = self.data.geom_xmat[g].reshape(3, 3)
-        local = rot.T @ (hit - self.data.geom_xpos[g])
-        size = self.model.geom_size[g]
-        if self.model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:      # its face: the one the hit is on
-            axis = int(np.argmax(np.abs(local) / np.maximum(size, 1e-9)))
-            normal = rot[:, axis]
-        else:                                                      # rounded (the hand's fingers): from its axis
-            normal = rot @ np.array([local[0], local[1], 0.0])
-            normal /= max(np.linalg.norm(normal), 1e-9)
-        return d / MM, abs(float(normal @ direction))
-
     def beam_mm(self, name):
-        """How far the wall is along its beam's middle (mm)."""
-        p, v = self.sensor_ray(name)
-        return self._ray(p, v)[0]
+        """How far the wall is along its beam's middle (mm; IR_FAR_MM: none)."""
+        return min(self.hits(*self.sensor_ray(name))[0], U.IR_FAR_MM)
 
     def light(self, name):
         """The light back to a phototransistor from its emitter (ADC counts)."""
         deg = U.IR_SENSORS[name][3]
-        sid = self.sites[name]
-        p = self.data.site_xpos[sid]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
         light = 0.0
-        for w, spread in zip(U.IR_WEIGHTS, (-U.IR_SPREAD_DEG, 0.0, U.IR_SPREAD_DEG)):
-            a = math.radians(deg + spread)
-            d, cos = self._ray(p, rot @ np.array([math.cos(a), math.sin(a), 0.0]))
-            if d < U.IR_FAR_MM:
-                light += w * cos * U.IR_K[name] / max(d + U.IR_OFFSET_MM, 1.0) ** 2
+        rays = self.hits.fan(self.sites[name], (deg - U.IR_SPREAD_DEG, deg, deg + U.IR_SPREAD_DEG))
+        for w, mm, cos in zip(U.IR_WEIGHTS, *rays):
+            if mm < U.IR_FAR_MM:
+                light += w * cos * U.IR_K[name] / max(mm + U.IR_OFFSET_MM, 1.0) ** 2
         return light
 
     def ir(self):
@@ -218,15 +174,10 @@ class URobot(MazeBody):
         lib = self.fw.lib
         for _ in range(2):
             t = self.fw.time_ms()
-            if self.hand.sensors and t < self.hand.until:
-                self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-            elif self.hand.sensors:
-                self.hand.sensors = ()
-                self.hand.away()
-            mujoco.mj_kinematics(self.model, self.data)
+            self._look(t)
             for i, s in enumerate('lr'):
                 k = U.ENCODER_SEQUENCE[s] * U.COUNTS_PER_MM[s] * U.WHEEL_RADIUS_MM[s]     # its pins' steps a radian
-                q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
+                q = self.data.qpos[self.wheel_qpos[s]]
                 lib.usim_set_encoder(i, q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
             ir = self.ir()
             for name, (lit, dark) in ir.items():
@@ -239,10 +190,7 @@ class URobot(MazeBody):
                 return self.fw.state
             for s in 'lr':
                 self.data.ctrl[self.act[s]] = self._torque(s)
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
             if self.lifted is None:
                 tyre.slide(self.model, self.data, self.body, self.free_qpos, self.free_dof, U.MASS_KG,
                            U.MASS_KG * tyre.G, U.TYRE_CORNERING, self.STEP_NS * 1e-9)

@@ -15,13 +15,10 @@ import math
 import os
 import random
 
-import mujoco
 
 from ..body import MazeBody
 from ..fwlib import FirmwareLib, make
-from ..hand import Hand
-from ..ir import Beam, Hits, sigma_from_half_angle
-from ..model import WALL_GROUP
+from ..ir import Beam, sigma_from_half_angle
 from .. import config as RC
 from . import config as M
 from . import model
@@ -122,32 +119,17 @@ class MRobot(MazeBody):
     IR_AXIS = 3
     START_BACK_MM = M.START_BACK_MM
     START_Z_M = 0.0002
-    LIFT_M = 0.08
+    IR_FAR_MM = 2000.0
+    HAND_MM = 25.0
 
     def __init__(self, maze, seed=0, goal=0x77, run=True):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in M.IR_SENSORS}
-        self.hits = Hits(m, self.data, WALL_GROUP, self.body, 2000.0)
         self.gain = gains()
         self.front = front_tables()
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None
         self.button_until = -1
         self.fw = MFirmware(build(goal))
         self.fw.lib.msim_set_input(M.SEL1, 1 if run else 0)
-        self.zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
         self.cmd_prev = {s: 0.0 for s in 'lr'}           # its commanded angle a half millisecond ago
         self.cmd_rate = {s: 0.0 for s in 'lr'}
 
@@ -186,15 +168,13 @@ class MRobot(MazeBody):
         return n * M.CAL[name] / 100
 
     def ir_counts(self):
-        R = self.data.site_xmat
         out = {}
         for name, (_, _, _, deg) in M.IR_SENSORS.items():
-            sid = self.sites[name]
             if name in ('LF', 'RF'):
                 f = lambda mm, n=name: self._front_counts(n, mm)
             else:
                 f = lambda mm, a=self.gain[name]: a / max(mm, 5.0) ** 2
-            light = IR_BEAM.light(self.hits, self.data.site_xpos[sid], R[sid].reshape(3, 3), deg, f)
+            light = IR_BEAM.light(self.hits, self.sites[name], deg, f)
             out[name] = min(max(light, 0.0), 1023.0 - M.IR_DARK)
         return out
 
@@ -211,7 +191,7 @@ class MRobot(MazeBody):
             if not enabled:
                 self.data.ctrl[self.act[s]] = 0.0
                 continue
-            q = self.data.qpos[self.wheel_qpos[s]] - self.zero[s]
+            q = self.data.qpos[self.wheel_qpos[s]]
             w = self.data.qvel[self.wheel_dof[s]]
             self.data.ctrl[self.act[s]] = (M.MOTOR_TORQUE_NM * math.sin(50 * (cmd - q))
                                            - M.MOTOR_DAMPING * (w - self.cmd_rate[s]))
@@ -221,24 +201,22 @@ class MRobot(MazeBody):
         out = {}
         for i, s in enumerate('lr'):
             cmd = self.fw.lib.msim_steps(i) * UNIT_RAD
-            q = self.data.qpos[self.wheel_qpos[s]] - self.zero[s]
+            q = self.data.qpos[self.wheel_qpos[s]]
             out[s] = (cmd - q) / (2 * math.pi / M.FULL_STEPS_PER_REV)
         return out
+
+    def hand_rays(self):
+        """Its makers' finger: in front of that sensor only."""
+        side = 1 if M.IR_SENSORS[self.hand.sensors[0]][2][0] > 0 else -1
+        right = self.data.xmat[self.body].reshape(3, 3)[:, 0]
+        return [(o + right * side * HAND_OUT_MM / 1000, d) for o, d in super().hand_rays()]
 
     # ---- half a millisecond --------------------------------------------------------------------------------------
     def _inputs(self):
         t = self.fw.time_ms()
         lib = self.fw.lib
         lib.msim_set_input(M.BUTTON, 0 if t < self.button_until else 1)
-        if self.hand.sensors and t < self.hand.until:     # its makers' finger: in front of that sensor only
-            right = self.data.xmat[self.body].reshape(3, 3)[:, 0]
-            rays = [(o + right * side * HAND_OUT_MM / 1000, d) for o, d in (self.sensor_ray(n) for n in self.hand.sensors)
-                    for side in [1 if M.IR_SENSORS[self.hand.sensors[0]][2][0] > 0 else -1]]
-            self.hand.cover(rays, 25.0)
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         self.fed = {}
         for name, counts in self.ir_counts().items():
             pin, emitter, _, _ = M.IR_SENSORS[name]
@@ -254,10 +232,7 @@ class MRobot(MazeBody):
             if self.fw.run_until(t - t % STEP_NS + STEP_NS):
                 return self.fw.state
             self._drive()
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state
 
     def signals(self):

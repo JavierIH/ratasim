@@ -21,9 +21,7 @@ import mujoco
 from ..body import MazeBody
 from ..motor import DCMotor
 from ..fwlib import FirmwareLib, make
-from ..hand import Hand
-from ..ir import Beam, Hits, sigma_from_half_angle
-from ..model import WALL_GROUP
+from ..ir import Beam, sigma_from_half_angle
 from .. import config as RC
 from . import config as O
 from . import model
@@ -122,34 +120,18 @@ class OFirmware(FirmwareLib):
 class ORobot(MazeBody):
     IR_AXIS = 2
     START_Z_M = 0.0002                  # its frame's origin on the floor, between its wheels
-    LIFT_M = 0.08
+    IR_FAR_MM = 2000.0
 
     def __init__(self, maze, seed=0, battery_v=O.BATTERY_V):
         self.IR_SENSORS = O.ir_sensors()
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {w: m.joint(f'wheel_{w}').qposadr[0] for w in model.WHEELS}
-        self.wheel_dof = {w: m.joint(f'wheel_{w}').dofadr[0] for w in model.WHEELS}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in self.IR_SENSORS}
-        self.hits = Hits(m, self.data, WALL_GROUP, self.body, 2000.0)
         self.gain = side_gains(self.IR_SENSORS)
         self.battery_v = battery_v
         self.gyro_bias = O.GYRO_BIAS_DPS * (1 if self.rng.random() < 0.5 else -1)
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None
         self.buttons = {}               # switch: pressed until (ms)
         self.fw = OFirmware(build(), seed)
         self.fw.lib.osim_set_battery(battery_v)
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ------------------------------------------------------------------------------------------
     def press(self, button='sw1', ms=150):
@@ -165,13 +147,9 @@ class ORobot(MazeBody):
     def ir_counts(self):
         """Each sensor's reading (lit minus dark, counts): its spot's light (ratasim/ir.py, IR_BEAM), each ray's
         A / d^2 at the length it reaches a wall or post, and the cosine of its incidence."""
-        R = self.data.site_xmat
         out = {}
         for name, (_, _, deg) in self.IR_SENSORS.items():
-            sid = self.sites[name]
-            a = self.gain[name]
-            volts = IR_BEAM.light(self.hits, self.data.site_xpos[sid], R[sid].reshape(3, 3), deg,
-                                  lambda mm, a=a: a / max(mm, 5.0) ** 2)
+            volts = IR_BEAM.light(self.hits, self.sites[name], deg, lambda mm, a=self.gain[name]: a / max(mm, 5.0) ** 2)
             out[name] = min(volts * COUNTS_PER_V, 4095.0 - O.IR_DARK)
         return out
 
@@ -203,7 +181,7 @@ class ORobot(MazeBody):
             lib.osim_set_switch(b, 1 if t < self.buttons.get(b, -1) else 0)
         mujoco.mj_kinematics(self.model, self.data)
         for i, s in enumerate('lr'):
-            q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
+            q = self.data.qpos[self.wheel_qpos[s]]
             w = self.data.qvel[self.wheel_dof[s]]
             sign = 1 if s == 'l' else -1
             lib.osim_set_encoder(i, sign * q, sign * w * 1e-9)
@@ -222,10 +200,7 @@ class ORobot(MazeBody):
             if self.fw.run_until(t - t % STEP_NS + STEP_NS):
                 return self.fw.state
             self._drive()
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state
 
     def leds(self):

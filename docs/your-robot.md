@@ -140,7 +140,9 @@ later, and the meshes in `assets/` their makers'. What is in each file:
 - `robot.py`: the robot (its classes `...Robot` and `...Firmware`). It builds the library (`fwlib.make`), boots it (`fwlib.FirmwareLib`), and each millisecond
   passes the sensors' readings in, runs 1 ms of firmware, and turns its PWM into motor torques for MuJoCo. It must
   follow `ratasim/contract.py`: `step()`, `pose()`, `crashed()`, `press()`, `cover()`, `lift()` and, if its start
-  needs them, `put_down()`, `send()`, `set_switches()`. `ratasim/body.py` (`MazeBody`) already has most of these.
+  needs them, `put_down()`, `send()`, `set_switches()`. `ratasim/body.py` (`MazeBody`) already has most of these: its
+  `_load(maze, xml)` finds the robot's parts in its scene by their names, `_look(t)` puts its sensors where they are
+  now, `hits` casts their rays and `_step()` moves the physics (`ratasim/starter/robot.py` is the shortest example).
 - `run.py`: its command line, built on `ratasim/runner.Runner`. The runner adds the options every robot has
   (`--maze`, `--headless`, `--record`, `--trace`, `--seed`, `--console`, ...).
 

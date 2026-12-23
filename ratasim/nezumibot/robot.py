@@ -11,17 +11,15 @@ import math
 import os
 import random
 
-import mujoco
 import numpy as np
 
-from ..hand import Hand
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..fwlib import FirmwareLib, make
 from ..motor import DCMotor
 from ..body import MazeBody
 from . import config as N
 from . import model
-from .config import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
+from .config import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS
 
 FW_DIR = os.path.join(N.HERE, 'fw')
 
@@ -100,37 +98,20 @@ class NFirmware(FirmwareLib):
 class NRobot(MazeBody):
     IR_SENSORS = N.IR_SENSORS
     IR_AXIS = 1
+    IR_FAR_MM, IR_SPREAD_DEG = N.IR_FAR_MM, N.IR_SPREAD_DEG
     START_Z_M = -N.GROUND_Z_MM * MM + 0.0002
     LIFT_M = 0.08      # held over the maze: its sensors see over the walls
 
     def __init__(self, maze, seed=0, battery_v=N.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in N.SENSORS}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self.r = N.WHEEL_RADIUS_MM * MM
         self.battery_v = battery_v
         self.tables, self.offset = sharp_tables()
         self.raw_offset = raw_offsets()
         self.held = {n: IR_FAR_MM for n in N.SENSORS}
         self.phase = {n: self.rng.randrange(IR_PERIOD_MS) for n in N.SENSORS}
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None          # the pose it is held at
         self.fw = NFirmware(build())
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ----------------------------------------------------------------------------------------
     def press(self, button, ms=100):
@@ -142,21 +123,6 @@ class NRobot(MazeBody):
         self.fw.lib.nsim_set_start_module(1 if started else 0)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else IR_FAR_MM
-
-    def beam_mm(self, name):
-        deg = N.IR_SENSORS[name][1]
-        sid = self.sites[name]
-        p = self.data.site_xpos[sid]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        inv = 0.0
-        for spread in (-IR_SPREAD_DEG, 0.0, IR_SPREAD_DEG):
-            a = math.radians(deg + spread)
-            inv += 1.0 / max(min(self._ray(p, rot @ np.array([math.cos(a), math.sin(a), 0.0])), IR_FAR_MM), 1.0)
-        return 3.0 / inv
-
     def _counts(self, name, reading):
         table = self.tables[name]       # decreasing
         i = int(np.searchsorted(-table, -reading))
@@ -173,14 +139,14 @@ class NRobot(MazeBody):
         out = []
         for name in N.SENSORS:
             if (t + self.phase[name]) % IR_PERIOD_MS == 0:
-                beam = self.beam_mm(name)
+                beam = self.spot_mm(name)
                 self.held[name] = min(beam + self.offset[name], IR_FAR_MM) + self.rng.gauss(0.0, IR_NOISE_MM)
             out.append(max(0, self._counts(name, self.held[name]) - self.raw_offset.get(name, 0)))
         return out
 
     def encoders(self):
         q = self.data.qpos
-        mm = {s: (q[self.wheel_qpos[s]] - self.enc_zero[s]) * self.r / MM for s in 'lr'}
+        mm = {s: q[self.wheel_qpos[s]] * self.r / MM for s in 'lr'}
         return tuple(math.floor(mm[s] * 1000.0 / N.MICROMETERS_PER_TICK) for s in 'lr')
 
     def signals(self):
@@ -194,12 +160,7 @@ class NRobot(MazeBody):
 
     def step(self):
         t = self.fw.time_ms()
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         enc, counts = self.encoders(), self.sensors(t)
         dl, dr, en = self.fw.step(enc, counts)
         self.fed = dict(duty_l=dl, duty_r=dr, enabled=en, enc_l=enc[0], enc_r=enc[1],
@@ -207,8 +168,5 @@ class NRobot(MazeBody):
         self.data.ctrl[self.act['l']] = self._torque('l', dl, en)
         self.data.ctrl[self.act['r']] = self._torque('r', dr, en)
         for _ in range(2):
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state

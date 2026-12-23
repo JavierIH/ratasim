@@ -7,12 +7,10 @@ import os
 import random
 
 import mujoco
-import numpy as np
 
 from ..body import MazeBody
 from ..fwlib import FirmwareLib, make
-from ..hand import Hand
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..motor import DCMotor
 from . import config as S
 from . import model
@@ -80,33 +78,16 @@ class StarterFirmware(FirmwareLib):
 class StarterRobot(MazeBody):
     IR_SENSORS = S.IR_SENSORS
     IR_AXIS = 1
+    IR_FAR_MM, IR_SPREAD_DEG = S.IR_FAR_MM, S.IR_SPREAD_DEG
     START_Z_M = S.WHEEL_RADIUS_MM * MM + 0.0002
 
     def __init__(self, maze, seed=0, battery_v=S.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in SENSORS}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self.r = S.WHEEL_RADIUS_MM * MM
         self.battery_v = battery_v
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None
         self.button_until = 0
         self.fw = StarterFirmware(build(), battery_v)
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ----------------------------------------------------------------------------------------
     def press(self, button='button', ms=100):
@@ -119,25 +100,14 @@ class StarterRobot(MazeBody):
         self.fw.send(line + '\n')
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else S.IR_FAR_MM
-
     def ir_mm(self, name):
         """Its distance along the beam (three rays, their spot), with noise."""
-        origin, direction = self.sensor_ray(name)
-        inv = 0.0
-        for spread in (-S.IR_SPREAD_DEG, 0.0, S.IR_SPREAD_DEG):
-            a = math.radians(spread)
-            c, s = math.cos(a), math.sin(a)
-            d = np.array([c * direction[0] - s * direction[1], s * direction[0] + c * direction[1], direction[2]])
-            inv += 1.0 / max(min(self._ray(origin, d), S.IR_FAR_MM), 1.0)
-        mm = 3.0 / inv + self.rng.gauss(0.0, S.IR_NOISE_MM)
+        mm = self.spot_mm(name) + self.rng.gauss(0.0, S.IR_NOISE_MM)
         return int(round(max(0.0, min(mm, S.IR_FAR_MM))))
 
     def encoders(self):
         q = self.data.qpos
-        mm = {s: (q[self.wheel_qpos[s]] - self.enc_zero[s]) * self.r / MM for s in 'lr'}
+        mm = {s: q[self.wheel_qpos[s]] * self.r / MM for s in 'lr'}
         return tuple(math.floor(mm[s] * 1000.0 / S.MICROMETERS_PER_TICK) for s in 'lr')
 
     def gyro_dps(self):
@@ -154,12 +124,7 @@ class StarterRobot(MazeBody):
         if self.button_until and t >= self.button_until:
             self.button_until = 0
             self.fw.lib.ssim_set_button(0)
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         mujoco.mj_comVel(self.model, self.data)
         enc, ir, gyro = self.encoders(), [self.ir_mm(n) for n in SENSORS], self.gyro_dps()
         dl, dr = self.fw.step(enc, ir, gyro)
@@ -169,8 +134,5 @@ class StarterRobot(MazeBody):
         self.data.ctrl[self.act['l']] = MOTOR.torque(dl, self.battery_v, self.data.qvel[self.wheel_dof['l']])
         self.data.ctrl[self.act['r']] = MOTOR.torque(dr, self.battery_v, self.data.qvel[self.wheel_dof['r']])
         for _ in range(2):
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state

@@ -10,11 +10,9 @@ import ctypes as C
 import math
 import os
 
-import mujoco
 import numpy as np
 
-from .. import config as RC
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
 from ..made import alone, fetch
@@ -94,26 +92,10 @@ class GRobot(MazeBody):
     STEP_NS = 500000
 
     def __init__(self, maze, seed=0):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
+        self._load(maze, model.scene_xml(maze))
         self.axle_mm = model._cad()[1]['axle_height']
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
-        self.lifted = None
         self.turning = {}           # wheel: (rad a ms, until ms), turned by hand
         self.rng = np.random.default_rng(seed)
-        self.sites = {n: m.site(f'ir_{n}').id for n in G.IR_SENSORS}
-        self.ray_group = np.array([1 if g == WALL_GROUP else 0 for g in range(6)], dtype=np.uint8)
-        self.ray_geom = np.zeros(1, dtype=np.int32)
         self.fw = GFirmware(build(), seed)
 
     @property
@@ -141,15 +123,7 @@ class GRobot(MazeBody):
 
     def ir_mm(self):
         """Each wall sensor's beam: how far its axis meets a wall (mm; IR_FAR_MM if none)."""
-        out = {}
-        for name, (_, _, _, deg) in G.IR_SENSORS.items():
-            sid = self.sites[name]
-            rot = self.data.site_xmat[sid].reshape(3, 3)
-            a = math.radians(deg)
-            d = mujoco.mj_ray(self.model, self.data, self.data.site_xpos[sid], rot @ np.array([-math.sin(a), math.cos(a), 0.0]),
-                              self.ray_group, 1, self.body, self.ray_geom)
-            out[name] = min(d / MM, G.IR_FAR_MM) if d >= 0 else G.IR_FAR_MM
-        return out
+        return {name: min(self.hits(*self.sensor_ray(name))[0], G.IR_FAR_MM) for name in G.IR_SENSORS}
 
     def _adc(self):
         """Its phototransistors on the ADC: the maze's light, and the light back from a wall while its LED is lit."""
@@ -184,7 +158,7 @@ class GRobot(MazeBody):
         k = self._counts_per_rad()
         for _ in range(2):
             for s in 'lr':
-                q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
+                q = self.data.qpos[self.wheel_qpos[s]]
                 self.fw.lib.gsim_set_encoder(G.ENCODER_PINS[s], q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
             imu = self._imu()
             self.fw.lib.gsim_set_imu(*imu)
@@ -204,10 +178,7 @@ class GRobot(MazeBody):
                     continue
                 self.data.qpos[self.wheel_qpos[s]] += rate * self.STEP_NS * 1e-6
                 self.data.qvel[self.wheel_dof[s]] = 0.0
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state
 
     def signals(self):

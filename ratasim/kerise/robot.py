@@ -13,12 +13,10 @@ import math
 import os
 import random
 
-import mujoco
 import numpy as np
 
-from ..hand import Hand
 from ..motor import DCMotor
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
 from . import config as K
@@ -94,32 +92,14 @@ class KRobot(MazeBody):
     LIFT_M = 0.05
 
     def __init__(self, maze, seed=0, battery_v=K.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in K.IR_SENSORS}
-        self.hulls = {i for i in range(m.ngeom) if m.geom(i).name.startswith('hull')}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self.battery_v = battery_v
-        self.hand = Hand(self.model, self.data)
         self.buttons = []           # (from ms, to ms)
         self.held = False
-        self.lifted = None
         self.v_prev = np.zeros(3)
         self.accel = np.array([0.0, 0.0, 1.0])
         self.fw = KFirmware(build(maze.goal()), battery_v)
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ------------------------------------------------------------------------------------------
     def press(self, button=0, ms=100):
@@ -136,41 +116,18 @@ class KRobot(MazeBody):
         self.v_prev = np.zeros(3)
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else 1000.0
-
-    def _incidence(self, origin, direction, d_mm):
-        """The cosine between a beam and the face of the wall or post it hit (boxes: the face its hit point is on)."""
-        g = self.ray_geom[0]
-        if g < 0 or d_mm >= 1000.0:
-            return 1.0
-        hit = origin + direction * d_mm * MM
-        rel = self.data.geom_xmat[g].reshape(3, 3).T @ (hit - self.data.geom_xpos[g])
-        size = self.model.geom_size[g]
-        axis = int(np.argmax(np.abs(rel[:2]) / size[:2]))
-        normal = self.data.geom_xmat[g].reshape(3, 3)[:, axis]
-        return abs(float(normal @ direction))
-
     def ir_mm(self):
         """Each beam's length to the wall (mm, its middle ray)."""
-        return {n: self._ray(*self.sensor_ray(n)) for n in K.IR_SENSORS}
+        return {n: self.hits(*self.sensor_ray(n))[0] for n in K.IR_SENSORS}
 
     def ir_light(self):
         """The light back at each receiver (ADC counts), noise in."""
         out = {}
-        R = self.data.site_xmat
         for name, (_, deg) in K.IR_SENSORS.items():
-            sid = self.sites[name]
-            p = self.data.site_xpos[sid]
-            rot = R[sid].reshape(3, 3)
             light = 0.0
-            for spread, weight in IR_RAYS:
-                a = math.radians(deg + spread)
-                v = rot @ np.array([math.cos(a), math.sin(a), 0.0])
-                d = self._ray(p, v)
-                cos = self._incidence(p, v, d)              # a wall seen aslant sends less back (a matte face)
-                light += weight * K.IR_K * cos / max(d, 5.0) ** K.IR_EXP
+            rays = self.hits.fan(self.sites[name], tuple(deg + spread for spread, _ in IR_RAYS))
+            for (_, weight), mm, cos in zip(IR_RAYS, *rays):        # a wall seen aslant sends less back (a matte face)
+                light += weight * K.IR_K * cos / max(mm, 5.0) ** K.IR_EXP
             out[name] = max(0.0, light * (1 + self.rng.gauss(0.0, K.IR_NOISE)))
         return out
 
@@ -211,15 +168,10 @@ class KRobot(MazeBody):
         if pressed != self.held:
             self.held = pressed
             lib.ksim_button(int(pressed))
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         k = K.counts_per_rad()
         for i, s in enumerate('lr'):
-            q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
+            q = self.data.qpos[self.wheel_qpos[s]]
             lib.ksim_set_encoder(i, q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
         ir = self.ir_light()
         lib.ksim_set_ir(ir['SL'], ir['FL'], ir['FR'], ir['SR'])
@@ -236,10 +188,7 @@ class KRobot(MazeBody):
                 return self.fw.state
             for i, s in enumerate('lr'):
                 self.data.ctrl[self.act[s]] = self._torque(s, self.fw.lib.ksim_motor(i))
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state
 
     def led(self):

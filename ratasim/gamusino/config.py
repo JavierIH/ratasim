@@ -56,14 +56,15 @@ ACCEL_NOISE_G = 0.003
 # Its wall sensors: four boards of an IR LED over a phototransistor (its model: IRboard0..3, TX over RX), two at the
 # front looking ahead and two crossed, each looking 45 deg over the other side. Its sketch lights the LEDs with two
 # pins (pinIR_I, pinIR_D) and reads each phototransistor on the ESP32's ADC, LEDs off and on (valorsin, valorcon).
-# Name (its sketch's): ADC pin, LED pin, (x, y) of its lens (mm, the model's), its axis (deg from ahead, left +).
+# Name (its sketch's): ADC pin, LED pin, (x, y) of its lens (mm, the model's), where it looks (deg from its +x,
+# counter-clockwise: 90 ahead).
 # Which board is which, assumed: IA, DA the front ones on its left and right; IW, DW the crossed ones looking at its
 # left and right wall; each LED pin lights its side's two (its sketch lights both at once).
 IR_SENSORS = {
-    'IA': (36, 32, (-18.7, 27.7), 10.0),
-    'DA': (35, 33, (18.8, 27.8), -10.0),
-    'IW': (34, 32, (7.6, 34.3), 45.0),
-    'DW': (39, 33, (-8.1, 34.5), -45.0),
+    'IA': (36, 32, (-18.7, 27.7), 100.0),
+    'DA': (35, 33, (18.8, 27.8), 80.0),
+    'IW': (34, 32, (7.6, 34.3), 135.0),
+    'DW': (39, 33, (-8.1, 34.5), 45.0),
 }
 IR_Z_MM = 0.25              # its phototransistors' lenses over the axle
 # Their readings (12 bits), assumed: the maze's light with its LEDs off, and the light back from a wall as the

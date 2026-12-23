@@ -18,14 +18,12 @@ import math
 import os
 import random
 
-import mujoco
 import numpy as np
 
-from ..hand import Hand
-from ..ir import Beam, Hits
+from ..ir import Beam
 from .. import tyre
 from ..maze import E, N, S, W
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..motor import DCMotor
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
@@ -121,35 +119,19 @@ class KRobot(MazeBody):
     START_BACK_MM = K.START_BACK_MM     # its tail against the back wall, as its firmware's start expects it
     START_Z_M = (K.WHEEL_RADIUS_MM + 0.2) * MM
     COVER_MS = 500
+    IR_FAR_MM = 2000.0
 
     def __init__(self, maze, seed=0, battery_v=K.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in K.IR_SENSORS}
-        self.hulls = {i for i in range(m.ngeom) if m.geom(i).name.startswith('hull')}
-        self.hits = Hits(m, self.data, WALL_GROUP, self.body, 2000.0)
         self.curves = _ir_curves()
         self.battery_oc = battery_v
         self.battery_v = battery_v
         self.current = 0.0
         self.gyro_bias = K.GYRO_BIAS_DPS * (1 if self.rng.random() < 0.5 else -1)
-        self.hand = Hand(self.model, self.data)
-        self.hand_mm = 30.0
-        self.lifted = None
         self.turning = {}           # wheel: (rad a ms, until ms), turned by hand
         self.switch_until = -1
         self.fw = KFirmware(build(), seed)
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ------------------------------------------------------------------------------------------
     def press(self, button=0, ms=150):
@@ -162,7 +144,7 @@ class KRobot(MazeBody):
     def cover(self, sensors, ms=None):
         """MazeBody's hand, close over its side sensors, which look out."""
         super().cover(sensors, ms)
-        self.hand_mm = HAND_MM.get(tuple(sorted(sensors)), HAND_MM.get(tuple(sensors), 30.0))
+        self.HAND_MM = HAND_MM.get(tuple(sorted(sensors)), HAND_MM.get(tuple(sensors), 30.0))
 
     def turn_wheel(self, side, turns, ms=400):
         """Its wheel turned by hand (held up): turns of the wheel forward (negative back) in ms."""
@@ -174,13 +156,10 @@ class KRobot(MazeBody):
         its maker's table gives at the length it reaches a wall or post. A wall fills the spot: its reading is its
         table's; a post (12 mm) takes only part of it, as on the robot."""
         out = {}
-        R = self.data.site_xmat
         ahead = self.data.qvel[self.free_dof:self.free_dof + 3] * K.SIDE_LEAD_S      # its velocity's (world)
         for name, (_, _, deg) in K.IR_SENSORS.items():
-            sid = self.sites[name]
-            origin = self.data.site_xpos[sid] + (ahead if name in ('L', 'R') else 0.0)
-            out[name] = IR_BEAM.light(self.hits, origin, R[sid].reshape(3, 3), deg,
-                                      lambda mm, n=name: self.table_counts(n, mm), cosine=False)
+            out[name] = IR_BEAM.light(self.hits, self.sites[name], deg, lambda mm, n=name: self.table_counts(n, mm),
+                                      cosine=False, shift=ahead if name in ('L', 'R') else None)
         return out
 
     def table_counts(self, name, beam):
@@ -239,15 +218,10 @@ class KRobot(MazeBody):
         t = self.fw.time_ms()
         lib = self.fw.lib
         lib.ksim_set_switch(1 if t < self.switch_until else 0)
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors], self.hand_mm)
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         k = K.encoder_turns_per_rad() * 2 * math.pi
         for i, s in enumerate('lr'):
-            q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
+            q = self.data.qpos[self.wheel_qpos[s]]
             w = self.data.qvel[self.wheel_dof[s]]
             sign = 1 if s == 'l' else -1
             lib.ksim_set_encoder(i, sign * q * k, sign * w * k * 1e-9)
@@ -276,10 +250,7 @@ class KRobot(MazeBody):
                     continue
                 self.data.qpos[self.wheel_qpos[s]] += rate * STEP_NS * 1e-6
                 self.data.qvel[self.wheel_dof[s]] = 0.0
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
             if self.lifted is None:
                 load = K.MASS_KG * tyre.G + K.FAN_DOWNFORCE_N * (fan_v / K.FAN_RATED_V) ** 2
                 push = sum(self.data.ctrl[self.act[w]] for w in 'lr') / (K.WHEEL_RADIUS_MM / 1000)

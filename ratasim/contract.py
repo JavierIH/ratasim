@@ -90,16 +90,25 @@ class Robot(Protocol):
 
 
 def assigned(cls):
-    """The attributes its __init__ sets on self (and its class's own)."""
-    names = {n for n in vars(cls) if not n.startswith('__')}
-    init = cls.__dict__.get('__init__')
-    if init is not None:
+    """The attributes a class's objects have: its own and its bases', and those set on self by their __init__s and by
+    the methods these call (self._load ...)."""
+    names = set(dir(cls))
+    todo, done = [vars(c)['__init__'] for c in cls.__mro__ if '__init__' in vars(c)], set()
+    while todo:
+        f = todo.pop()
+        if not inspect.isfunction(f) or f in done:
+            continue
+        done.add(f)
         try:
-            tree = ast.parse(textwrap.dedent(inspect.getsource(init)))
-        except (OSError, TypeError):        # no source (a class made at run time): its class's own only
-            return names
-        names |= {t.attr for t in ast.walk(tree) if isinstance(t, ast.Attribute) and isinstance(t.ctx, ast.Store)
-                  and isinstance(t.value, ast.Name) and t.value.id == 'self'}
+            tree = ast.parse(textwrap.dedent(inspect.getsource(f)))
+        except (OSError, TypeError):        # no source: a class made at run time
+            continue
+        for t in ast.walk(tree):
+            if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == 'self':
+                if isinstance(t.ctx, ast.Store):
+                    names.add(t.attr)
+                else:
+                    todo.append(getattr(cls, t.attr, None))
     return names
 
 

@@ -11,12 +11,8 @@ import math
 import os
 import random
 
-import mujoco
-import numpy as np
 
-from .. import config as RC
-from ..hand import Hand
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..fwlib import FirmwareLib, make
 from ..motor import DCMotor
 from ..body import MazeBody
@@ -101,34 +97,17 @@ class FFirmware(FirmwareLib):
 class FRobot(MazeBody):
     IR_SENSORS = F.IR_SENSORS
     IR_AXIS = 1
+    IR_FAR_MM, IR_SPREAD_DEG = F.IR_FAR_MM, F.IR_SPREAD_DEG
     START_Z_M = -F.GROUND_Z_MM * MM + 0.0002   # the middle of its axle on the cell's centre
 
     def __init__(self, maze, seed=0, battery_v=F.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in F.IR_SENSORS}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self.battery_v = battery_v
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None
         self.fw = FFirmware(build())
         self.fw.lib.fsim_set_adc(F.ADC_BATTERY, int(round(battery_v * F.BATTERY_COUNTS_PER_V)))
         self.fw.lib.fsim_set_adc(F.ADC_VREF, self._counts(1.21))
         self.enc_counted = {s: 0 for s in 'lr'}
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     @staticmethod
     def _counts(volts):
@@ -142,25 +121,10 @@ class FRobot(MazeBody):
         raise ValueError("Futura's firmware reads nothing from its serial port")
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else F.IR_FAR_MM
-
-    def beam_mm(self, name):
-        deg = F.IR_SENSORS[name][1]
-        sid = self.sites[name]
-        p = self.data.site_xpos[sid]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        inv = 0.0
-        for spread in (-F.IR_SPREAD_DEG, 0.0, F.IR_SPREAD_DEG):
-            a = math.radians(deg + spread)
-            inv += 1.0 / max(min(self._ray(p, rot @ np.array([math.cos(a), math.sin(a), 0.0])), F.IR_FAR_MM), 1.0)
-        return 3.0 / inv
-
     def ir(self):
         out = {}
         for name in F.IR_SENSORS:
-            d = self.beam_mm(name)
+            d = self.spot_mm(name)
             lit = F.IR_AMBIENT + (F.IR_K / (d * d) if d < F.IR_FAR_MM else 0.0) + self.rng.gauss(0.0, F.IR_NOISE)
             dark = F.IR_AMBIENT + self.rng.gauss(0.0, F.IR_NOISE)
             out[name] = (max(0, min(F.ADC_FULL, int(round(lit)))), max(0, min(F.ADC_FULL, int(round(dark)))))
@@ -171,7 +135,7 @@ class FRobot(MazeBody):
         q = self.data.qpos
         out = []
         for s in 'lr':
-            total = math.floor((q[self.wheel_qpos[s]] - self.enc_zero[s]) / (2 * math.pi) * F.ENCODER_COUNTS_PER_REV)
+            total = math.floor(q[self.wheel_qpos[s]] / (2 * math.pi) * F.ENCODER_COUNTS_PER_REV)
             out.append(total - self.enc_counted[s])
             self.enc_counted[s] = total
         return tuple(out)
@@ -191,12 +155,7 @@ class FRobot(MazeBody):
 
     def step(self):
         t = self.fw.time_ms()
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         gyro = self.gyro_counts()
         self.fw.lib.fsim_set_adc(F.ADC_GYRO, gyro)
         enc, ir = self.encoders(), self.ir()
@@ -206,8 +165,5 @@ class FRobot(MazeBody):
         self.data.ctrl[self.act['l']] = self._torque('l', dl)
         self.data.ctrl[self.act['r']] = self._torque('r', dr)
         for _ in range(2):
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state

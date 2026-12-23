@@ -12,11 +12,10 @@ import mujoco
 
 from . import config as Z
 from . import model
-from ..hand import Hand
 from ..motor import DCMotor
-from ..ir import Beam, Hits
+from ..ir import Beam
 from .. import tyre
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..start import back_mm, cell_pose
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
@@ -162,23 +161,13 @@ class ZFirmware(FirmwareLib):
 class ZRobot(MazeBody):
     IR_SENSORS = Z.IR_SENSORS
     IR_AXIS = 2
+    IR_FAR_MM = IR_FAR_MM
     COVER_MS = 500     # a hand in front of its sensors: how it is started
 
     def __init__(self, maze, menu=(0, 0, 0, 0, 1, 0, 2), seed=0, battery_v=Z.BATTERY_V, known=False):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
         m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id, m.geom('hull_front').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in Z.IR_SENSORS}
-        self.hits = Hits(m, self.data, WALL_GROUP, self.body, IR_FAR_MM)
         self.r = Z.WHEEL_RADIUS_MM * MM
         # its start: in the cell's middle, or where --start puts it (its firmware counts its tail against the back
         # wall: Z.START_AXLE_MM, --start wall)
@@ -189,14 +178,12 @@ class ZRobot(MazeBody):
         self.battery_raw = int(battery_v / (ADC_LSB * VOLT_DIV_A))
         self.battery_v = battery_v
         self.button, self.button_until = None, 0
-        self.hand = Hand(self.model, self.data)
         self.fan = 0.0
         self.lib = build()
         mujoco.mj_kinematics(self.model, self.data)
         side = self.ir_signals(noise=False)[2:]
         offsets = [0, 0] + [int(MIDDLE - firmware_distance(self.cal, n, c)) for n, c in zip(('SL', 'SR'), side)]
         self.fw = ZFirmware(self.lib, flash_image(list(menu), offsets, maze if known else None))
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- inputs --------------------------------------------------------------------------------------------
     def press(self, button, ms=100):
@@ -221,22 +208,19 @@ class ZRobot(MazeBody):
         gives at its length, the cosine of its incidence over its calibration's (fronts: a wall ahead; sides: the side
         wall)."""
         sig = []
-        R = self.data.site_xmat
         ahead = self.data.qvel[self.free_dof:self.free_dof + 3] * Z.SIDE_LEAD_S      # its velocity's (world)
         for name, (_, _, deg) in Z.IR_SENSORS.items():
-            sid = self.sites[name]
             a0 = math.radians(deg)
             cal_cos = abs(math.sin(a0)) if name in ('FL', 'FR') else abs(math.cos(a0))
-            origin = self.data.site_xpos[sid] + (ahead if name in ('SL', 'SR') else 0.0)
-            total = IR_BEAM.light(self.hits, origin, R[sid].reshape(3, 3), deg,
-                                  lambda mm, n=name: self._counts(n, mm), cal_cos)
+            total = IR_BEAM.light(self.hits, self.sites[name], deg, lambda mm, n=name: self._counts(n, mm), cal_cos,
+                                  shift=ahead if name in ('SL', 'SR') else None)
             sig.append(total * (1.0 + (self.rng.gauss(0.0, 0.004) if noise else 0.0)))
         return sig
 
     def encoders(self):
         """Each wheel's turns in its encoder's counts (its firmware takes them at its 12.44 mm radius)."""
         q = self.data.qpos
-        mm = {s: (q[self.wheel_qpos[s]] - self.enc_zero[s]) * self.r / MM for s in 'lr'}
+        mm = {s: q[self.wheel_qpos[s]] * self.r / MM for s in 'lr'}
         return tuple(math.floor(mm[s] * 1000.0 / Z.MICROMETERS_PER_TICK) for s in 'lr')
 
     def gyro_dps(self):
@@ -256,12 +240,7 @@ class ZRobot(MazeBody):
         t = self.fw.time_ms()
         if self.button and t >= self.button_until:
             self.button = None
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         enc, ir, gyro = self.encoders(), self.ir_signals(), self.gyro_dps()
         dl, dr, en, fan = self.fw.step(enc, ir, gyro, self.battery_raw, BUTTON_RAW[self.button])
         self.fed = dict(duty_l=dl, duty_r=dr, enabled=en, fan=fan, enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,

@@ -16,14 +16,11 @@ import random
 import shutil
 import subprocess
 
-import mujoco
 
 from .. import config as RC
 from .. import maze as MZ
-from ..hand import Hand
-from ..ir import Hits
 from .. import tyre
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..fwlib import FirmwareLib, make
 from ..motor import DCMotor
 from ..body import MazeBody
@@ -139,31 +136,16 @@ class FRobot(MazeBody):
     COVER_MS = 500
 
     def __init__(self, maze, seed=0, battery_v=F.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
         m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.tyres = [m.geom(f'tire_{s}').id for s in 'lr']
         self.tyre_size = {g: m.geom_size[g].copy() for g in self.tyres}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in F.IR_SENSORS}
-        self.hulls = {i for i in range(m.ngeom) if m.geom(i).name.startswith('hull')}
-        self.hits = Hits(m, self.data, WALL_GROUP, self.body)
         self.r = F.WHEEL_RADIUS_MM * MM
         self.battery_v = battery_v
         self.ir_scale = self._ir_scales()
-        self.hand = Hand(self.model, self.data)
         self.buttons = []           # (button, from ms, to ms)
-        self.lifted = None
         self.fw = FFirmware(build(), battery_v)
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     def _ir_scales(self):
         """Each sensor's reading over its beam: the side ones' references with the robot centred in a cell."""
@@ -232,15 +214,12 @@ class FRobot(MazeBody):
         ray's its firmware's raw counts at its length through its own conversion, the cosine of its incidence over
         its calibration's (fronts: a wall ahead; sides: the side wall with the robot centred); back to mm."""
         out = {}
-        R = self.data.site_xmat
         a_, b_, c_ = F.IR_MODEL
         for name, (_, _, deg) in F.IR_SENSORS.items():
-            sid = self.sites[name]
             a0 = math.radians(deg)
             cal_cos = abs(math.sin(a0)) if name in ('FL', 'FR') else abs(math.cos(a0))
             scale = self.ir_scale[name]
-            raw = F.IR_BEAM.light(self.hits, self.data.site_xpos[sid], R[sid].reshape(3, 3), deg,
-                                  lambda mm: math.exp(a_ / (mm * scale + b_)), cal_cos)
+            raw = F.IR_BEAM.light(self.hits, self.sites[name], deg, lambda mm: math.exp(a_ / (mm * scale + b_)), cal_cos)
             raw = max(raw - c_, 1.0001)
             reading = a_ / math.log(raw + c_) - b_ + self.rng.gauss(0.0, F.IR_NOISE_MM)
             out[name] = min(max(reading, 5.0), F.IR_MAX_MM + 50)
@@ -306,23 +285,18 @@ class FRobot(MazeBody):
                     lib.fsim_button(n, 0)
                 setattr(self, f'_held{n}', False)
                 self.buttons.remove(b)
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         k = F.counts_per_rad()
         for i, s in enumerate('lr'):
-            q = self.data.qpos[self.wheel_qpos[s]] - self.enc_zero[s]
+            q = self.data.qpos[self.wheel_qpos[s]]
             lib.fsim_set_encoder(i, q * k, self.data.qvel[self.wheel_dof[s]] * k * 1e-9)
         ir = self.ir_mm()
         lib.fsim_set_ir(ir['R'], ir['FL'], ir['FR'], ir['L'])
         imu = self._imu()
         lib.fsim_set_imu(*imu)
         lib.fsim_sample_analog()
-        self.fed = dict(enc_l=(self.data.qpos[self.wheel_qpos['l']] - self.enc_zero['l']) * k,
-                        enc_r=(self.data.qpos[self.wheel_qpos['r']] - self.enc_zero['r']) * k,
+        self.fed = dict(enc_l=self.data.qpos[self.wheel_qpos['l']] * k,
+                        enc_r=self.data.qpos[self.wheel_qpos['r']] * k,
                         gyro_dps=imu[0], **{f'ir_{n}': v for n, v in ir.items()})
 
     def step(self):
@@ -337,10 +311,7 @@ class FRobot(MazeBody):
             self.data.xfrc_applied[self.body, 2] = -self.downforce()
             self._squash()
             self.data.xfrc_applied[self.body, 5] = self._scrub()
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
             if self.lifted is None:
                 tyre.slide(self.model, self.data, self.body, self.free_qpos, self.free_dof, F.MASS_KG,
                            F.MASS_KG * tyre.G + self.downforce(), F.TYRE_CORNERING, STEP_NS * 1e-9)

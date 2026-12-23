@@ -7,6 +7,7 @@
 - every robot's declaration (its package's ROBOT, ratasim/registry.py) well formed, its runner there, and every
   checked robot in CI and in the reference runs;
 - every maze (the bundled ones and the 525 classic ones) parses, and its text comes back as it was read;
+- the sensors' rays against MuJoCo's own;
 - the stopwatch's runs and times, and a run's --json result;
 - firmware builds: a source folder or a Makefile changed means a full build (fwlib.make's stamp).
 
@@ -15,6 +16,7 @@ Prints each check and exits 1 if one fails. What needs a submodule that is not d
 import importlib
 import importlib.util
 import json
+import math
 import os
 import re
 import subprocess
@@ -140,6 +142,44 @@ def bad_mazes():
     if Maze.generate(seed=1).problems():
         out.append(f'a generated maze has problems: {Maze.generate(seed=1).problems()}')
     return out
+
+
+@check("the sensors' rays (ratasim/rays/rays.c) are MuJoCo's, bit for bit, with a hand in their way too")
+def rays():
+    import random
+    import mujoco
+    import numpy as np
+    from ratasim.hand import Hand
+    from ratasim.ir import Hits, in_plane
+    from ratasim.maze import Maze
+    from ratasim.starter import model
+    m = mujoco.MjModel.from_xml_string(model.scene_xml(Maze.generate(seed=1)))
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    hits = Hits(m, d, m.body('robot').id)
+    hand = Hand(m, d)
+    site = m.site('ir_FL').id
+    rng = random.Random(1)
+    out = []
+    for i in range(4000):
+        a, up = rng.choice((rng.uniform(-4, 4), rng.randrange(8) * math.pi / 4)), rng.gauss(0, 0.05)
+        o = np.array([rng.uniform(-0.05, 2.93), rng.uniform(-0.05, 2.93), rng.uniform(0.002, 0.06)])
+        v = np.array([math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up)])
+        if hits(o, v) != hits._ask(o, v):
+            out.append(f'a ray from {o} to {v}: {hits(o, v)}, MuJoCo {hits._ask(o, v)}')
+    degs = tuple(range(-60, 61, 3))
+    for i in range(400):
+        d.qpos[:2] = rng.uniform(0.02, 2.86), rng.uniform(0.02, 2.86)
+        if i % 4 == 0:
+            mujoco.mj_kinematics(m, d)
+            hand.cover([(d.site_xpos[site].copy(), in_plane(d.site_xmat[site], 1.5))], 5.0 * (i % 16))
+        elif i % 4 == 1:
+            hand.away()
+        mujoco.mj_kinematics(m, d)
+        ours, his = hits.fan(site, degs, 1.5), [hits._ask_at(site, 1.5 + math.radians(a), None) for a in degs]
+        if list(zip(*ours)) != his:
+            out.append(f'a fan from {d.site_xpos[site]}: not MuJoCo\'s')
+    return out[:5]
 
 
 @check('the stopwatch: a run from the start cell to the goal')

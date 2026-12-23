@@ -5,18 +5,5 @@ MUJOCO_LOG.TXT
 # generated: firmware libraries, flash images, meshes from CAD; CAD sources not committed
 ratasim/build/
 ratasim/ratatron/fw/build/
-ratasim/zorobot/build/
 ratasim/zorobot/cad/
-ratasim/gamusino/build/
-ratasim/bulebule/build/
-ratasim/nezumibot/build/
-ratasim/perenquen/build/
-ratasim/fujin/build/
-ratasim/futura/build/
-ratasim/ukmarsbot/build/
-ratasim/miniskybot/build/
-ratasim/kerise/build/
-ratasim/koguma/build/
-ratasim/ocelli/build/
-ratasim/mmkit/build/
-ratasim/starter/build/
+ratasim/*/build/

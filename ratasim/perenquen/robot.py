@@ -11,12 +11,8 @@ import math
 import os
 import random
 
-import mujoco
-import numpy as np
 
-from .. import config as RC
-from ..hand import Hand
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from ..fwlib import FirmwareLib, make
 from ..motor import DCMotor
 from ..body import MazeBody
@@ -89,30 +85,13 @@ class PFirmware(FirmwareLib):
 class PRobot(MazeBody):
     IR_SENSORS = P.IR_SENSORS
     IR_AXIS = 3
+    IR_FAR_MM, IR_SPREAD_DEG = P.IR_FAR_MM, P.IR_SPREAD_DEG
     START_Z_M = (P.WHEEL_RADIUS_MM + 0.2) * MM    # its turning centre (its front axle) on the cell's centre
 
     def __init__(self, maze, seed=0, battery_v=P.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
-        m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id, m.geom('hull_front').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}2').qposadr[0] for s in 'lr'}   # the encoders: rear axles
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in P.IR_SENSORS}
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self.battery_v = battery_v
-        self.hand = Hand(self.model, self.data)
-        self.lifted = None
-        self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
         self.fw = PFirmware(build())
         self.fw.lib.psim_set_adc(P.ADC_BATTERY, self._counts(battery_v / 3))      # its 20k/10k divider
         self.fw.lib.psim_set_adc(P.ADC_GYRO_REF, self._counts(1.5))               # LY3200ALH, still
@@ -133,33 +112,18 @@ class PRobot(MazeBody):
         self.fw.send(line + '\r')
 
     # ---- sensors -----------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else P.IR_FAR_MM
-
-    def beam_mm(self, name):
-        deg = P.IR_SENSORS[name][3]
-        sid = self.sites[name]
-        p = self.data.site_xpos[sid]
-        rot = self.data.site_xmat[sid].reshape(3, 3)
-        inv = 0.0
-        for spread in (-P.IR_SPREAD_DEG, 0.0, P.IR_SPREAD_DEG):
-            a = math.radians(deg + spread)
-            inv += 1.0 / max(min(self._ray(p, rot @ np.array([math.cos(a), math.sin(a), 0.0])), P.IR_FAR_MM), 1.0)
-        return 3.0 / inv
-
     def ir(self):
         out = {}
         for name in P.IR_SENSORS:
-            d = self.beam_mm(name)
+            d = self.spot_mm(name)
             lit = P.IR_AMBIENT + (P.IR_K / (d * d) if d < P.IR_FAR_MM else 0.0) + self.rng.gauss(0.0, P.IR_NOISE)
             dark = P.IR_AMBIENT + self.rng.gauss(0.0, P.IR_NOISE)
             out[name] = (max(0, min(1023, int(round(lit)))), max(0, min(1023, int(round(dark)))))
         return out
 
     def encoders(self):
-        q = self.data.qpos
-        return tuple(int(math.floor((q[self.wheel_qpos[s]] - self.enc_zero[s]) / (2 * math.pi) * P.ENCODER_COUNTS_PER_REV))
+        q = self.data.qpos      # they are on its rear axles
+        return tuple(int(math.floor(q[self.wheel_qpos[f'{s}2']] / (2 * math.pi) * P.ENCODER_COUNTS_PER_REV))
                      for s in 'lr')
 
     # ---- one millisecond ---------------------------------------------------------------------------------------
@@ -172,20 +136,12 @@ class PRobot(MazeBody):
 
     def step(self):
         t = self.fw.time_ms()
-        if self.hand.sensors and t < self.hand.until:
-            self.hand.cover([self.sensor_ray(n) for n in self.hand.sensors])
-        elif self.hand.sensors:
-            self.hand.sensors = ()
-            self.hand.away()
-        mujoco.mj_kinematics(self.model, self.data)
+        self._look(t)
         enc, ir = self.encoders(), self.ir()
         dl, dr = self.fw.step(enc, ir)
         self.fed = dict(duty_l=dl, duty_r=dr, enc_l=enc[0], enc_r=enc[1], **{f'ir_{n}': v for n, v in ir.items()})
         self.data.ctrl[self.act['l']] = self._torque('l', dl)
         self.data.ctrl[self.act['r']] = self._torque('r', dr)
         for _ in range(2):
-            if self.lifted is not None:
-                self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-                self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-            mujoco.mj_step(self.model, self.data)
+            self._step()
         return self.fw.state

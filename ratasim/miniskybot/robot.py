@@ -18,7 +18,6 @@ import random
 import mujoco
 import numpy as np
 
-from .. import config as RC
 from ..model import MM, WALL_GROUP
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
@@ -79,17 +78,9 @@ class MRobot(MazeBody):
     STEP_NS = 500000
 
     def __init__(self, maze, seed=0, battery_v=S.BATTERY_V):
-        self.maze = maze
-        self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
-        mujoco.mj_forward(self.model, self.data)
+        self._load(maze, model.scene_xml(maze))
         self.rng = random.Random(seed)
         m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
         self.site = m.site('srf02').id
         bodies = {self.body, m.body('wheel_l').id, m.body('wheel_r').id}
         self.hulls = {g for g in range(m.ngeom) if m.geom_bodyid[g] in bodies and m.geom_contype[g]}   # its collisions
@@ -100,7 +91,6 @@ class MRobot(MazeBody):
         self.button_until = -1
         self.pulse = {'l': 0, 'r': 0}
         self.next_frame_ms = 0
-        self.lifted = None
         self.fw = MFirmware(build())
         self._inputs()
 
@@ -181,10 +171,7 @@ class MRobot(MazeBody):
             self.pulse = {s: lib.msim_servo_us(S.SERVO_PINS[s]) for s in 'lr'}
         for s in 'lr':
             self.data.ctrl[self.act[s]] = self._torque(s)
-        if self.lifted is not None:
-            self.data.qpos[self.free_qpos:self.free_qpos + 7] = self.lifted
-            self.data.qvel[self.free_dof:self.free_dof + 6] = 0
-        mujoco.mj_step(self.model, self.data)
+        self._step()
         return 0
 
     def signals(self):

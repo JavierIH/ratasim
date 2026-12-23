@@ -38,7 +38,8 @@ The run is deterministic: the same command gives the same run, bit for bit, on o
 
 ## The sensors
 
-- **IR wall sensors:** rays cast from each sensor's position on the PCB. In the shared model (`ratasim/ir.py`:
+- **IR wall sensors:** rays cast from each sensor's position on the PCB (`ratasim/rays/rays.c`: MuJoCo's lengths, bit
+  for bit, looking only at the walls a ray can reach). In the shared model (`ratasim/ir.py`:
   ZoroBot3, KOGUMA, Fujin, Ocelli, the MMkit), each sensor is a spot drawn as a fan of rays weighted by a Gaussian.
   Each ray's light is the sensor's calibration at that distance times the cosine of its incidence on the wall
   (Lambert). A wall's end crossing the spot therefore changes the reading smoothly, as a real spot does. Other robots

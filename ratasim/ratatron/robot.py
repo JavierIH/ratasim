@@ -13,7 +13,7 @@ from ..body import MazeBody
 from ..start import back_mm, cell_pose
 from . import config as C
 from .firmware import Firmware
-from ..model import MM, WALL_GROUP
+from ..model import MM
 from .model import scene_xml
 
 KV = {'l': C.FW['MOTOR_KV_L'], 'r': C.FW['MOTOR_KV_R']}    # PWM per mm/s
@@ -42,28 +42,16 @@ HEADINGS = {'N': 0.0, 'W': 90.0, 'S': 180.0, 'E': -90.0}     # its console's (:p
 class Robot(MazeBody):
     IR_SENSORS = C.IR_SENSORS
     IR_AXIS = 3
+    IR_FAR_MM, IR_SPREAD_DEG = IR_FAR_MM, IR_SPREAD_DEG
     START_Z_M = -C.GROUND_Z_MM * MM + 0.0002
 
     def __init__(self, maze, lib_path, flash_file=None, seed=0, start=(0, 0, 'N'), slip_deg=0.0):
-        self.maze = maze
+        self._load(maze, scene_xml(maze))
         self.slip_deg = slip_deg
-        self.model = mujoco.MjModel.from_xml_string(scene_xml(maze))
-        self.data = mujoco.MjData(self.model)
         self.rng = random.Random(seed)
         m = self.model
-        self.body = m.body('robot').id
-        self.free_qpos = m.joint('robot').qposadr[0]
-        self.free_dof = m.joint('robot').dofadr[0]
-        self.hulls = {m.geom('hull').id}
-        self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
-        self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
-        self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in C.IR_SENSORS}
         self.led_geoms = [m.geom(f'led{i}').id for i in range(1, 7)]
         self.led_mat = (m.material('led_off').id, m.material('led_on').id)
-        self.ray_group = np.zeros(6, np.uint8)
-        self.ray_group[WALL_GROUP] = 1
-        self.ray_geom = np.zeros(1, np.int32)
         self._setup_motors()
         self._ir_offsets()
         self.lib_path, self.flash_file = lib_path, flash_file
@@ -133,27 +121,9 @@ class Robot(MazeBody):
         mujoco.mj_forward(self.model, self.data)
 
     # ---- sensors -------------------------------------------------------------------------------------------------
-    def _ray(self, origin, direction):
-        d = mujoco.mj_ray(self.model, self.data, origin, direction, self.ray_group, 1, self.body, self.ray_geom)
-        return d / MM if d >= 0 else IR_FAR_MM
-
     def ir_true(self, names=tuple(C.IR_SENSORS)):
         """The sensors' readings now (mm, before the hold and the noise)."""
-        out = {}
-        R = self.data.site_xmat
-        for name in names:
-            deg = C.IR_SENSORS[name][3]
-            sid = self.sites[name]
-            p = self.data.site_xpos[sid]
-            rot = R[sid].reshape(3, 3)
-            inv = 0.0
-            for spread in (-IR_SPREAD_DEG, 0.0, IR_SPREAD_DEG):
-                a = math.radians(deg + spread)
-                v = rot @ np.array([math.cos(a), math.sin(a), 0.0])
-                d = min(self._ray(p, v) + self.ir_offset[name], IR_FAR_MM)
-                inv += 1.0 / max(d, 1.0)
-            out[name] = 3.0 / inv
-        return out
+        return {name: self.spot_mm(name, self.ir_offset[name]) for name in names}
 
     def _adc(self, t):
         """{channel: counts} of the sensors that measured this ms (the others hold their output)."""
