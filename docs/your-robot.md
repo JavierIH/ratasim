@@ -38,7 +38,9 @@ There are two examples to read, or to start from:
   It searches its way to the goal and back until it has seen all of the quickest way, then races on it, and never
   stops between cells. `maze.c` has the walls and the flood fill, `motion.c` the straights and the curves, and
   `robot.h` its numbers. It asks for more of your robot than the first: measure what `robot.h` lists and put it there.
-  It has no diagonals: they are yours to add.
+  In every classic maze of
+  `ratasim mazes` whose goal can be reached it searches and races twice with no touch, but its speeds are modest
+  (1.2 m/s, 0.55 in its curves) and it has no diagonals: they are yours to add.
 
 `ratasim matrix out --robots starter --fw solver,~/src/mybot/firmware` sets yours beside one of them in several mazes.
 
