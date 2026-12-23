@@ -30,6 +30,18 @@ def _tops_mesh_xml(name, tops, z0, z1):
             f'face="{" ".join(f"{a} {b} {c}" for a, b, c in f)}"/>')
 
 
+def classes_xml(p, tyre_friction, skid='friction="0.05 0.001 0.0001"', hull_on_floor=True, tyre=''):
+    """The classes of a robot's geoms, their names with its prefix p: visual (a mesh, or the shape it says: drawn, no
+    weight, nothing touches it), hull (its collisions with the walls, and the floor), skid (what it slides on: these
+    attributes) and tire (its friction; tyre: other attributes)."""
+    touches = 'group="3" contype="2" conaffinity="1"'
+    return f'''
+    <default class="{p}visual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>
+    <default class="{p}hull"><geom group="3" contype="2" conaffinity="{int(hull_on_floor)}" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>
+    <default class="{p}skid"><geom {touches} rgba="0 0 1 0.3" mass="0" {skid}/></default>
+    <default class="{p}tire"><geom {touches} rgba="0 0 0 0.3" condim="3" solref="0.004 1" friction="{tyre_friction} 0.005 0.0001" {tyre}/></default>'''
+
+
 def maze_xml(maze):
     """The maze: its floor, its walls and posts as boxes (the red tops only drawn, all of them two meshes: thousands of
     geoms fewer for every step and every ray), and those meshes, for the scene's <asset>."""

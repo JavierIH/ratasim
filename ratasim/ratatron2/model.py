@@ -7,7 +7,7 @@ import json
 import os
 
 from .. import config as C
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml
+from ..model import MM, _f, assemble_xml, classes_xml
 from . import config as R
 
 # Its LEDs (0603, water clear): the clear lens over a white body, or lit: D2-D7 yellow, D1 (its pilot) blue
@@ -27,10 +27,7 @@ def parts():
 
 
 def defaults_xml():
-    return (f'<default class="r2visual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="r2hull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="r2tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" '
-            f'friction="{R.TIRE_FRICTION} 0.005 0.0001"/></default>')
+    return classes_xml('r2', R.TIRE_FRICTION)
 
 
 def assets_xml():

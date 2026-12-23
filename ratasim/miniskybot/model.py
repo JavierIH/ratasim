@@ -12,7 +12,7 @@ import os
 
 from .. import config as C
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml
+from ..model import MM, _f, assemble_xml, classes_xml
 from . import cad
 from . import config as S
 
@@ -86,12 +86,7 @@ def _wheel_visuals(s):
 
 # ---- MuJoCo -----------------------------------------------------------------------------------------------------
 def defaults_xml():
-    return (f'<default class="mvisual"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="mhull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="mcaster"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" condim="1" '
-            'friction="0.02"/></default>'
-            '<default class="mtire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" priority="1" '
-            f'friction="{S.TIRE_FRICTION} 0.005 0.0001"/></default>')
+    return classes_xml('m', S.TIRE_FRICTION, skid='condim="1" friction="0.02"', tyre='priority="1"')
 
 
 def assets_xml():
@@ -127,7 +122,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     cx, cy, _ = S.scad_to_robot(S.SKYMEGA_X_SCAD, S.MID_Y_SCAD, 0)
     z0 = S.scad_to_robot(0, 0, S.SKYMEGA_BOTTOM_SCAD)[2]
     hull += _box((cx, cy, z0 + 4), (S.SKYMEGA_MM / 2, S.SKYMEGA_MM / 2, 4), (0, 0, 1, 0.1), 'mhull')
-    caster = (f'<geom name="{p}caster" class="mcaster" type="sphere" pos="{_f(0, S.CASTER_Y_MM * MM, S.CASTER_R_MM * MM)}" '
+    caster = (f'<geom name="{p}caster" class="mskid" type="sphere" pos="{_f(0, S.CASTER_Y_MM * MM, S.CASTER_R_MM * MM)}" '
               f'size="{S.CASTER_R_MM * MM:.5f}"/>')
     site = f'<site name="{p}srf02" pos="{_f(*(v * MM for v in S.SRF02_POS))}" size="0.002" group="4" rgba="1 0 0 0.6"/>'
     visuals = body + _srf02() + _skymega() + _caster()

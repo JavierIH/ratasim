@@ -18,7 +18,7 @@ import numpy as np
 from ..hand import hand_xml
 from ..made import alone, fresh
 from ..meshes import read_stl, write_stl
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml
+from ..model import MM, _f, assemble_xml, classes_xml
 from .. import config as C
 from . import config as F
 from . import n20, pcb
@@ -116,11 +116,7 @@ def _rounded_box(size, r, n=8):
 
 
 def defaults_xml():
-    return (f'<default class="uvisual"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="uhull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="uskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>'
-            '<default class="utire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" '
-            f'friction="{F.TIRE_FRICTION} 0.005 0.0001"/></default>')
+    return classes_xml('u', F.TIRE_FRICTION)
 
 
 def assets_xml():

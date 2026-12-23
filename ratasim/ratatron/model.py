@@ -3,7 +3,7 @@ import json
 import os
 import struct
 
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml
+from ..model import MM, _f, assemble_xml, classes_xml
 from . import config as C
 
 # Visual meshes exported from mechanics/freecad/ratatron.fcstd (sim/export_cad.py), in the assembly frame:
@@ -68,11 +68,7 @@ def robot_xml():
 
 
 def defaults_xml():
-    return f'''
-    <default class="visual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>
-    <default class="hull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>
-    <default class="skid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>
-    <default class="tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="0.6 0.005 0.0001" condim="3" solref="0.004 1"/></default>'''
+    return classes_xml('', 0.6)
 
 
 def assets_xml():

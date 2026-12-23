@@ -5,7 +5,7 @@ import json
 import os
 
 from .. import config as RC
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml
+from ..model import MM, _f, assemble_xml, classes_xml
 from . import cad
 from . import config as G
 
@@ -21,10 +21,7 @@ def _visual(e, pos=(0, 0, 0)):
 
 
 def defaults_xml():
-    return (f'<default class="gvisual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="ghull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="gskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>'
-            f'<default class="gtire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{G.TIRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>')
+    return classes_xml('g', G.TIRE_FRICTION)
 
 
 def assets_xml():

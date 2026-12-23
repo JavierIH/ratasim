@@ -15,7 +15,7 @@ from .. import config as RC
 from ..hand import hand_xml
 from ..made import alone, fresh
 from ..meshes import write_stl
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia
+from ..model import MM, _f, assemble_xml, classes_xml, inertia
 from . import config as B, parts, pcb
 
 OUT = os.path.join(B.BUILD, 'cad')
@@ -328,9 +328,7 @@ def _manifest():
 
 # ---- MuJoCo -----------------------------------------------------------------------------------------------------
 def defaults_xml():
-    return (f'<default class="bvisual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="bhull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            f'<default class="btire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{B.TIRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>')
+    return classes_xml('b', B.TIRE_FRICTION)
 
 
 def assets_xml():

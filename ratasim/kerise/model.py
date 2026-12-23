@@ -5,7 +5,7 @@ skids under its board's nose and tail."""
 import re
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia
+from ..model import MM, _f, assemble_xml, classes_xml, inertia
 from . import cad
 from . import config as K
 
@@ -18,10 +18,7 @@ OUTLINE = ((37.0, 11.0, 20.0), (33.0, 20.0, 30.0), (25.0, 30.0, 40.0), (15.0, 40
 
 
 def defaults_xml():
-    return (f'<default class="evisual"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="ehull"><geom group="3" contype="2" conaffinity="0" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="eskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.1 0.001 0.0001"/></default>'
-            f'<default class="etire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{K.TIRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>')
+    return classes_xml('e', K.TIRE_FRICTION, skid='friction="0.1 0.001 0.0001"', hull_on_floor=False)
 
 
 def assets_xml():

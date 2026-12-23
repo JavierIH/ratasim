@@ -4,7 +4,7 @@ between its wheels on the axle. To draw it from its 3D model instead, meshes in 
 import math
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, tyre_pairs_xml
+from ..model import MM, _f, assemble_xml, classes_xml, inertia, tyre_pairs_xml
 from .. import config as C
 from . import config as S
 
@@ -19,7 +19,7 @@ def _box(lo, hi):
 
 
 def _draw(kind, rgba, place):
-    return f'<geom class="drawn" type="{kind}" rgba="{rgba}" {place}/>'
+    return f'<geom class="visual" type="{kind}" rgba="{rgba}" {place}/>'
 
 
 def _drawing():
@@ -48,7 +48,7 @@ def robot_xml():
     under = floor + S.CLEARANCE_MM
     r, w = S.WHEEL_RADIUS_MM * MM, S.WHEEL_WIDTH_MM / 2 * MM
     hull = _box((-half, -S.BACK_MM, under), (half, S.FRONT_MM, floor + S.TOP_MM))
-    skids = ''.join(f'<geom name="skid_{n}" class="skid" {_box((-x / 2, y0, floor), (x / 2, y1, under))}/>'
+    skids = ''.join(f'<geom name="skid_{n}" class="skid" type="box" {_box((-x / 2, y0, floor), (x / 2, y1, under))}/>'
                     for n, (x, y0, y1) in S.SKIDS_MM.items())
     sites = ''.join(f'<site name="ir_{n}" pos="{_f(*(v * MM for v in xyz))}" size="0.0015" group="4" rgba="1 0 0 0.6"/>'
                     for n, (xyz, _) in S.IR_SENSORS.items())
@@ -65,18 +65,14 @@ def robot_xml():
     <body name="robot" pos="{_f(start, start, r)}">
       <freejoint name="robot"/>
       <inertial pos="{_f(*(v * MM for v in S.COM_MM))}" mass="{S.MASS_KG - 2 * S.WHEEL_MASS_KG:.4f}" diaginertia="{_f(*inertia(*S.INERTIA_KG_M2))}"/>
-      <geom name="hull" class="hull" {hull}/>
+      <geom name="hull" class="hull" type="box" {hull}/>
       {skids}{_drawing()}{sites}{wheels}
     </body>'''
 
 
 def defaults_xml():
-    """Its geoms' classes: drawn (nothing touches it), its collision box, its skids and its tyres."""
-    return f'''
-    <default class="drawn"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>
-    <default class="hull"><geom type="box" group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>
-    <default class="skid"><geom type="box" group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>
-    <default class="tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" friction="{S.TIRE_FRICTION} 0.005 0.0001"/></default>'''
+    """Its geoms' classes: visual (nothing touches it), hull, skid and tire."""
+    return classes_xml('', S.TIRE_FRICTION)
 
 
 def scene_xml(maze):

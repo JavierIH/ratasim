@@ -9,7 +9,7 @@ import re
 
 from .. import config as RC
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, tyre_pairs_xml
+from ..model import MM, _f, assemble_xml, classes_xml, inertia, tyre_pairs_xml
 from . import cad
 from . import config as K
 
@@ -30,10 +30,7 @@ def _visual(entry, pos=(0, 0, 0)):
 
 
 def defaults_xml():
-    return (f'<default class="kgvisual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="kghull"><geom group="3" contype="2" conaffinity="0" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="kgskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001" solref="0.01 3"/></default>'
-            f'<default class="kgtire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{K.TIRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>')
+    return classes_xml('kg', K.TIRE_FRICTION, skid='friction="0.05 0.001 0.0001" solref="0.01 3"', hull_on_floor=False)
 
 
 def hull_mesh_xml():

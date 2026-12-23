@@ -9,7 +9,7 @@ import re
 from .. import config as RC
 from ..made import alone
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, tyre_pairs_xml
+from ..model import MM, _f, assemble_xml, classes_xml, inertia, tyre_pairs_xml
 from . import cad
 from . import config as Z
 
@@ -110,11 +110,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
 
 
 def defaults_xml():
-    return f'''
-    <default class="zvisual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>
-    <default class="zhull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>
-    <default class="zskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>
-    <default class="ztire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{Z.TIRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>'''
+    return classes_xml('z', Z.TIRE_FRICTION)
 
 
 def assets_xml():

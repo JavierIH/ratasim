@@ -13,7 +13,7 @@ from .. import config as RC
 import math
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, wire_xml
+from ..model import MM, _f, assemble_xml, classes_xml, inertia, wire_xml
 from . import cad
 from . import config as O
 
@@ -37,11 +37,7 @@ def _meshes():
 
 
 def defaults_xml():
-    return (f'<default class="ocvisual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            f'<default class="ocpart"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="ochull"><geom group="3" contype="2" conaffinity="0" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="ocskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.1 0.001 0.0001" solref="0.01 3"/></default>'
-            f'<default class="octire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{O.TYRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>')
+    return classes_xml('oc', O.TYRE_FRICTION, skid='friction="0.1 0.001 0.0001" solref="0.01 3"', hull_on_floor=False)
 
 
 def hull_mesh_xml():
@@ -66,12 +62,12 @@ def assets_xml():
 def _cyl_x(x0, x1, y, z, r, rgba, name=''):
     """A cylinder along x from x0 to x1 (mm)."""
     n = f'name="{name}" ' if name else ''
-    return (f'<geom {n}class="ocpart" type="cylinder" fromto="{_f(x0 * MM, y * MM, z * MM, x1 * MM, y * MM, z * MM)}" '
+    return (f'<geom {n}class="ocvisual" type="cylinder" fromto="{_f(x0 * MM, y * MM, z * MM, x1 * MM, y * MM, z * MM)}" '
             f'size="{r * MM:.6g}" rgba="{rgba}"/>')
 
 
 def _box(c, half, rgba):
-    return f'<geom class="ocpart" type="box" pos="{_f(*(v * MM for v in c))}" size="{_f(*(v * MM for v in half))}" rgba="{rgba}"/>'
+    return f'<geom class="ocvisual" type="box" pos="{_f(*(v * MM for v in c))}" size="{_f(*(v * MM for v in half))}" rgba="{rgba}"/>'
 
 
 def _gear(x0, x1, y, z, teeth, rgba, phase=0.0):
@@ -84,7 +80,7 @@ def _gear(x0, x1, y, z, teeth, rgba, phase=0.0):
         t = phase + 360.0 * k / teeth
         a = math.radians(t)
         rm = (root + tip) / 2
-        out += (f'<geom class="ocpart" type="box" pos="{_f(xc * MM, (y + rm * math.cos(a)) * MM, (z + rm * math.sin(a)) * MM)}" '
+        out += (f'<geom class="ocvisual" type="box" pos="{_f(xc * MM, (y + rm * math.cos(a)) * MM, (z + rm * math.sin(a)) * MM)}" '
                 f'euler="{t - 90:.2f} 0 0" size="{_f(hx * MM, 0.42 * MODULE * math.pi / 2 * MM, (tip - root) / 2 * MM)}" '
                 f'rgba="{rgba}"/>')
     return out
@@ -109,7 +105,7 @@ def _mount(s):
 
 
 def _cyl_z(x, y, z0, z1, r, rgba):
-    return (f'<geom class="ocpart" type="cylinder" fromto="{_f(x * MM, y * MM, z0 * MM, x * MM, y * MM, z1 * MM)}" '
+    return (f'<geom class="ocvisual" type="cylinder" fromto="{_f(x * MM, y * MM, z0 * MM, x * MM, y * MM, z1 * MM)}" '
             f'size="{r * MM:.6g}" rgba="{rgba}"/>')
 
 
@@ -125,7 +121,7 @@ def _motor(s):
         out += _box((s * (x0 - 1.15), y, zm + 1.6), (0.25, 0.35, 0.9), '0.8 0.65 0.35 1')
         out += wire_xml([(s * (x0 - 1.3), y, zm + 2.4), (s * (x0 - 2.2), y * 1.4, zm + 3.5),
                          (s * (x0 - 2.0), y * 2.2, O.BOARD_TOP_MM + 2.5), (s * (x0 + 0.5), y * 2.6, O.BOARD_TOP_MM + 0.3)],
-                        0.25, rgba, 'ocpart', n=8)
+                        0.25, rgba, 'ocvisual', n=8)
     out += _cyl_x(s * (x1 + 1.1), s * GEAR_X_MM[1], 0, zm, 0.5, STEEL)           # its shaft
     out += _gear(s * GEAR_X_MM[0], s * GEAR_X_MM[1], 0, zm, 13, WHITE)          # its pinion
     return out
@@ -137,23 +133,23 @@ def _battery():
     cx, cy, a = 0.0, -19.0, 0.0
     z0, h = O.BOARD_TOP_MM + 2.4, 7.0
     rot = f'euler="0 0 {a}"'
-    out = (f'<geom class="ocpart" type="box" pos="{_f(cx * MM, cy * MM, (z0 + h / 2) * MM)}" {rot} '
+    out = (f'<geom class="ocvisual" type="box" pos="{_f(cx * MM, cy * MM, (z0 + h / 2) * MM)}" {rot} '
            f'size="{_f(13.5 * MM, 11.0 * MM, (h / 2 - 0.6) * MM)}" rgba="{LIPO}"/>')
-    out += (f'<geom class="ocpart" type="box" pos="{_f(cx * MM, cy * MM, (z0 + h / 2) * MM)}" {rot} '
+    out += (f'<geom class="ocvisual" type="box" pos="{_f(cx * MM, cy * MM, (z0 + h / 2) * MM)}" {rot} '
             f'size="{_f(13.0 * MM, 10.5 * MM, h / 2 * MM)}" rgba="{LIPO}"/>')                    # its pouch's edges
-    out += (f'<geom class="ocpart" type="box" pos="{_f(cx * MM, cy * MM, (z0 + h + 0.02) * MM)}" {rot} '
+    out += (f'<geom class="ocvisual" type="box" pos="{_f(cx * MM, cy * MM, (z0 + h + 0.02) * MM)}" {rot} '
             f'size="{_f(10.0 * MM, 8.5 * MM, 0.02 * MM)}" rgba="{LIPO_LABEL}"/>')
     # its sealed end (left) and its leads to BT1
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
     ex, ey = cx - 14.5 * ca, cy - 14.5 * sa
-    out += (f'<geom class="ocpart" type="box" pos="{_f(ex * MM, ey * MM, (z0 + h / 2) * MM)}" {rot} '
+    out += (f'<geom class="ocvisual" type="box" pos="{_f(ex * MM, ey * MM, (z0 + h / 2) * MM)}" {rot} '
             f'size="{_f(1.2 * MM, 9.5 * MM, 0.5 * MM)}" rgba="{LIPO}"/>')
     (bx, by), = [O.to_robot(x, y)[:2] for x, y, _r in O.footprints(('BT1',)).values()]
     out += _box((bx, by, O.BOARD_TOP_MM + 1.6), (2.0, 3.0, 1.6), '0.93 0.92 0.86 1')     # its JST plug
     for k, rgba in ((-1, RED), (1, BLACK)):
         sx, sy = ex - 1.2 * ca - 2.0 * k * sa, ey - 1.2 * sa + 2.0 * k * ca
         out += wire_xml([(sx, sy, z0 + h / 2), (sx - 4.0, sy + 1.0 + k, z0 + h + 1.0), (bx + 4.0, by + 2.0 * k, O.BOARD_TOP_MM + 6.0),
-                         (bx + 1.8, by + 0.8 * k, O.BOARD_TOP_MM + 1.8)], 0.45, rgba, 'ocpart')
+                         (bx + 1.8, by + 0.8 * k, O.BOARD_TOP_MM + 1.8)], 0.45, rgba, 'ocvisual')
     return out
 
 

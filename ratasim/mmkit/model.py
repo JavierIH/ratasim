@@ -16,7 +16,7 @@ from .. import config as RC
 from ..hand import hand_xml
 from ..made import alone, fresh
 from ..meshes import triangulate, write_faces
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, torus_mesh_xml, wire_xml
+from ..model import MM, _f, assemble_xml, classes_xml, inertia, torus_mesh_xml, wire_xml
 from . import config as M
 
 ART = os.path.join(M.BUILD, 'art')        # its board's texture and face, its label (made by ensure_art)
@@ -82,10 +82,7 @@ def board_pieces():
 
 
 def defaults_xml():
-    return (f'<default class="mkpart"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="mkhull"><geom group="3" contype="2" conaffinity="0" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="mkskid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.1 0.001 0.0001" solref="0.01 3"/></default>'
-            f'<default class="mktire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="{M.TYRE_FRICTION} 0.005 0.0001" condim="3" solref="0.004 1"/></default>')
+    return classes_xml('mk', M.TYRE_FRICTION, skid='friction="0.1 0.001 0.0001" solref="0.01 3"', hull_on_floor=False)
 
 
 # ---- its board's face and its label: textures drawn from its photo ----------------------------------------------
@@ -232,12 +229,12 @@ def assets_xml():
 
 def _box(c, half, rgba, euler=None):
     e = f' euler="{_f(*euler)}"' if euler else ''
-    return (f'<geom class="mkpart" type="box" pos="{_f(*(v * MM for v in c))}" size="{_f(*(v * MM for v in half))}"'
+    return (f'<geom class="mkvisual" type="box" pos="{_f(*(v * MM for v in c))}" size="{_f(*(v * MM for v in half))}"'
             f'{e} rgba="{rgba}"/>')
 
 
 def _cyl(a, b, r, rgba):
-    return f'<geom class="mkpart" type="cylinder" fromto="{_f(*(v * MM for v in a + b))}" size="{r * MM:.6g}" rgba="{rgba}"/>'
+    return f'<geom class="mkvisual" type="cylinder" fromto="{_f(*(v * MM for v in a + b))}" size="{r * MM:.6g}" rgba="{rgba}"/>'
 
 
 def _bolt(x, y, z):
@@ -256,7 +253,7 @@ def _led(name, x, y, rgba):
     """A 5 mm LED, standing."""
     z = M.BOARD_TOP_MM
     return (_cyl((x, y, z), (x, y, z + 1.0), 2.9, rgba) + _cyl((x, y, z + 1.0), (x, y, z + 6.0), 2.5, rgba)
-            + f'<geom name="{name}" class="mkpart" type="sphere" pos="{_f(x * MM, y * MM, (z + 6.0) * MM)}" '
+            + f'<geom name="{name}" class="mkvisual" type="sphere" pos="{_f(x * MM, y * MM, (z + 6.0) * MM)}" '
               f'size="{2.5 * MM:.6g}" rgba="{rgba}"/>')
 
 
@@ -279,8 +276,8 @@ def parts_xml():
     top = M.BOARD_TOP_MM
     inner = M.TRACK_MM / 2 - M.TYRE_W_MM / 2 - 2.0            # its brackets' outer faces
     nx, ny, nz = M.BRACKET_NUT_MM
-    out = ''.join(f'<geom class="mkpart" type="mesh" mesh="mk_board{k}" rgba="{GREEN}"/>' for k in range(3))
-    out += '<geom class="mkpart" type="mesh" mesh="mk_board_top" material="mk_board_top"/>'
+    out = ''.join(f'<geom class="mkvisual" type="mesh" mesh="mk_board{k}" rgba="{GREEN}"/>' for k in range(3))
+    out += '<geom class="mkvisual" type="mesh" mesh="mk_board_top" material="mk_board_top"/>'
     for sx in (-1, 1):
         mx = sx * (inner - 1.5 - 16.0)
         out += _box((mx, 0, z), (16.0, s - 0.3, s - 0.3), '0.13 0.13 0.14 1')               # a stepper: its caps
@@ -298,7 +295,7 @@ def parts_xml():
             out += _nut(sx * nx, sy * ny, top + foot)
         for y in (-6.0, 6.0):                                # its stepper's screws through its plate
             out += _cyl((sx * inner, y, z + y), (sx * (inner + 0.8), y, z + y), 1.6, STEEL)
-    out += '<geom class="mkpart" type="mesh" mesh="mk_label" material="mk_label"/>'          # its label
+    out += '<geom class="mkvisual" type="mesh" mesh="mk_label" material="mk_label"/>'          # its label
     # its steppers' leads (black, green, blue, red), from between them to their connectors at its tail
     for k, cx in enumerate((-21.0, 11.0)):
         sx = -1 if k == 0 else 1
@@ -307,7 +304,7 @@ def parts_xml():
             dx = 0.85 * (i - 1.5)
             out += wire_xml([(sx * 2.5 + dx, -6.0, z + s), (sx * 6.0 + dx, -3.0 + 4 * k, z + s + 16.0),
                              (cx + 10.0 * sx + dx, -12.0, z + s + 12.0), (cx + 2.5 * (i - 1.5), -19.5, top + 9.0),
-                             (cx + 2.5 * (i - 1.5), -20.0, top + 7.0)], 0.5, rgba, 'mkpart', n=18)
+                             (cx + 2.5 * (i - 1.5), -20.0, top + 7.0)], 0.5, rgba, 'mkvisual', n=18)
     # its ATmega32U4 (TQFP-44), an SO-8 beside it, its drivers (where: assumed)
     out += _box((3.0, 21.0, top + 0.6), (5.0, 5.0, 0.6), '0.09 0.09 0.1 1')
     out += _box((13.0, 20.5, top + 0.75), (2.5, 2.0, 0.75), '0.09 0.09 0.1 1')
@@ -370,7 +367,7 @@ def wheels_xml():
     out = ''
     for side, sx in (('l', -1), ('r', 1)):
         x = sx * M.TRACK_MM / 2
-        orings = ''.join(f'<geom class="mkpart" type="mesh" mesh="mk_oring" pos="{_f((-w + 1.5 + k * 3.0) * MM, 0, 0)}" '
+        orings = ''.join(f'<geom class="mkvisual" type="mesh" mesh="mk_oring" pos="{_f((-w + 1.5 + k * 3.0) * MM, 0, 0)}" '
                          f'rgba="{BLACK}"/>' for k in range(3))
         out += f'''
       <body name="wheel_{side}" pos="{_f(x * MM, 0, r * MM)}">

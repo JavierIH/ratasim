@@ -98,7 +98,7 @@ def part_cylinder(x, y, rot, radius, u, v_range, z):
     a = math.radians(rot)
     ends = [to_robot(x + u * math.cos(a) + v * math.sin(a), y - u * math.sin(a) + v * math.cos(a)) for v in v_range]
     (x0, y0), (x1, y1) = ends
-    return (f'<geom class="ocpart" type="cylinder" fromto="{x0 / 1000:.6g} {y0 / 1000:.6g} {z / 1000:.6g} '
+    return (f'<geom class="ocvisual" type="cylinder" fromto="{x0 / 1000:.6g} {y0 / 1000:.6g} {z / 1000:.6g} '
             f'{x1 / 1000:.6g} {y1 / 1000:.6g} {z / 1000:.6g}" size="{radius / 1000:.6g}" rgba="0.08 0.08 0.09 1"/>')
 
 

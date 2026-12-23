@@ -6,7 +6,7 @@ import os
 
 from .. import config as C
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml
+from ..model import MM, _f, assemble_xml, classes_xml
 from . import config as P
 
 
@@ -15,10 +15,7 @@ def parts():
 
 
 def defaults_xml():
-    return (f'<default class="pvisual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="phull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="ptire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" '
-            f'friction="{P.TIRE_FRICTION} 0.005 0.0001"/></default>')
+    return classes_xml('p', P.TIRE_FRICTION)
 
 
 def assets_xml():

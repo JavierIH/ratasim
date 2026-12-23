@@ -13,7 +13,7 @@ import os
 
 from .. import config as C
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia
+from ..model import MM, _f, assemble_xml, classes_xml, inertia
 from . import battery, cad
 from . import config as U
 from . import pcb
@@ -82,12 +82,7 @@ def _chassis():
 
 # ---- MuJoCo -----------------------------------------------------------------------------------------------------
 def defaults_xml():
-    return (f'<default class="kvisual"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>'
-            '<default class="khull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>'
-            '<default class="ktire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" '
-            f'friction="{U.TIRE_FRICTION} 0.005 0.0001"/></default>'
-            '<default class="kskid"><geom group="3" contype="2" conaffinity="1" rgba="1 1 1 0.3" condim="1" '
-            'friction="0.05" mass="0"/></default>')
+    return classes_xml('k', U.TIRE_FRICTION, skid='condim="1" friction="0.05"')
 
 
 def assets_xml():
