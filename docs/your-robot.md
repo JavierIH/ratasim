@@ -67,7 +67,7 @@ TB6612, encoders on interrupts, four Sharps and an MPU-6050. Copy
 What runs is an Arduino core on the starter's HAL ([wired.cpp](../ratasim/starter/fw/arduino/wired.cpp)): the pins,
 `analogRead`, `analogWrite`, `Serial`, `Wire` (the MPU-6050), `EEPROM` (blank at each start), `attachInterrupt`,
 `pulseIn`, `String`, the TimerOne and MsTimer2 libraries, the ESP32's `ledc` calls, and of an ATmega328P's registers its
-ports, timers 1 and 2 as interrupts, pin changes and the ADC. Interrupts come in the middle of the code, each encoder
+ports, its three timers (their interrupts, and their PWM on their pins), pin changes and the ADC. Interrupts come in the middle of the code, each encoder
 edge at its time. Other libraries go in the project's `lib/`, if they do not write to other registers.
 
 What is different from the board:
@@ -76,7 +76,9 @@ What is different from the board:
   speeds), but computation takes no time: a loop that is too slow for its robot is not too slow here.
 - An `int` has 16 bits, as an Uno's, unless `wiring.h` has a `board(3.3, 12)`. What is computed between ints has 32, so
   a product that overflows on the robot does not here.
-- PWM written by registers (`OCR1A = ...` on a pin) does not reach the motors: `analogWrite` does.
+
+As on an Uno, `analogWrite` on a pin with no PWM is only high or low, one on pins 9 and 10 does nothing while timer 1
+counts for an interrupt (CTC), and another prescaler in `TCCR0B` changes the pace of `millis()` and `delay()`.
 
 ### When it breaks
 

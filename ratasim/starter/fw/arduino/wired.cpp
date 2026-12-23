@@ -4,7 +4,7 @@
 // Time: its own clock (now_ns), moved by the sketch's waits and by what its calls cost on an ATmega328P (below);
 // computation takes none. The events in it happen at their times, their interrupts in the middle of whatever the
 // sketch was doing: each encoder's edges (spread evenly over the millisecond after the one they were turned in),
-// timers 1 and 2 (compare match A and overflow), pin changes. Each millisecond the motors take their pins' duty, and
+// the timers' (compare match and overflow), pin changes. Each millisecond the motors take their pins' duty, and
 // the robot's sensors are read.
 #include <Arduino.h>
 #include "Wire.h"
@@ -43,6 +43,7 @@ static Pin pins[PINS];
 static struct Motor { int in1, in2, pwm, dir, forward; } motors[2] = {{-1, -1, -1, -1, 1}, {-1, -1, -1, -1, 1}};
 static struct Wheel { int a, b; int32_t pos, target; uint64_t from; int n, k; } wheels[2] = {{-1, -1}, {-1, -1}};
 static int led_pin = LED_BUILTIN, fan_pin = -1, standby_pin = -1, imu;
+static bool avr = true;             // an ATmega328P: its PWM, its timers'
 static float supply_v = 5, analog_max = 1023, pwm_max = 255;
 static int ir_mm[HAL_IR_COUNT], button_down;
 static float gyro_dps, battery_v;
@@ -59,7 +60,7 @@ namespace wire {        // wiring.h's words
 enum { LEFT = HAL_LEFT, RIGHT = HAL_RIGHT, FL = HAL_FL, SL = HAL_SL, SR = HAL_SR, FR = HAL_FR };
 struct Sharp { float k, c; int ms; };       // volts = k / (cm + c), a measure every ms: near their datasheets' curves
 static const Sharp GP2Y0A51 = {6.46f, 1.15f, 17}, GP2Y0A41 = {12.0f, 0.44f, 17}, GP2Y0A21 = {33.7f, 4.74f, 38};
-static void board(float volts, int bits) { supply_v = volts, analog_max = (float)((1 << bits) - 1); }
+static void board(float volts, int bits) { avr = false, supply_v = volts, analog_max = (float)((1 << bits) - 1); }
 static void motor(int side, int in1, int in2) { motors[side] = {in1, in2, -1, -1, 1}; }
 static void motor(int side, int pwm, int in1, int in2) { motors[side] = {in1, in2, pwm, -1, 1}; }
 static void motor_dir(int side, int pwm, int dir, int forward = HIGH) { motors[side] = {-1, -1, pwm, dir, forward}; }
@@ -93,9 +94,11 @@ static void all(void) {
 }
 }  // namespace wire
 
+static float timer_duty(int pin);
 static float driven(int pin) {      // 0..1
   const Pin &p = at(pin);
-  return p.duty >= 0 ? p.duty : p.level;
+  const float timer = p.duty < 0 && p.mode == OUTPUT ? timer_duty(pin) : -1;
+  return p.duty >= 0 ? p.duty : timer >= 0 ? timer : p.level;
 }
 static void drive(void) {
   float u[2];
@@ -111,8 +114,9 @@ static void drive(void) {
 }
 
 // ---- Interrupts -------------------------------------------------------------------------------------------------
-#define VECTORS(X) X(INT0_vect) X(INT1_vect) X(PCINT0_vect) X(PCINT1_vect) X(PCINT2_vect) X(TIMER2_COMPA_vect) \
-  X(TIMER2_OVF_vect) X(TIMER1_COMPA_vect) X(TIMER1_OVF_vect) X(ADC_vect)
+#define VECTORS(X) X(INT0_vect) X(INT1_vect) X(PCINT0_vect) X(PCINT1_vect) X(PCINT2_vect) \
+  X(TIMER2_COMPA_vect) X(TIMER2_COMPB_vect) X(TIMER2_OVF_vect) X(TIMER1_COMPA_vect) X(TIMER1_COMPB_vect) \
+  X(TIMER1_OVF_vect) X(TIMER0_COMPA_vect) X(TIMER0_COMPB_vect) X(TIMER0_OVF_vect) X(ADC_vect)
 #define DECLARE(v) extern "C" __attribute__((weak)) void v(void);
 #define NAME(v) IRQ_##v,
 #define HANDLER(v) v,
@@ -166,49 +170,103 @@ static void pin_changed(int pin, int level) {
     pending[IRQ_PCINT0_vect + group] = true;
 }
 
-// ---- Timers 1 and 2 -----------------------------------------------------------------------------------------------
+// ---- Timers 0, 1 and 2 --------------------------------------------------------------------------------------------
+// Each one's count goes from 0 at zero up to its top and back to 0, or down to it (phase correct PWM). Its interrupts:
+// at its match with OCRnA and OCRnB (twice, up and down), and as it is back at 0.
 static struct Timer {
-  int a, b, count, ocr, mask, ctc_reg, ctc_bit, compa, ovf;
-  uint32_t top;
-  uint64_t zero, done;
-} timers[2] = {
-  {SIM_TCCR1A, SIM_TCCR1B, SIM_TCNT1, SIM_OCR1A, SIM_TIMSK1, SIM_TCCR1B, WGM12, IRQ_TIMER1_COMPA_vect,
-   IRQ_TIMER1_OVF_vect, 65536, 0, 0},
-  {SIM_TCCR2A, SIM_TCCR2B, SIM_TCNT2, SIM_OCR2A, SIM_TIMSK2, SIM_TCCR2A, WGM21, IRQ_TIMER2_COMPA_vect,
-   IRQ_TIMER2_OVF_vect, 256, 0, 0}};
-static uint64_t tick_x2(const Timer &t) {        // half nanoseconds a count (62.5 ns at 16 MHz), 0: stopped
-  static const uint16_t p1[8] = {0, 1, 8, 64, 256, 1024, 0, 0}, p2[8] = {0, 1, 8, 32, 64, 128, 256, 1024};
-  return 125ull * (t.top == 256 ? p2 : p1)[regs[t.b] & 7];
+  int a, b, count, ocr[2], mask, irq, pin[2];       // registers; its first interrupt (COMPA, COMPB, OVF); its PWM's pins
+  uint64_t zero, done;                              // ns; its matches up to done are told
+} timers[3] = {
+  {SIM_TCCR0A, SIM_TCCR0B, SIM_TCNT0, {SIM_OCR0A, SIM_OCR0B}, SIM_TIMSK0, IRQ_TIMER0_COMPA_vect, {6, 5}, 0, 0},
+  {SIM_TCCR1A, SIM_TCCR1B, SIM_TCNT1, {SIM_OCR1A, SIM_OCR1B}, SIM_TIMSK1, IRQ_TIMER1_COMPA_vect, {9, 10}, 0, 0},
+  {SIM_TCCR2A, SIM_TCCR2B, SIM_TCNT2, {SIM_OCR2A, SIM_OCR2B}, SIM_TIMSK2, IRQ_TIMER2_COMPA_vect, {11, 3}, 0, 0}};
+enum Way { NORMAL, CTC, FAST, PHASE };
+struct Mode { Way way; uint32_t top; };
+static Mode mode_of(const Timer &t) {
+  const int wgm = (regs[t.a] & 3) | (regs[t.b] >> 1 & 12);      // WGMn1, WGMn0; WGM13, WGM12, or WGMn2 as WGM12
+  const uint32_t ocr = regs[t.ocr[0]], icr = regs[SIM_ICR1];
+  if (&t != &timers[1]) {
+    const Mode of[8] = {{NORMAL, 255}, {PHASE, 255}, {CTC, ocr}, {FAST, 255}, {}, {PHASE, ocr}, {}, {FAST, ocr}};
+    return of[wgm & 7];
+  }
+  const Mode of[16] = {{NORMAL, 65535}, {PHASE, 255}, {PHASE, 511}, {PHASE, 1023}, {CTC, ocr}, {FAST, 255}, {FAST, 511},
+                       {FAST, 1023}, {PHASE, icr}, {PHASE, ocr}, {PHASE, icr}, {PHASE, ocr}, {CTC, icr}, {},
+                       {FAST, icr}, {FAST, ocr}};
+  return of[wgm];
 }
-static bool ctc(const Timer &t) { return regs[t.ctc_reg] >> t.ctc_bit & 1; }
-static uint32_t counts(const Timer &t) { return ctc(t) ? regs[t.ocr] + 1u : t.top; }
-static uint64_t timer_match(const Timer &t) { return t.zero + (regs[t.ocr] + 1ull) * tick_x2(t) / 2; }
-static uint64_t timer_wrap(const Timer &t) { return t.zero + counts(t) * tick_x2(t) / 2; }
+static uint32_t prescaler(const Timer &t) {     // 0: stopped
+  static const uint16_t p01[8] = {0, 1, 8, 64, 256, 1024, 0, 0}, p2[8] = {0, 1, 8, 32, 64, 128, 256, 1024};
+  return (&t == &timers[2] ? p2 : p01)[regs[t.b] & 7];
+}
+static uint64_t ticks_ns(const Timer &t, uint64_t n) { return n * prescaler(t) * 125 / 2; }     // 62.5 ns at 16 MHz
+static uint32_t period(const Mode &m) { return m.way == PHASE ? max(2 * m.top, 1u) : m.top + 1; }
+static uint64_t match_at(const Timer &t, const Mode &m, int which) {        // 0, 1: A, B; 2, 3: on the way down
+  const uint32_t ocr = regs[t.ocr[which & 1]];
+  if (ocr > m.top || (which > 1 && m.way != PHASE)) return NEVER;
+  return t.zero + ticks_ns(t, which > 1 ? 2 * m.top - ocr : ocr + (m.way != PHASE));
+}
 static uint64_t timer_next(const Timer &t) {
-  if (!tick_x2(t) || !(regs[t.mask] & 3)) return NEVER;
-  const uint64_t match = timer_match(t);
-  return !ctc(t) && t.done < match ? match : timer_wrap(t);
+  if (!(regs[t.mask] & 7) || !prescaler(t)) return NEVER;
+  const Mode m = mode_of(t);
+  uint64_t next = t.zero + ticks_ns(t, period(m));
+  for (int i = 0; i < 4; i++) {
+    const uint64_t at_ns = match_at(t, m, i);
+    if (at_ns > t.done) next = min(next, at_ns);
+  }
+  return next;
 }
 static void timer_event(Timer &t) {
-  const uint64_t match = timer_match(t), wrap = timer_wrap(t);
-  if (t.done < match && match <= now_ns) {
-    t.done = match;
-    if (regs[t.mask] & 2) pending[t.compa] = true;
+  const Mode m = mode_of(t);
+  const uint64_t wrap = t.zero + ticks_ns(t, period(m));
+  for (int i = 0; i < 4; i++) {
+    const uint64_t at_ns = match_at(t, m, i);
+    if (at_ns > t.done && at_ns <= now_ns && (regs[t.mask] >> (1 + (i & 1)) & 1)) pending[t.irq + (i & 1)] = true;
   }
-  if (wrap <= now_ns) {
-    if (!ctc(t) && (regs[t.mask] & 1)) pending[t.ovf] = true;
-    t.zero = wrap;
-  }
+  t.done = now_ns;
+  if (wrap > now_ns) return;
+  if (m.way != CTC && (regs[t.mask] & 1)) pending[t.irq + 2] = true;
+  t.zero = wrap;
 }
-static uint16_t timer_count(Timer &t) {
-  const uint64_t x2 = tick_x2(t);
-  if (x2) regs[t.count] = (uint16_t)((now_ns - t.zero) * 2 / x2 % counts(t));
-  return regs[t.count];
+static uint16_t timer_count(const Timer &t) {
+  if (!prescaler(t)) return regs[t.count];
+  const Mode m = mode_of(t);
+  const uint32_t n = (uint32_t)((now_ns - t.zero) * 2 / 125 / prescaler(t) % period(m));
+  return (uint16_t)(m.way == PHASE && n > m.top ? 2 * m.top - n : n);
 }
 static void timer_set(Timer &t, uint32_t count) {
   regs[t.count] = (uint16_t)count;
-  t.zero = now_ns - min(now_ns, count * tick_x2(t) / 2);
+  t.zero = now_ns - min(now_ns, ticks_ns(t, count));
   t.done = now_ns;
+}
+// Its PWM on one of its pins, 0..1, or -1: not connected to it (COMnx1, COMnx0).
+static float timer_duty(int pin) {
+  for (const Timer &t : timers)
+    for (int i = 0; i < 2; i++) {
+      const int com = regs[t.a] >> (6 - 2 * i) & 3;
+      if (!avr || pin != t.pin[i] || com < 2) continue;
+      const Mode m = mode_of(t);
+      if (m.way == NORMAL || m.way == CTC) return com == 3;     // cleared, or set, at its match: no PWM
+      const float duty = m.top ? min((float)regs[t.ocr[i]] / (float)m.top, 1.0f) : 0;
+      return com == 3 ? 1 - duty : duty;
+    }
+  return -1;
+}
+static bool connect(int pin, int value) {           // analogWrite's, as the core does it: value < 0, not connected
+  for (Timer &t : timers)
+    for (int i = 0; i < 2; i++)
+      if (avr && pin == t.pin[i]) {
+        const int com = 2 << (6 - 2 * i);
+        regs[t.a] = (uint16_t)(value < 0 ? regs[t.a] & ~(3 << (6 - 2 * i)) : regs[t.a] | com);
+        if (value >= 0) regs[t.ocr[i]] = (uint16_t)value;
+        return true;
+      }
+  return false;
+}
+// millis(), micros() and delay() count timer 0's overflows: with another prescaler than the core's 64, at another pace.
+static uint64_t clock_ns, clock_from;
+static uint64_t clock_now(void) {
+  const uint32_t p = prescaler(timers[0]);
+  return clock_ns + (p ? (now_ns - clock_from) * 64 / p : 0);
 }
 void sim_every(int which, uint64_t ns, void (*f)(void)) {
   every[which] = {ns, f && ns ? now_ns + ns : NEVER, f, false};
@@ -284,6 +342,7 @@ int main(void) {
   hal_own_clock = 1;
   for (Pin &p : pins) p.duty = -1, p.emitter = -1;
   wire::all();
+  regs[SIM_TCCR0A] = _BV(WGM01) | _BV(WGM00), regs[SIM_TCCR0B] = _BV(CS01) | _BV(CS00);
   regs[SIM_TCCR1A] = _BV(WGM10), regs[SIM_TCCR1B] = _BV(CS11) | _BV(CS10);        // the core's init(): PWM at 64
   regs[SIM_TCCR2A] = _BV(WGM20), regs[SIM_TCCR2B] = _BV(CS22);
   regs[SIM_ADCSRA] = _BV(ADEN) | _BV(ADPS2) | _BV(ADPS1) | _BV(ADPS0);
@@ -298,13 +357,17 @@ int main(void) {
 
 unsigned long millis(void) {
   spend(CLOCK_READ_NS);
-  return (unsigned long)(uint32_t)(now_ns / MS);
+  return (unsigned long)(uint32_t)(clock_now() / MS);
 }
 unsigned long micros(void) {
   spend(CLOCK_READ_NS);
-  return (unsigned long)(uint32_t)(now_ns / 1000);
+  return (unsigned long)(uint32_t)(clock_now() / 1000);
 }
-void delay(unsigned long ms) { spend(ms * MS, true); }
+void delay(unsigned long ms) {
+  const uint32_t p = prescaler(timers[0]);
+  while (!p) spend(MS);             // its clock stopped: for good
+  spend(ms * MS * p / 64, true);
+}
 void delayMicroseconds(unsigned int us) { spend(us * 1000ull); }
 void yield(void) { spend(LOOP_PASS_NS); }
 void sim_sei(void) {
@@ -333,6 +396,7 @@ void pinMode(uint8_t pin, uint8_t mode) { at(pin).mode = mode; }
 static void set_level(int pin, int level) {
   Pin &p = at(pin);
   p.level = level != 0, p.duty = -1;
+  connect(pin, -1);
   if (p.mode == INPUT && level) p.mode = INPUT_PULLUP;     // an AVR's
 }
 void digitalWrite(uint8_t pin, uint8_t level) {
@@ -346,7 +410,11 @@ int digitalRead(uint8_t pin) {
 void sim_pwm(uint8_t pin, float duty) { at(pin).mode = OUTPUT, at(pin).duty = constrain(duty, 0.0f, 1.0f); }
 void analogWrite(uint8_t pin, int value) {
   spend(DIGITAL_NS);
-  sim_pwm(pin, (float)value / pwm_max);
+  at(pin).mode = OUTPUT;
+  if (!avr) sim_pwm(pin, (float)value / pwm_max);
+  else if (value <= 0 || value == 255) set_level(pin, value > 0);
+  else if (connect(pin, value)) at(pin).duty = -1;
+  else set_level(pin, value >= 128);        // a pin with no PWM
 }
 void analogWriteResolution(int bits) { pwm_max = (float)((1 << bits) - 1); }
 void analogReadResolution(int bits) { analog_max = (float)((1 << bits) - 1); }
@@ -428,9 +496,10 @@ void sim_reg_write(int reg, uint16_t v) {
       if (pin < 0) continue;
       Pin &p = at(pin);
       if (reg < SIM_PINB) {
-        if (p.level != on) set_level(pin, on);
+        p.level = (uint8_t)on;
+        if (p.mode != OUTPUT) p.mode = on ? INPUT_PULLUP : INPUT;
       } else if (reg < SIM_DDRB) {
-        if (on) set_level(pin, !p.level);       // a one written to PINx toggles its pin
+        if (on) p.level = !p.level;             // a one written to PINx toggles its pin
       } else if (on) {
         p.mode = OUTPUT;
       } else if (p.mode == OUTPUT) {
@@ -441,12 +510,14 @@ void sim_reg_write(int reg, uint16_t v) {
   }
   for (Timer &t : timers) {
     if (reg == t.count) return timer_set(t, v);
-    if (reg == t.a || reg == t.b || reg == t.ocr) {     // its count goes on from where it was
-      const uint32_t count = timer_count(t);
+    if (reg == t.a || reg == t.b || reg == t.ocr[0] || (reg == SIM_ICR1 && &t == &timers[1])) {
+      const uint32_t count = timer_count(t);        // its count goes on from where it was
+      const uint64_t clock = clock_now();
       regs[reg] = v;
-      return timer_set(t, count < counts(t) ? count : 0);
+      if (&t == &timers[0]) clock_ns = clock, clock_from = now_ns;
+      return timer_set(t, count < period(mode_of(t)) ? count : 0);
     }
-    if (reg == t.mask && !(regs[t.mask] & 3)) timer_set(t, timer_count(t));     // its wraps till now: none was told
+    if (reg == t.mask && !(regs[t.mask] & 7)) timer_set(t, timer_count(t));     // its wraps till now: none was told
   }
   if (reg == SIM_SREG) return v >> SREG_I & 1 ? sim_sei() : sim_cli();
   regs[reg] = v;

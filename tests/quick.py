@@ -482,6 +482,38 @@ void loop() {}
                 'digital_ir(SL, 12, 100);\nbattery(A6, 0.25);\n'}
 
 
+AVR = {         # and an Uno's: its left motor's PWM by timer 1's registers, at 20 kHz, its right one's by analogWrite
+    'avr.ino': '''volatile long left = 0, right = 0;
+volatile int matches = 0;
+void onLeft() { left++; }
+void onRight() { right++; }
+ISR(TIMER0_COMPA_vect) { matches++; }
+void setup() {
+  Serial.begin(115200);
+  attachInterrupt(0, onLeft, RISING);
+  attachInterrupt(1, onRight, RISING);
+  OCR0A = 100;
+  TIMSK0 |= _BV(OCIE0A);        // beside millis(), every 1.024 ms
+  DDRB |= _BV(PB1);
+  TCCR1A = _BV(COM1A1) | _BV(WGM11), TCCR1B = _BV(WGM13) | _BV(CS10);
+  ICR1 = 400, OCR1A = 200;
+  delay(1);
+  analogWrite(6, 128);
+  delay(150);
+  TIMSK0 = 0;
+  int sum = 30000;
+  sum += 10000;
+  const unsigned long t0 = millis();
+  TCCR0B = _BV(CS00);           // timer 0 with no prescaler: millis() 64 times as fast
+  delayMicroseconds(1000);
+  const int fast = millis() - t0;
+  Serial.println(String("left ") + left + " right " + right + " matches " + matches + " sum " + sum + " fast " + fast);
+}
+void loop() {}
+''',
+    'wiring.h': 'motor_dir(LEFT, 9, 7, LOW);\nmotor_dir(RIGHT, 6, 8, LOW);\nencoder(LEFT, 2, 4);\nencoder(RIGHT, 3, 5);\n'}
+
+
 @check('an Arduino sketch: the example at the goal, and one with tabs, timers and pin changes (the starter)')
 def sketch():
     out = []
@@ -498,6 +530,16 @@ def sketch():
         if got or not said or [abs(int(n) - want) > off for n, want, off in
                                zip(said.groups(), (400, 200, 2296), (1, 1, 40))] != [False] * 3:
             out.append(f'its timers and pins: exit {got}: {text[-600:]}')
+        for name in SKETCH:
+            os.remove(os.path.join(d, name))
+        for name, text in AVR.items():
+            with open(os.path.join(d, name), 'w') as f:
+                f.write(text)
+        got, text = ratasim('starter', '--fw', d, '--headless', '--echo', '--max-s', '1')
+        said = re.search(r'left (\d+) right (\d+) matches (\d+) sum -25536 fast (\d+)', text)
+        left, right, matches, fast = map(int, said.groups()) if said else (0, 0, 0, 0)
+        if got or not 100 < left < 1.1 * right < 1.21 * left or abs(matches - 147) > 2 or abs(fast - 64) > 2:
+            out.append(f"an Uno's registers: exit {got}: {text[-600:]}")
         os.remove(os.path.join(d, 'wiring.h'))
         got, text = ratasim('starter', '--fw', d, '--headless')
         if not got or 'a sketch needs a wiring.h' not in text:
