@@ -60,7 +60,7 @@ def checks():
         'pip install -e .[cad]; sudo apt install libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1'
     from . import registry
     wanted = sum(paths.NEEDS.values(), []) + sum((list(r.needs) for r in registry.robots().values()), [])
-    empty = [p for p in sorted(set(wanted)) if paths._empty(p)]
+    empty = [p for p in sorted(set(wanted)) if paths.empty(p)]
     yield False, 'the submodules' + (f' ({len(empty)} not downloaded: {", ".join(empty)})' if empty else ''), \
         not empty, 'each command asks for the ones it needs; all: git submodule update --init'
     from .zorobot import config as Z

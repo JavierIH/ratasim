@@ -229,7 +229,7 @@ def maze_path(name):
         names = maze_names()
         if key in names:
             return names[key]
-        if attempt or not paths._empty('external/mazefiles'):
+        if attempt or not paths.empty('external/mazefiles'):
             break
         message = paths.require('mazes')            # not a bundled one and the submodule empty: offer to download it
         if message:

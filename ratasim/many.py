@@ -2,6 +2,7 @@
 share. Each run leaves in its folder TAG.log (its command, what it printed) and TAG.json (its --json result)."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -25,14 +26,18 @@ def has_seed(robot):
     return '--seed' in subprocess.run(cmd, capture_output=True, text=True, env=env).stdout
 
 
-def run(out, tag, robot, args, max_s):
-    """One run of a robot, its log and its result in out; returns the wall seconds it took."""
+def run(out, tag, robot, args, max_s, after=None):
+    """One run of a robot, its log and its result in out; after: the run (its tag) whose flash it goes on from.
+    Returns the wall seconds it took."""
     base = os.path.join(out, tag)
-    if os.path.exists(base + '.json'):      # an earlier run's: not this one's, should it end with none
-        os.unlink(base + '.json')
+    for old in ('.json', '.bin'):           # an earlier run's: not this one's, should it end with none
+        if os.path.exists(base + old):
+            os.unlink(base + old)
     args = [robot, '--headless', '--max-s', max_s, '--json', base + '.json', *args]
     if registry.get(robot).flash:
         args += ['--flash', base + '.bin']
+        if after and os.path.exists(os.path.join(out, after + '.bin')):
+            shutil.copy(os.path.join(out, after + '.bin'), base + '.bin')
     cmd, env = command(*args)
     t0 = time.monotonic()
     with open(base + '.log', 'w') as f:
@@ -70,15 +75,19 @@ def error(out, tag):
     return ''
 
 
-def each(f, jobs, workers):
+def each(f, jobs, workers, after=lambda job: None):
     """[f(job)] of every job, workers at a time; f returns (its row, a line about it), printed as each ends with how
-    many are done."""
-    done = [0]
+    many are done. after(job): the job, before it in the list, whose end it waits for, or None."""
+    done, rows = [0], {}
 
     def one(job):
+        if after(job) is not None:
+            rows[after(job)].result()
         row, line = f(job)
         done[0] += 1
         print(f'{done[0]:{len(str(len(jobs)))}}/{len(jobs)} {line}', flush=True)
         return row
     with ThreadPoolExecutor(workers) as ex:
-        return list(ex.map(one, jobs))
+        for job in jobs:
+            rows[job] = ex.submit(one, job)
+        return [rows[job].result() for job in jobs]

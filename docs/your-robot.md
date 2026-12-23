@@ -121,7 +121,8 @@ later, and the meshes in `assets/` their makers'. What is in each file:
       about='YourBot in a maze',                                       # its line in `ratasim help`
       modes=[('ratasim yourbot', 'its search'), ('ratasim yourbot --run', 'search, then a speed run')],
       dirs={'YOURBOT_DIR': ''},                                        # config.py reads its firmware's folder there: --fw
-      matrix=[('search', [], 300, True)],                              # ratasim matrix's runs
+      matrix=[('search', [], 300, True)],                              # ratasim matrix's runs: name, options,
+                                                                       # seconds, whether it takes --seed
       check=dict(args=[], short_s=10, reference_s=30, started='started'),   # tests/robots.py, tests/reference.py
   )
   ```

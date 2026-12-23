@@ -39,7 +39,7 @@ def needs(command):
     return list(robot.needs) if robot else NEEDS.get(command, [])
 
 
-def _empty(path):
+def empty(path):
     full = os.path.join(REPO, path)
     return not os.path.isdir(full) or not os.listdir(full)
 
@@ -54,7 +54,7 @@ def require(command):
     robot = registry.get(command)
     instead = firmware.replaced(robot) if robot else {}         # another folder in a submodule's place: --fw
     for path in needs(command):
-        if not _empty(path) or any(path == sub or path.startswith(sub + '/') for sub in instead):
+        if not empty(path) or any(path == sub or path.startswith(sub + '/') for sub in instead):
             continue
         # a path inside a submodule is initialised from that submodule (bulebule/src/mmlib from bulebule)
         top = '/'.join(path.split('/')[:2])
@@ -62,7 +62,7 @@ def require(command):
         cmd = ['git', '-C', os.path.join(REPO, base), 'submodule', 'update', '--init', rel]
         manual = 'git submodule update --init ' + path if base == '.' else \
             'git -C %s submodule update --init %s' % (base, rel)
-        if base != '.' and _empty(base):
+        if base != '.' and empty(base):
             continue                              # its parent comes first (earlier in the list)
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             return '%s is empty. Download it with: %s' % (path, manual)
@@ -76,6 +76,6 @@ def require(command):
             ok = subprocess.run(cmd).returncode == 0
         except OSError as e:
             return 'could not run git (%s). Download it with: %s' % (e, manual)
-        if not ok or _empty(path):
+        if not ok or empty(path):
             return 'git could not download %s. Try by hand: %s' % (path, manual)
     return None

@@ -2,32 +2,50 @@
 """Robots x mazes x their runs, in parallel: which reach the goal, in what time, and where they touch a wall first.
 For comparing the simulator's changes on more than one maze (a change that helps in one maze only is a fit to it).
 
-    ratasim matrix OUT_DIR [--robots zorobot,koguma,fujin] [--mazes oshwdem2026,spiral,...] [--runs SUBSTR]
+    ratasim matrix OUT_DIR [--robots zorobot,koguma,fujin|all] [--mazes oshwdem2026,spiral,...] [--runs SUBSTR]
                            [--seeds 0,1] [--workers N]
-    ratasim matrix OUT_DIR --table          # the table of a matrix run (or still running), from its logs
+    ratasim matrix OUT_DIR --table [--md]   # the table of a matrix run (or still running), from its logs
     ratasim matrix OUT_DIR --args='--start wall'    # these options added to every run (a change to try everywhere)
     ratasim matrix OUT_DIR --robots zorobot --fw makers,~/src/ZoroBot3     # its firmware from these folders, each in
                                             # every run ("makers": its submodule's): your change beside theirs
 
 Each run is one robot's command (its ROBOT's matrix, ratasim/registry.py, as its makers start it; ratasim ROBOT
---help; its plain run if it declares none) with --headless, --maze and --max-s, its log and its result in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log and
-.json; OUT_DIR/summary.csv, one row a run. The mazes default to MAZES: the OSHWDEM 2026 one, the test mazes of ratasim/mazes (a spiral: straights
-and 90 deg turns between walls; stairs: a diagonal) and two classic competition ones (external/mazefiles: Portugal
-2025's final, All Japan 2025's expert final). (practice_E and practice_F are Ratatron's practice field: their goal,
-3,2, is not the centre.)
+--help; its plain run if it declares none) with --headless, --maze and --max-s, its log and its result in
+OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log and .json; OUT_DIR/summary.csv, one row a run. A run that goes on from another
+(Ratatron's races, from its search's map in its flash) waits for it and starts with a copy of its flash.
+The mazes default to MAZES: the OSHWDEM 2026 one, the test mazes of ratasim/mazes (a spiral: straights and 90 deg
+turns between walls; stairs: a diagonal) and two classic competition ones (external/mazefiles: Portugal 2025's final,
+All Japan 2025's expert final). (practice_E and practice_F are Ratatron's practice field: their goal, 3,2, is not the
+centre.)
 """
 import argparse
 import csv
 import os
 import re
 import shlex
-import sys
+from typing import NamedTuple
 
-from . import firmware, many, registry
+from . import firmware, many, paths, registry
 from .maze import maze_path
 
 MAZES = ['oshwdem2026', 'spiral', 'stairs', 'Portugal-2025-Final', 'alljapan-046-2025-exp-fin']
 CELL_MM = 180
+BACK_WALL = 'wall_h_0_0'    # the start cell's, where robots rest and square themselves up: not a touch here
+
+
+class Job(NamedTuple):
+    robot: str
+    maze: str
+    run: str                # its name, @ and its firmware's folder's after it if --fw names some
+    args: tuple
+    max_s: float
+    seed: int | None        # None: it takes none
+    after: str              # the run whose flash it goes on from, or ''
+
+    def tag(self, run=None):
+        """The name of its files, or of another run's in the same maze with the same seed."""
+        seed = '' if self.seed is None else f'__s{self.seed}'
+        return f'{self.robot}__{self.maze}__{run or self.run}{seed}'.replace('/', '_')      # /: a maze's file
 
 
 def cell(x, y):
@@ -35,42 +53,51 @@ def cell(x, y):
 
 
 def parse(text):
-    """What the log of a run with no result yet (still running, or stopped) tells: its stopwatch's runs (started, at
-    the goal and when) and its wall touches."""
-    goals = re.findall(r'stopwatch: run (\d+) at the goal \((\d+), (\d+)\) in ([\d.]+) s', text)
-    touches = re.findall(r'\[\s*([\d.]+)\] touches (\S+) at \[(-?\d+), (-?\d+), (-?\d+)\]', text)
-    touches += [(t, geom, x, y, h) for t, x, y, h, geom in re.findall(      # Ratatron's runner
-        r'\[\s*([\d.]+)\] the robot touches a wall at x=(-?\d+) y=(-?\d+) mm, heading (-?[\d.]+) deg \((\S+)\)', text)]
-    first = f'{touches[0][0]} s {cell(int(touches[0][2]), int(touches[0][3]))} {touches[0][1]}' if touches else ''
-    return {'starts': len(re.findall(r'stopwatch: run \d+ started', text)), 'at_goal': len(goals),
-            'goal_s': ' '.join(t for *_, t in goals), 'touches': len(touches), 'first_touch': first,
-            'end_s': '', 'end_cell': '', 'halted': '', 'error': ''}
-
-
-def told(r):
-    """The same of a run's result (its --json), with where it ended and what it said if its firmware stopped."""
-    t = r['touches'][0] if r['touches'] else None
-    return {'starts': r['runs'], 'at_goal': len(r['at_goal']),
-            'goal_s': ' '.join(f"{g['time_s']:.3f}" for g in r['at_goal']), 'touches': len(r['touches']),
-            'first_touch': f"{t['at_s']:.2f} s {cell(*t['pose'][:2])} {t['geom']}" if t else '',
-            'end_s': r['simulated_s'], 'end_cell': cell(*r['end_pose'][:2]), 'halted': r['firmware_stopped'] or '',
-            'error': ''}
+    """What the log of a run with no result yet (still running, or stopped) tells: (runs started, its times at the
+    goal, its touches (s, geom, x, y))."""
+    goals = re.findall(r'stopwatch: run \d+ at the goal \(\d+, \d+\) in ([\d.]+) s', text)
+    touches = re.findall(r'\[\s*([\d.]+)\] touches (\S+) at \[(-?\d+), (-?\d+), ', text)
+    touches += [(t, geom, x, y) for t, x, y, geom in re.findall(      # Ratatron's runner
+        r'\[\s*([\d.]+)\] the robot touches a wall at x=(-?\d+) y=(-?\d+) mm, .*\((\S+)\)', text)]
+    return (len(re.findall(r'stopwatch: run \d+ started', text)), list(map(float, goals)),
+            [(float(t), geom, int(x), int(y)) for t, geom, x, y in touches])
 
 
 def row_of(out, tag):
-    """A run's row: from its result, or from its log if it has none."""
+    """What a run did, from its result, or from its log if it has none (yet)."""
     r = many.result(out, tag)
     if r:
-        return told(r)
-    with open(os.path.join(out, tag + '.log'), errors='replace') as f:
-        row = parse(f.read())
-    row['error'] = many.error(out, tag)
-    return row
+        starts, goals = r['runs'], [g['time_s'] for g in r['at_goal']]
+        touches = [(t['at_s'], t['geom'], *t['pose'][:2]) for t in r['touches']]
+    else:
+        with open(os.path.join(out, tag + '.log'), errors='replace') as f:
+            starts, goals, touches = parse(f.read())
+    touches = [t for t in touches if t[1] != BACK_WALL]
+    first = '{:.2f} s {} {}'.format(touches[0][0], cell(*touches[0][2:]), touches[0][1]) if touches else ''
+    return {'starts': starts, 'at_goal': len(goals), 'goal_s': ' '.join(f'{t:.3f}' for t in goals),
+            'touches': len(touches), 'first_touch': first, 'end_s': r['simulated_s'] if r else '',
+            'end_cell': cell(*r['end_pose'][:2]) if r else '', 'halted': r and r['firmware_stopped'] or '',
+            'error': '' if r else many.error(out, tag)}
 
 
 def runs_of(robot):
-    """Its ROBOT's matrix, or its plain run for one that declares none."""
-    return registry.get(robot).matrix or [('run', [], 300, many.has_seed(robot))]
+    """Its ROBOT's matrix, or its plain run for one that declares none: [(name, options, seconds, seeded, the run
+    whose flash it goes on from or '')]."""
+    return [(*run, '')[:5] for run in robot.matrix or [('run', [], 300, many.has_seed(robot.slug))]]
+
+
+def place(row):
+    """Where a row goes in the table: its robot's place in the registry, its run's in the robot's matrix."""
+    robot, (run, _, label) = registry.get(row['robot']), row['run'].partition('@')
+    names = [r[0] for r in robot.matrix] if robot else []
+    return (robot.order if robot else 1e9), row['robot'], (names.index(run) if run in names else 1e9), run, label
+
+
+def wanted(runs, names):
+    """The runs that --runs names (a list, or a part of a name; '': all), and the ones they go on from."""
+    listed = names.split(',')
+    out = {r[0] for r in runs if not names or r[0] in listed or len(listed) == 1 and names in r[0]}
+    return [r for r in runs if r[0] in out | {r[4] for r in runs if r[0] in out}]
 
 
 def firmwares(robot, text):
@@ -87,22 +114,19 @@ def firmwares(robot, text):
 
 
 def run_one(out, job, extra=()):
-    robot, maze, name, args, max_s, seed = job
-    tag = f'{robot}__{maze}__{name}' + ('' if seed is None else f'__s{seed}')
-    tag = tag.replace('/', '_')         # a maze's file
-    args = ['--maze', maze, *args, *extra] + ([] if seed is None else ['--seed', seed])
-    wall_s = many.run(out, tag, robot, args, max_s)
-    row = {'robot': robot, 'maze': maze, 'run': name, 'seed': '' if seed is None else seed, 'wall_s': wall_s}
-    row.update(row_of(out, tag))
-    return row, (f"{robot:9} {maze:26} {name:24} {row['seed']!s:2} goal {row['goal_s'] or '-':18} "
+    seed = '' if job.seed is None else job.seed
+    args = ['--maze', job.maze, *job.args, *extra, *([] if job.seed is None else ['--seed', seed])]
+    wall_s = many.run(out, job.tag(), job.robot, args, job.max_s, job.tag(job.after) if job.after else None)
+    row = {'robot': job.robot, 'maze': job.maze, 'run': job.run, 'seed': seed, 'wall_s': wall_s,
+           **row_of(out, job.tag())}
+    return row, (f"{job.robot:9} {job.maze:26} {job.run:24} {seed!s:2} goal {row['goal_s'] or '-':18} "
                  f"touch {row['first_touch'] or '-':28} end {row['end_cell']} {row['halted']} {row['error']}")
 
 
-def table(rows):
+def table(rows, markdown=False):
     """Robot and run down, mazes across: its times at the goal (its search's, then its speed run's), and x with the
     cell it first touched a wall in (or where it ended, if it reached no goal and touched nothing)."""
     mazes = list(dict.fromkeys(r['maze'] for r in rows))
-    keys = list(dict.fromkeys((r['robot'], r['run']) for r in rows))
     cells = {}
     for r in rows:
         text = ' '.join(f'{float(t):.1f}' for t in r['goal_s'].split())
@@ -110,25 +134,19 @@ def table(rows):
             text += ' x' + r['first_touch'].split()[2]
         elif not text:
             text = 'x' + r['end_cell'] + ('?' if not r['end_s'] else '')
-        cells.setdefault((r['robot'], r['run'], r['maze']), []).append(text.strip())
-    w = max(len(f'{k[0]} {k[1]}') for k in keys) + 2
-    cw = 20
-    lines = [''.ljust(w) + ''.join(m[:cw - 2].ljust(cw) for m in mazes)]
-    for k in keys:
-        lines.append(f'{k[0]} {k[1]}'.ljust(w) + ''.join(' | '.join(cells.get(k + (m,), ['']))[:cw - 1].ljust(cw)
-                                                         for m in mazes))
-    return '\n'.join(lines)
-
-
-def wanted(name, runs):
-    names = runs.split(',')
-    return not runs or name in names or (len(names) == 1 and runs in name)
+        cells.setdefault((r['robot'], r['run']), {}).setdefault(r['maze'], []).append(text.strip())
+    lines = [['', '', *mazes]] + [[*k, *(' / '.join(of.get(m, [])) for m in mazes)] for k, of in cells.items()]
+    if markdown:
+        return '\n'.join('| ' + ' | '.join(line) + ' |' for line in [lines[0], ['---'] * len(lines[0]), *lines[1:]])
+    w = max(len(f'{robot} {run}') for robot, run, *_ in lines) + 2
+    return '\n'.join(f'{robot} {run}'.ljust(w) + ''.join(c[:19].ljust(20) for c in of) for robot, run, *of in lines)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('out')
-    p.add_argument('--robots', default='zorobot,koguma,fujin')
+    p.add_argument('--robots', default='zorobot,koguma,fujin', help="their commands, comma separated, or 'all': "
+                   'every one that looks for the goal (its ROBOT has a matrix) and whose submodules are here')
     p.add_argument('--mazes', default=','.join(MAZES))
     p.add_argument('--runs', default='', help='only these runs: names, comma separated, or a part of one')
     p.add_argument('--seeds', default='', help='seeds, comma separated (robots that take --seed)')
@@ -136,47 +154,50 @@ def main():
     p.add_argument('--fw', default='', metavar='DIR,...', help="its firmware from each of these folders ('makers': its "
                    "submodule's; the starter's examples by their names), side by side")
     p.add_argument('--args', default='', help="options added to every run's command (e.g. '--start wall')")
-    p.add_argument('--table', action='store_true', help='only print the table of OUT/summary.csv')
+    p.add_argument('--table', action='store_true', help="only print the table of OUT's runs")
+    p.add_argument('--md', action='store_true', help='the table in Markdown, its cells whole')
     a = p.parse_args()
-    summary = os.path.join(a.out, 'summary.csv')
     if a.table:         # from its logs (a matrix still running, or one stopped, has no summary yet)
         rows = []
-        for n in sorted(os.listdir(a.out)):
+        for n in sorted(os.listdir(a.out) if os.path.isdir(a.out) else []):
             if n.endswith('.log'):
                 robot, maze, name, *seed = n[:-4].split('__')
                 rows.append({'robot': robot, 'maze': maze, 'run': name, 'seed': seed[0][1:] if seed else '',
                              **row_of(a.out, n[:-4])})
         if not rows:
             raise SystemExit(f'ratasim matrix: no runs in {a.out}')
-        print(table(rows))
+        print(table(sorted(rows, key=place), a.md))
         return
-    os.makedirs(a.out, exist_ok=True)
+    robots = []
+    for slug in a.robots.split(','):
+        if slug != 'all' and not registry.get(slug):
+            raise SystemExit(f'ratasim matrix: no robot {slug!r} (ratasim help: the robots)')
+        robots += [registry.get(slug)] if slug != 'all' else [
+            r for r in registry.robots().values() if r.matrix and not any(map(paths.empty, r.needs))]
     seeds = [int(s) for s in a.seeds.split(',')] if a.seeds else [None]
-    robots = a.robots.split(',')
-    for robot in robots:
-        if not registry.get(robot):
-            sys.exit(f'ratasim matrix: no robot {robot!r} (ratasim help: the robots)')
-    runs = {robot: runs_of(robot) for robot in robots}
-    jobs = [(robot, maze, name + label, [*args, *fw], max_s, seed if seeded else None)
-            for robot in robots for maze in a.mazes.split(',')
-            for name, args, max_s, seeded in runs[robot] if wanted(name, a.runs)
-            for label, fw in firmwares(registry.get(robot), a.fw).items()
-            for seed in (seeds if seeded else [None])]
-    jobs = list(dict.fromkeys((j[0], j[1], j[2], tuple(j[3]), j[4], j[5]) for j in jobs))
-    jobs.sort(key=lambda j: -j[4])      # the long ones first
+    mazes = a.mazes.split(',')
+    for maze in mazes:
+        maze_path(maze)                 # a name that is none is told now, not by every run
+    jobs = list(dict.fromkeys(
+        Job(r.slug, maze, name + label, (*args, *fw), max_s, seed, after and after + label)
+        for r in robots for name, args, max_s, seeded, after in wanted(runs_of(r), a.runs)
+        for maze in mazes for label, fw in firmwares(r, a.fw).items()
+        for seed in (seeds if seeded else [None])))
     if not jobs:
         raise SystemExit(f'ratasim matrix: no runs {a.runs!r}: ' + '; '.join(
-            f'{robot} has {", ".join(m[0] for m in runs[robot])}' for robot in robots))
-    for maze in dict.fromkeys(j[1] for j in jobs):
-        maze_path(maze)                 # a name that is none is told now, not by every run
+            f'{r.slug} has {", ".join(m[0] for m in runs_of(r))}' for r in robots))
+    jobs.sort(key=lambda j: (j.after != '', -j.max_s))     # the long ones first; after them, those that go on from one
+    of = {j.tag(): j for j in jobs}
+    os.makedirs(a.out, exist_ok=True)
     print(f'{len(jobs)} runs, {a.workers} at a time')
-    rows = many.each(lambda j: run_one(a.out, j, shlex.split(a.args)), jobs, a.workers)
-    rows.sort(key=lambda r: (r['robot'], r['run'], r['maze'], str(r['seed'])))
-    with open(summary, 'w', newline='') as f:
+    rows = many.each(lambda j: run_one(a.out, j, shlex.split(a.args)), jobs, a.workers,
+                     lambda j: of[j.tag(j.after)] if j.after else None)
+    rows.sort(key=lambda r: (*place(r), mazes.index(r['maze']), r['seed']))
+    with open(os.path.join(a.out, 'summary.csv'), 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    print('\n' + table(rows))
+    print('\n' + table(rows, a.md))
 
 
 if __name__ == '__main__':

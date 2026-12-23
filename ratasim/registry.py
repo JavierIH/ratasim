@@ -13,7 +13,8 @@ A robot's package (ratasim/ROBOT/, or one of your own outside this repository) d
                                                 # first: --fw sets it (ratasim/firmware.py)
         modes=[('ratasim zorobot --run', 'exploration, then the speed run'), ...],   # `ratasim zorobot --help`
         matrix=[('run5', ['--run', '--speed', '5'], 500, True), ...],   # ratasim matrix: (name, its options,
-                                                # simulated seconds at most, takes --seed)
+                                                # simulated seconds at most, takes --seed); a fifth: the run whose
+                                                # flash it goes on from (a speed run from its search's map)
         flash=False,                            # takes --flash FILE (ratasim matrix: one file a run)
         check=dict(args=[], short_s=14, reference_s=30, started='started: True'),   # tests/robots.py's short
     )                                           # check and tests/reference.py: its options ({tmp}: a temporary

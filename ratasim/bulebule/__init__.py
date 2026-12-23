@@ -11,7 +11,7 @@ ROBOT = dict(
             "its force menu: 0.1 N + 0.05 a press (3: 0.25 N, its boot's); exploring speed follows"),
            ('ratasim bulebule --erase-flash', 'exploration, the saved path forgotten first'),
            ('ratasim bulebule --console', 'then its command line (battery, move ..., set ...)')],
-    matrix=[('search', ['--erase-flash'], 300, True)],
+    matrix=[('search', ['--erase-flash'], 300, True), ('run', ['--run'], 60, True, 'search')],
     flash=True,
     check=dict(args=['--erase-flash', '--flash', '{tmp}/flash.bin'], short_s=23, reference_s=35, started='exploring'),
 )

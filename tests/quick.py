@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,7 +39,7 @@ LEFT_OUT = set()        # the submodules whose robots or mazes were left out
 def here(robot):
     """Whether a robot's submodules are downloaded (if not, its checks are left out)."""
     from ratasim import paths
-    missing = [n for n in robot.needs if paths._empty(n)]
+    missing = [n for n in robot.needs if paths.empty(n)]
     LEFT_OUT.update(missing)
     return not missing
 
@@ -74,9 +75,11 @@ def lists():
                           ('needs', list), ('modes', list), ('matrix', list), ('flash', bool)):
             if not isinstance(r[key], kind):
                 out.append(f'{slug}: its {key} is not a {kind.__name__}')
-        for run in r.matrix:
-            if len(run) != 4:
-                out.append(f'{slug}: its matrix run {run!r} is not (name, options, seconds, seeded)')
+        for i, run in enumerate(r.matrix):
+            if len(run) not in (4, 5):
+                out.append(f'{slug}: its matrix run {run!r} is not (name, options, seconds, seeded[, after])')
+            elif len(run) == 5 and not (r.flash and run[4] in [m[0] for m in r.matrix[:i] if len(m) == 4]):
+                out.append(f'{slug}: its matrix run {run[0]} goes on from {run[4]!r}: no run of its before it, or no flash')
         if r.check and not {'args', 'short_s'} <= set(r.check):
             out.append(f'{slug}: its check has no args or short_s')
         config = importlib.util.find_spec(r.module + '.config')
@@ -524,6 +527,26 @@ def many():
             got, text = ratasim(*args, cwd=d)
             if got == 0 or 'Traceback' in text:
                 out.append(f'{" ".join(args)}: exit {got}, {text.strip().splitlines()[-1:]}')
+    return out
+
+
+@check('ratasim matrix: a run that goes on from another is asked for with it, and waits for it')
+def after():
+    from ratasim import many, matrix
+    runs = [('search', [], 1, True, ''), ('race', [], 1, True, 'search'), ('wall', [], 1, True, '')]
+    out, ended = [], []
+    for names, right in (('', 'search race wall'), ('race', 'search race'), ('wall', 'wall'), ('none', '')):
+        if ' '.join(r[0] for r in matrix.wanted(runs, names)) != right:
+            out.append(f'--runs {names!r}: not {right!r}')
+
+    def run(name):
+        time.sleep(0.1 if name == 'search' else 0)
+        ended.append(name)
+        return name, ''
+    with contextlib.redirect_stdout(io.StringIO()):
+        rows = many.each(run, ['search', 'race', 'wall'], 3, {'race': 'search'}.get)
+    if rows != ['search', 'race', 'wall'] or ended != ['wall', 'search', 'race']:
+        out.append(f'rows {rows}, ended {ended}')
     return out
 
 

@@ -10,6 +10,6 @@ ROBOT = dict(
     modes=[('ratasim ukmarsbot', 'function 2: its search, to the goal and back, mapping'),
            ('ratasim ukmarsbot --function 3', 'function 3: left wall follower to the goal'),
            ('ratasim ukmarsbot --console', 'then its serial command line (? for help)')],
-    matrix=[('search', [], 400, True)],
+    matrix=[('search', [], 400, True), ('left', ['--function', '3'], 400, True)],
     check=dict(args=[], short_s=9, reference_s=30, started='Off we go'),
 )

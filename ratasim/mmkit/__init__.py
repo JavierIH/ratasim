@@ -9,5 +9,6 @@ ROBOT = dict(
             'its selector at RUN: its search to the goal and back, then its two runs (in-place, smooth turns)'),
            ('ratasim mmkit --search-only', 'its selector at SEARCH: its search to the goal and back only'),
            ('ratasim mmkit --goal X Y', "its goal another cell (its code's, set at build time)")],
+    matrix=[('run', [], 500, True)],
     check=dict(args=[], short_s=6, reference_s=30, started='it goes: its search'),
 )

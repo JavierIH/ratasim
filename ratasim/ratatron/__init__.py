@@ -14,7 +14,8 @@ ROBOT = dict(
            ('ratasim ratatron --race 6', 'race 2.6: on the saved map, FAST 900 CURVE 480'),
            ('ratasim ratatron --erase-flash', 'the search with blank flash (no saved map)'),
            ('ratasim ratatron --console', 'not started: only its console (MODE, START, :select, :start ...)')],
-    matrix=[('search', ['--speed', '0', '--no-pty', '--erase-flash'], 600, True)],
+    matrix=[('search', ['--speed', '0', '--no-pty', '--erase-flash'], 600, True)]
+           + [(f'race{n}', ['--speed', '0', '--no-pty', '--race', str(n)], 300, True, 'search') for n in (3, 4, 5, 6)],
     flash=True,
     check=dict(args=['--speed', '0', '--no-pty', '--erase-flash', '--flash', '{tmp}/flash.bin'], short_s=12,
                reference_s=30),

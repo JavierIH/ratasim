@@ -13,5 +13,6 @@ ROBOT = dict(
            ('ratasim ocelli --mode 6', 'its test: five cells straight'),
            ('ratasim ocelli --mode 7', 'its test: four 90 deg turns left on the spot (8: right)'),
            ('ratasim ocelli --mode 9', 'its test: three and a half cells, stopping (10: not stopping)')],
+    matrix=[(f'mode{m}', ['--mode', str(m)], 200, True) for m in (3, 4, 5)],
     check=dict(args=[], short_s=10, reference_s=25, started='it goes'),
 )

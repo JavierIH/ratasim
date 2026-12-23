@@ -8,5 +8,6 @@ ROBOT = dict(
     modes=[('ratasim nezumibot', 'left wall follower'),
            ('ratasim nezumibot --hand right', 'right wall follower'),
            ('ratasim nezumibot --party', '"party": swaps hands every 3 s after 15 s')],
+    matrix=[(hand, ['--hand', hand], 300, False) for hand in ('left', 'right')],
     check=dict(args=['--hand', 'left'], short_s=11, reference_s=30, started='started: True'),
 )

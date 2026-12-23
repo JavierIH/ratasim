@@ -43,7 +43,7 @@ def main():
         print(f'{a.show}: {m.size}x{m.size}, {os.path.relpath(path, paths.REPO)}')
         print(m.text(), end='')
         return
-    if paths._empty('external/mazefiles'):
+    if paths.empty('external/mazefiles'):
         print('(external/mazefiles is not downloaded: only the bundled mazes. '
               'Download it with: git submodule update --init external/mazefiles)\n')
     found = [(s, f, [n for n in ns if matches(n, a.pattern)]) for s, f, ns in sets()]
