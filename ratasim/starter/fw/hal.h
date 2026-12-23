@@ -45,7 +45,7 @@ void hal_fan(int duty);                         // its fan's, 0..HAL_DUTY_MAX (i
 int hal_button(void);                           // 1 while its button is pressed
 void hal_led(int on);
 int hal_printf(const char *fmt, ...);           // its serial port (printf is this one in the simulator)
-int hal_getchar(void);                          // the next character sent to it there, or -1 (ratasim ... --console: the
+int hal_getchar(void);                          // the next character sent to it there, or -1 (getchar() too; --console: the
                                                 // lines you type, each with its '\n')
 #ifdef __cplusplus
 }

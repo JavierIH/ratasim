@@ -6,7 +6,8 @@
 #   CPPFLAGS += -I$(STARTER_FW_DIR)/lib -DKP=3     # headers' folders, defines
 #   CFLAGS, CXXFLAGS, LDLIBS                       # as in any Makefile
 # Its main() keeps its name (hal_sim.c calls it); what it prints (printf, puts, putchar) goes to its serial port
-# (hal_printf's: hal_sim.c's __wrap_*).
+# (hal_printf's: hal_sim.c's __wrap_*), and getchar() reads from it (hal_getchar: -1 if there is nothing);
+# __NO_INLINE__: not glibc's inline ones.
 # -Bsymbolic: its globals are its own (the robots' libraries share names).
 STARTER_FW_DIR ?= $(abspath example)
 RATASIM        ?= $(abspath ../..)
@@ -16,10 +17,10 @@ BUILD    := ../build
 OBJ      := $(BUILD)/obj
 LIB      := $(BUILD)/libstarterfw.so
 CPPFLAGS := -I. $(addprefix -I,$(FOLDERS) $(wildcard $(STARTER_FW_DIR)/include $(STARTER_FW_DIR)/inc)) \
-            -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+            -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -D__NO_INLINE__
 CFLAGS   := -std=gnu11 -O2 -g -fPIC -fno-builtin-printf -Wall -Wno-unused-function
 CXXFLAGS := -std=gnu++17 -O2 -g -fPIC -fno-builtin-printf -Wall -Wno-unused-function
-PRINTS   := printf vprintf puts putchar putc
+SERIAL   := printf vprintf puts putchar putc getchar
 LDLIBS   := -lm
 
 .PHONY: all clean FORCE
@@ -48,7 +49,7 @@ $(OBJ)/hal_sim.o: hal_sim.c hal.h $(wildcard $(RATASIM)/chip/*.h) $(OBJ)/.what M
 	$(CC) -std=gnu11 -O2 -g -fPIC -Wall -Wno-unused-function -I. -I$(RATASIM)/chip -c -o $@ $<
 
 $(LIB): $(OBJS) $(OBJ)/hal_sim.o
-	$(LINK) -shared -Wl,-Bsymbolic -Wl,--no-undefined $(PRINTS:%=-Wl,--wrap=%) -o $@ $^ $(LDLIBS)
+	$(LINK) -shared -Wl,-Bsymbolic -Wl,--no-undefined $(SERIAL:%=-Wl,--wrap=%) -o $@ $^ $(LDLIBS)
 
 -include $(OBJS:.o=.d)
 

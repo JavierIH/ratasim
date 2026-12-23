@@ -64,7 +64,7 @@ int hal_printf(const char *fmt, ...) {
   return n;
 }
 
-// What it prints with the C library goes to its serial port too (the Makefile's --wrap).
+// What it prints and reads with the C library is its serial port's too (the Makefile's --wrap).
 int __real_putc(int c, FILE *f);
 int __wrap_vprintf(const char *fmt, va_list ap) { return core_vprintf(fmt, ap); }
 int __wrap_printf(const char *fmt, ...) {
@@ -80,6 +80,7 @@ int __wrap_putchar(int c) {
 }
 int __wrap_putc(int c, FILE *f) { return f == stdout ? __wrap_putchar(c) : __real_putc(c, f); }
 int __wrap_puts(const char *s) { return hal_printf("%s\n", s); }
+int __wrap_getchar(void) { return hal_getchar(); }
 
 // ---- Simulator API ----
 int ssim_ir_count(void) { return HAL_IR_COUNT; }

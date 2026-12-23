@@ -513,8 +513,8 @@ assert abs(load() - was - 2.0) < 0.1, f"its fan: {load() - was:.2f} N, not 2"
 '''
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, 'main.c'), 'w') as f:
-            f.write('#include "hal.h"\nint main(void) {\n  hal_printf("%d mV", hal_battery_mv());\n  for (;;) {\n'
-                    '    int c = hal_getchar();\n    if (c == 102) hal_printf("("), hal_fan(1000);\n'
+            f.write('#include <stdio.h>\n#include "hal.h"\nint main(void) {\n  hal_printf("%d mV", hal_battery_mv());\n  for (;;) {\n'
+                    '    int c = getchar();\n    if (c == 102) hal_printf("("), hal_fan(1000);\n'
                     '    if (c >= 0) hal_printf(c == 10 ? ")" : "%c", c);\n    hal_delay_ms(1);\n  }\n}\n')
         r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
                            env=dict(os.environ, PYTHONPATH=os.path.dirname(HERE), STARTER_FW_DIR=d))

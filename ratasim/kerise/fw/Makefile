@@ -16,7 +16,8 @@ OBJ       := $(BUILD)/obj
 LIB       := $(BUILD)/libkerisefw.so
 GOAL      ?= 7,7 7,8 8,7 8,8
 CXX       ?= g++
-CXXFLAGS  := -std=gnu++14 -O2 -g -fPIC -funsigned-char -fno-builtin-printf -fno-builtin-puts -U_FORTIFY_SOURCE -I. -I$(RATASIM)/chip
+# __NO_INLINE__: getchar() is kchip.cpp's, not glibc's inline one (the simulator's own terminal: it would wait there).
+CXXFLAGS  := -D__NO_INLINE__ -std=gnu++14 -O2 -g -fPIC -funsigned-char -fno-builtin-printf -fno-builtin-puts -U_FORTIFY_SOURCE -I. -I$(RATASIM)/chip
 
 FW_FILES := $(wildcard $(FW)/*.h $(FW)/*.cpp $(FW)/MazeSolver/*.h $(FW)/MazeSolver/*.cpp)
 GOAL_LIST := {$(shell echo '$(GOAL)' | sed -E 's/([0-9]+),([0-9]+)/IndexVec(\1,\2)/g; s/ +/,/g')}
