@@ -32,6 +32,18 @@ SKIDS = PARAMS['skids']                         # two 3 mm foam pads on the floo
 # Its Sharp GP2Y0A51SK0F where Ratatron has them (its base is Ratatron's chassis): the centre of each front face and
 # its direction (deg from +x, counter-clockwise), 4 mm over the axle.
 IR_SENSORS = {n: (tuple(v['pos_mm']), v['dir_deg']) for n, v in PARAMS['ir_sensors'].items()}
+# What they read: nobody measured NezumiBot's, so Ratatron's, measured on it (at its 64aaa1e): each one's distance for its
+# counts, mm = ((a x + b) x + c) x + d (its infrared.c, fitted on 2024-10-16), and what each reads with the robot in the
+# middle of a cell (its robot_config.h), from which how much longer than its beam it reads.
+SHARP_CUBIC = {'FL': (-0.00000002278, 0.000132, -0.2627, 237.7), 'FR': (-0.00000003535, 0.0001995, -0.3834, 317.6),
+               'SL': (-0.00000005219, 0.0002629, -0.4566, 325.6), 'SR': (-0.00000003241, 0.0001505, -0.25, 189.0)}
+SHARP_MAX_MM = 400.0
+SHARP_CENTRED_MM = {'FL': 94 - 15 / 2, 'FR': 94 + 15 / 2, 'SL': 89.0, 'SR': 76.0}
+LANE_MM = 168.0                                 # between a corridor's walls
+IR_PERIOD_MS = 16                               # each sensor measures every 16 ms and holds its output
+IR_NOISE_MM = 0.8
+IR_FAR_MM = 300.0                               # nothing in the beam: the farthest reading
+IR_SPREAD_DEG = 2.5                             # three rays: the beam's spot
 MASS_KG = PARAMS['mass_kg_estimate']            # estimated by parts (2S LiPo ~20 g, N20 ~10.5 g each, PLA by volume)
 COM_MM = tuple(PARAMS['com_mm_estimate'])
 

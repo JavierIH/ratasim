@@ -2,9 +2,9 @@
 through ctypes). Every millisecond: inputs to the firmware, 1 ms of firmware (its SysTick, then its main loop until
 it waits), its PWM to motor torques, two physics steps of 0.5 ms.
 
-Its sensors are Ratatron's (the same Sharp GP2Y0A51SK0F where Ratatron has them): Ratatron's rays, hold and noise
-(ratasim/ratatron/robot.py), and each one's counts for a distance from Ratatron's own measured calibration (its firmware's
-ir_mm_of, inverted), Ratatron's reference offsets included.
+Its sensors are Ratatron's (the same Sharp GP2Y0A51SK0F where Ratatron has them): Ratatron's rays, hold and noise, and
+each one's counts for a distance from Ratatron's own measured calibration, inverted, its reference offsets included
+(config.py has them: Ratatron's repository is not needed).
 """
 import ctypes as C
 import math
@@ -14,16 +14,14 @@ import random
 import mujoco
 import numpy as np
 
-from ..ratatron import config as RC
-from ..ratatron.firmware import Firmware as RatatronFirmware, build as build_ratatron
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
-from ..ratatron.robot import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
 from ..fwlib import FirmwareLib, make
 from ..motor import DCMotor
 from ..body import MazeBody
 from . import config as N
 from . import model
+from .config import IR_FAR_MM, IR_NOISE_MM, IR_PERIOD_MS, IR_SPREAD_DEG
 
 FW_DIR = os.path.join(N.HERE, 'fw')
 
@@ -48,18 +46,17 @@ def raw_offsets():
 
 
 def sharp_tables():
-    """Each sensor's reading (mm, Ratatron's firmware's) for every count 0..4095, and its offset from the beam."""
-    fw = RatatronFirmware(build_ratatron())
-    counts = np.arange(4096, dtype=np.float32)
-    tables = {n: np.array([fw.ir_mm_of(idx, float(c)) for c in counts]) for n, (idx, *_) in RC.IR_SENSORS.items()}
-    fw.close()
-    half = 0.5 * RC.FW['LANE_WIDTH_MM']
-    front, skew = RC.FW['FRONT_WALL_REF_MM'], RC.FW['FRONT_SQUARE_OFFSET_MM']
-    want = {'SL': RC.FW['SIDE_CENTER_L_MM'], 'SR': RC.FW['SIDE_CENTER_R_MM'], 'FL': front + skew / 2, 'FR': front - skew / 2}
-    offset = {}
-    for name, (_, _, (x, y, _), deg) in RC.IR_SENSORS.items():
+    """Each sensor's reading (mm) for every count 0..4095, in single precision as Ratatron's firmware works it out, and
+    its offset from the beam."""
+    x = np.arange(4096, dtype=np.float32)
+    tables, offset = {}, {}
+    for name, cubic in N.SHARP_CUBIC.items():
+        a, b, c, d = np.float32(cubic)
+        tables[name] = np.clip(((a * x + b) * x + c) * x + d, 0, N.SHARP_MAX_MM).astype(np.float64)
+    half = 0.5 * N.LANE_MM
+    for name, ((x, y, _), deg) in N.IR_SENSORS.items():
         beam = half - y if name in ('FL', 'FR') else (half - abs(x)) / abs(math.cos(math.radians(deg)))
-        offset[name] = want[name] - beam
+        offset[name] = N.SHARP_CENTRED_MM[name] - beam
     return tables, offset
 
 

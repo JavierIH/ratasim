@@ -17,6 +17,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import types
@@ -417,6 +418,35 @@ def many():
             if got == 0 or 'Traceback' in text:
                 out.append(f'{" ".join(args)}: exit {got}, {text.strip().splitlines()[-1:]}')
     return out
+
+
+@check("a robot's own submodules are all it needs")
+def own():
+    """Each robot's modules read, on import, nothing of a submodule it does not declare: whoever downloads only its
+    own (or none: the starter's) could not run it. A process for each, so that one's modules do not hide another's."""
+    from ratasim import paths, registry
+    code = '''
+import importlib, importlib.util, os, sys
+external, slug, allowed = sys.argv[1], sys.argv[2], sys.argv[3:]
+def hook(event, args):
+    if event in ("open", "os.listdir") and isinstance(args[0], str):
+        path = os.path.abspath(args[0])
+        if path.startswith(external + os.sep):
+            top = "external/" + path[len(external) + 1:].split(os.sep)[0]
+            if top not in allowed:
+                raise SystemExit(f"{slug}: reads {path[len(external) - 8:]}, in a submodule not in its needs")
+sys.addaudithook(hook)
+for name in ("config", "model", "robot", "run"):
+    module = f"ratasim.{slug}.{name}"
+    if importlib.util.find_spec(module):
+        importlib.import_module(module)
+'''
+    env = {**os.environ, 'PYTHONPATH': paths.REPO}
+    procs = {slug: subprocess.Popen([sys.executable, '-c', code, paths.EXTERNAL, slug, *r.needs], env=env,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+             for slug, r in registry.robots().items() if r.module.startswith('ratasim.')}
+    errors = {slug: p.communicate()[1] for slug, p in procs.items()}
+    return [errors[slug].strip().splitlines()[-1] for slug, p in procs.items() if p.returncode]
 
 
 @check('firmware builds: another source folder, a full build')
