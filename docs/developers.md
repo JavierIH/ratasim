@@ -134,7 +134,23 @@ of them its trace, its video and its `--json` are written, whole up to there. Th
 `--trace OUT.npz` records its run every 10 ms with no window (with `--record`, its video too): its pose and joints, each motor's torque, each wheel's
 speed, its turn rate, each IR sensor's distance to the wall, and, where its robot gives them, its firmware's inputs
 and outputs (every robot: duties, steps or servo pulses, encoder counts, sensor readings; a pair, as an IR's lit and
-dark reading, in two columns). `ratasim trace OUT.npz OUT.csv` turns it into a table to plot or to set beside your robot's own log.
+dark reading, in two columns). `ratasim trace OUT.npz OUT.csv` turns it into a table.
+
+`ratasim plot OUT.npz` draws a traced run as a page for your browser, one file with nothing else to install: its way over
+the maze coloured by its speed, its touches, and its speed and any other of its signals under one another. Drag over a
+chart to look closer, and the map follows. Two or three files are drawn on the same axes: a change beside what it was
+before, over time or over distance, or your real robot's log beside the simulated one's
+([ratasim/plot.py](../ratasim/plot.py)):
+
+![Fujin's slow run in the OSHWDEM 2026 maze: its way coloured by its speed, its speed and its turn rate](images/plot.png)
+
+```sh
+ratasim starter --fw solver --headless --trace run.npz && ratasim plot run.npz --open
+ratasim plot before.npz after.npz -o change.html
+ratasim fujin --known --run --headless --dump-log sim.txt     # its own log, as the real robot prints it
+ratasim plot sim.txt external/fujin/scripts/logs/2026-09-19/log_22-32-56.txt -o real.html
+ratasim plot run.npz mybot.csv --as speed_mm_s=Vel*1000       # a log whose names and units are other
+```
 
 `ratasim bench ROBOT step|spin|ir` puts a robot's motors and sensors on a bench, with no maze and no firmware: both
 motors at a duty on an open floor (`--duty`, `--air`), spinning in place, or facing a wall from 10 to 300 mm. Its output is CSV, to

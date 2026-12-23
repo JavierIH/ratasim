@@ -251,7 +251,7 @@ class Session:
         if not parts:
             return None
         view = parts[0] if len(parts) == 1 else Both(*parts)
-        view.clock = self.clock
+        view.clock, view.touches = self.clock, self.touches
         return view
 
     def run(self):

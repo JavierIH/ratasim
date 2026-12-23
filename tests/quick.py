@@ -13,8 +13,10 @@
 
 Prints each check and exits 1 if one fails. What needs a submodule that is not downloaded is left out, and said.
 """
+import contextlib
 import importlib
 import importlib.util
+import io
 import json
 import math
 import os
@@ -460,6 +462,40 @@ def solver():
     got, text = ratasim('starter', '--fw', 'nobody', '--headless')
     if not got or 'example, solver' not in text:
         out.append(f'--fw nobody: exit {got}: {text[-200:]}')
+    return out
+
+
+@check("ratasim plot: a run's trace, and robots' own logs beside it (the starter)")
+def plot():
+    from ratasim import plot as P
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        got, text = ratasim('starter', '--headless', '--max-s', '6', '--maze', 'stairs', '--trace', 'run.npz', cwd=d)
+        if got:
+            return [f'no trace: {text[-300:]}']
+        with open(os.path.join(d, 'a.txt'), 'w') as f:      # its parameters, then its table, in s, with no end
+            f.write('kp = 0.5,\n#BEGIN LOG dt=0.001 n=3\nt,Vel,phase\n0.000,0.1,1\n0.001,0.2,1\n0.002,0.4,x\n#END LOG\n')
+        with open(os.path.join(d, 'b.txt'), 'w') as f:      # another's, in ms
+            f.write('t;Vel;Dist\n0.0;0.1;1\n0.5;0.2;2\n1.0;0.3;4\n')
+        with contextlib.redirect_stdout(io.StringIO()):
+            a, b, run = (P.load(os.path.join(d, f), ['speed_mm_s=Vel*1000']) for f in ('a.txt', 'b.txt', 'run.npz'))
+        if list(a['t']) != [0, 1, 2] or list(b['t']) != [0, 0.5, 1] or a['cols'] != ['speed_mm_s', 'phase']:
+            out.append(f"the logs read as {a['t']} {b['t']} {a['cols']}")
+        if abs(a['rows'][2, 0] - 400) > 1e-9:
+            out.append(f"--as Vel*1000: {a['rows'][:, 0]}")
+        if not run['maze'] or [s[0].split(':')[0] for s in run['stretches']] != ['run 1', 'all of it']:
+            out.append(f"its maze and its runs: {run['stretches']}")
+        got, text = ratasim('plot', 'run.npz', 'a.txt', '--as', 'speed_mm_s=Vel*1000', '-o', 'x.html', cwd=d)
+        with open(os.path.join(d, 'x.html')) as f:
+            data = re.search(r'^const DATA = (.*);$', f.read(), re.M)
+        if got or [f['name'] for f in json.loads(data[1])['files']] != ['run.npz', 'a.txt']:
+            out.append(f'its page: exit {got}: {text[-300:]}')
+        with open(os.path.join(d, 'none.txt'), 'w') as f:
+            f.write('nothing here\n')
+        for args in (['none.txt'], ['nofile'], ['a.txt', '--as', 'x=none'], ['run.npz'] * 4):
+            got, text = ratasim('plot', *args, cwd=d)
+            if not got or 'Traceback' in text:
+                out.append(f'plot {" ".join(args)}: exit {got}: {text[-200:]}')
     return out
 
 

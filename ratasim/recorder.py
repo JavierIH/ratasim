@@ -374,6 +374,10 @@ class Window(Paced):
             pass
 
 
+def _in_all(name):
+    return property(lambda s: getattr(s.parts[0], name), lambda s, v: [setattr(p, name, v) for p in s.parts])
+
+
 class Both:
     """The video and the window at once (--record without --headless), or the video and the trace: Both(Recorder(...),
     Viewer(...)). Same calls as Recorder."""
@@ -381,10 +385,7 @@ class Both:
     def __init__(self, *parts):
         self.parts = list(parts)
 
-    status = property(lambda s: s.parts[0].status,
-                      lambda s, v: [setattr(p, 'status', v) for p in s.parts])
-    clock = property(lambda s: s.parts[0].clock,
-                     lambda s, v: [setattr(p, 'clock', v) for p in s.parts])
+    status, clock, touches = _in_all('status'), _in_all('clock'), _in_all('touches')
 
     def maybe_frame(self, fast=False):
         for p in self.parts:

@@ -136,6 +136,7 @@ ratasim starter --fw solver                           # a firmware to start from
 ratasim starter --fw ~/src/mybot/firmware --echo      # your own C or C++, on a small HAL, in a ready-made robot
 ratasim new ~/src/mybot                               # a robot of your own: a copy that runs, its numbers to change
 ratasim ~/src/mybot                                   # and there it goes
+ratasim starter --headless --trace run.npz && ratasim plot run.npz --open   # a run drawn: its way, its speed, its signals
 ```
 
 A crash of the firmware or a loop that never ends is reported with its function and line. The options and tools (traces,

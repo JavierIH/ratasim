@@ -7,8 +7,11 @@ and its joints (their qpos: the scenes that put several runs together, ratasim/s
     ir_mm       each IR sensor's distance to a wall along its axis (mm, one ray, no noise), by its name
     fw          what its robot class gives of its firmware's side (signals(): duty, encoder counts ...), if it does
 
+and, of the whole run, its maze, its stopwatch's runs and its touches.
+
     ratasim fujin --headless --trace fujin.npz
     ratasim trace fujin.npz fujin.csv          # all of it as a table, one row each 10 ms
+    ratasim plot fujin.npz                     # its way over the maze and its signals (ratasim/plot.py)
 """
 import math
 import sys
@@ -38,7 +41,7 @@ class Tracer:
         self.fw_names = None
         self.hits = Hits(m, robot.data, robot.body, math.nan)
         self.next_ms = -1
-        self.status, self.clock = '', None
+        self.status, self.clock, self.touches = '', None, []
 
     def maybe_frame(self, fast=False):
         t = self.r.fw.time_ms()
@@ -72,6 +75,8 @@ class Tracer:
         pass
 
     def close(self):
+        goal = {run: at for run, _, at in self.clock.goals} if self.clock else {}
+        runs = [(t, goal.get(i, -1)) for i, t in enumerate(self.clock.starts, 1)] if self.clock else []
         np.savez_compressed(self.path, t=np.array(self.t, np.int64), pose=np.array(self.pose, np.float32),
                             qpos=np.array(self.qpos, np.float64), names=np.array([j[0] for j in self.joints]),
                             sizes=np.array([j[2] for j in self.joints], np.int64),
@@ -83,7 +88,10 @@ class Tracer:
                             ir_mm=np.array(self.ir, np.float64).reshape(len(self.t), len(self.irs)),
                             ir_names=np.array(self.irs, dtype=str),
                             fw=np.array(self.fw, np.float64).reshape(len(self.fw), len(self.fw_names or [])),
-                            fw_names=np.array(self.fw_names or [], dtype=str))
+                            fw_names=np.array(self.fw_names or [], dtype=str),
+                            maze=np.array(self.r.maze.text()), runs=np.array(runs, np.int64).reshape(len(runs), 2),
+                            touches=np.array([(t, *pose[:2]) for t, _, pose in self.touches], np.int64).reshape(-1, 3),
+                            touched=np.array([geom for _, geom, _ in self.touches], dtype=str))
         print(f'trace: {len(self.t)} poses to {self.path}')
 
 
@@ -91,7 +99,8 @@ SIGNALS = (('ctrl', 'ctrl_names'), ('wheels', 'wheel_names'), ('ir_mm', 'ir_name
 
 
 class Trace:
-    """A --trace file: .t (ms), .pose (x, y mm, heading deg), and each joint's qpos at those times (at())."""
+    """A --trace file: .t (ms), .pose (x, y mm, heading deg), each joint's qpos at those times (at()), .maze (its
+    text), .runs [(start, at the goal or -1)] and .touches [(ms, x, y, the wall's name)]."""
 
     def __init__(self, path):
         z = np.load(path)
@@ -100,6 +109,10 @@ class Trace:
         self.signals = {g: ([str(n) for n in z[names]], z[g]) for g, names in SIGNALS if g in z.files}
         if 'gyro_dps' in z.files:
             self.signals['gyro'] = (['dps'], z['gyro_dps'].reshape(-1, 1))
+        old = 'maze' not in z.files         # (from before they had these)
+        self.maze = None if old else str(z['maze'])
+        self.runs = [] if old else z['runs'].tolist()
+        self.touches = [] if old else [(*at, str(geom)) for at, geom in zip(z['touches'].tolist(), z['touched'])]
         self.slices, i = {}, 0
         for name, n in zip(z['names'], z['sizes']):
             self.slices[str(name)] = slice(i, i + int(n))
@@ -114,14 +127,18 @@ class Trace:
         row = self.q[self.index(t_ms)]
         return {name: row[s] for name, s in self.slices.items()}
 
-    def csv(self, out):
-        """All of it as a table: t_ms, x_mm, y_mm, heading_deg, then each signal (group.name)."""
+    def table(self):
+        """All of it as a table, its columns' names and its rows: t_ms, x_mm, y_mm, heading_deg, then each signal
+        (group.name)."""
         cols, data = ['t_ms', 'x_mm', 'y_mm', 'heading_deg'], [self.t.reshape(-1, 1), self.pose]
         for group, (names, rows) in self.signals.items():
             if rows.size and len(rows) == len(self.t):
                 cols += [f'{group}.{n}' for n in names]
                 data.append(rows)
-        table = np.hstack([np.asarray(d, np.float64) for d in data])
+        return cols, np.hstack([np.asarray(d, np.float64) for d in data])
+
+    def csv(self, out):
+        cols, table = self.table()
         out.write(','.join(cols) + '\n')
         for row in table:
             out.write(','.join(f'{v:.6g}' for v in row) + '\n')

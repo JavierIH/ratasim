@@ -232,7 +232,8 @@ so a faithful simulation ends its turns where the real robot does. Some ways to 
 - `--set NAME=VALUE`: try a value (`MOTOR_R_OHM`, `TIRE_FRICTION` ...) on a run or a bench without editing
   `config.py`. `--trace` and `ratasim trace run.npz run.csv`: its motors, wheels, gyro, IR and, where its robot class
   gives them (`signals()`), its firmware's inputs and outputs, every 10 ms, beside your robot's own log.
-- The real robot's logs, put next to the simulated robot's (its firmware prints the same lines in both). Fit the
+- The real robot's logs, put next to the simulated robot's (its firmware prints the same lines in both):
+  `ratasim plot sim.txt real.txt` draws the two on the same axes, or a log beside a `--trace`. Fit the
   unmeasured values (tyre friction, the motors' constants, the sensors' response) to those logs rather than to
   whether the run succeeds. [docs/simulator.md](simulator.md) describes how this was done for Ratatron.
 

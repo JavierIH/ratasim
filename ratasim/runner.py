@@ -82,6 +82,8 @@ class Runner:
         for problem in robot.maze.problems():
             print(f'warning: the maze: {problem}')
         self.touches = []           # (simulated ms, geom, pose)
+        if self.rec:
+            self.rec.touches = self.touches
         self.stopped = None         # what was printed when its firmware stopped
 
     # ---- hooks --------------------------------------------------------------------------------------------------

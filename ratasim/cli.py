@@ -9,6 +9,7 @@
     ratasim matrix OUT_DIR [--robots a,b] [--mazes a,b]   robots x mazes x their runs: at the goal, times, touches
     ratasim turns TRACE.npz ...     each turn of a --trace run: how far off the ideal line it leaves it
     ratasim trace TRACE.npz [OUT.csv]   a --trace run as a table: pose, motors, wheels, gyro, IR, firmware
+    ratasim plot FILE [FILE ...]    a --trace run drawn, or a robot's own log, or two set side by side (a page)
     ratasim bench ROBOT step|spin|ir [--duty D] [--air]   its motors and sensors alone, as CSV
     ratasim fit ROBOT step|spin REAL.csv --params A,B   unmeasured values fitted to a real bench log
     ratasim sweep OUT_DIR ROBOT --vary NAME=a,b [--seeds N]   its runs with its numbers changed, in parallel
@@ -46,6 +47,7 @@ COMMANDS = {     # the robots' are registry.robots(); batch ... real-ir: Ratatro
     'matrix': 'ratasim.matrix',
     'turns': 'ratasim.turns',
     'trace': 'ratasim.trace',
+    'plot': 'ratasim.plot',
     'bench': 'ratasim.bench',
     'fit': 'ratasim.fit',
     'sweep': 'ratasim.sweep',
