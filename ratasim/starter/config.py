@@ -9,7 +9,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
-EXAMPLE = os.path.join(HERE, 'fw', 'example')
+EXAMPLE = os.path.join(HERE, 'fw', 'example')           # what it runs with no --fw: 'solver' solves the maze
 FW_DIR = os.environ.get('STARTER_FW_DIR', EXAMPLE)      # its firmware's files (--fw)
 
 # ---- Measure these on your robot ---------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 """--fw DIR (every robot): its firmware from another folder: a clone of its makers' repository with your changes, or, for
-the starter, your own .c and .cpp files. Built for the simulated chip as theirs is.
+the starter, your own .c and .cpp files, or one of its examples by its name (--fw solver). Built for the simulated chip
+as theirs is.
 
     ratasim zorobot --fw ~/src/ZoroBot3 --maze apec2026 --run
     ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run       # the same
@@ -11,8 +12,10 @@ is not asked for (ratasim/paths.py).
 """
 import os
 import subprocess
+import sys
 
 USED = None     # this run's folder, if not its makers' (its --json result)
+
 
 def split(args):
     """args without its --fw option, and its folder (None: not given)."""
@@ -35,15 +38,32 @@ def variable(robot):
     return next(iter(robot.dirs), None)
 
 
-def use(robot, folder):
-    """Its firmware from this folder, in this process and the ones it starts."""
-    name = variable(robot)
-    if name is None:
+def examples(robot):
+    """{name: folder} of the firmware it comes with, for one that runs yours (the starter's: its fw/'s folders)."""
+    if robot.dirs.get(variable(robot)) != '':
+        return {}
+    fw = os.path.join(os.path.dirname(sys.modules[robot.module].__file__), 'fw')
+    return {f: os.path.join(fw, f) for f in sorted(os.listdir(fw)) if os.path.isfile(os.path.join(fw, f, 'main.c'))}
+
+
+def find(robot, folder):
+    """The folder that --fw names: a folder, or one of its examples."""
+    if variable(robot) is None:
         raise SystemExit(f'ratasim {robot.slug}: it takes no --fw (docs/developers.md: Your own firmware)')
     path = os.path.abspath(os.path.expanduser(folder))
-    if not os.path.isdir(path):
-        raise SystemExit(f'ratasim {robot.slug}: --fw {folder}: no such folder')
-    os.environ[name] = path
+    if os.path.isdir(path):
+        return path
+    own = examples(robot)
+    if folder not in own:
+        raise SystemExit(f'ratasim {robot.slug}: --fw {folder}: no such folder'
+                         + (f' (nor one of its examples: {", ".join(own)})' if own else ''))
+    return own[folder]
+
+
+def use(robot, folder):
+    """Its firmware from this folder, in this process and the ones it starts."""
+    path = find(robot, folder)
+    os.environ[variable(robot)] = path
 
 
 def replaced(robot):

@@ -75,6 +75,7 @@ with its numbers to change.
 
 ```sh
 ratasim starter                                   # its example: a left wall follower (ratasim/starter/fw/example)
+ratasim starter --fw solver                       # the other: search, way back and race (ratasim/starter/fw/solver)
 ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal   # your .c and .cpp files
 ratasim new ~/src/mybot                           # a robot of your own, and ratasim ~/src/mybot to run it
 ```

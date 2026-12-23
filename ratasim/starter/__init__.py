@@ -6,7 +6,8 @@ ROBOT = dict(
     needs=[],
     dirs={'STARTER_FW_DIR': ''},
     modes=[('ratasim starter', 'its example firmware, a left wall follower (fw/example)'),
+           ('ratasim starter --fw solver', 'its other example: it searches the maze, comes back and races (fw/solver)'),
            ('ratasim starter --fw DIR', 'your firmware: the .c and .cpp files in DIR, written against fw/hal.h')],
-    matrix=[('fw', [], 120, True)],
+    matrix=[('fw', [], 240, True)],
     check=dict(args=['--echo'], short_s=15, reference_s=30, started='| go'),
 )

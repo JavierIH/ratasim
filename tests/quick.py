@@ -449,6 +449,20 @@ def cpp():
     return out
 
 
+@check('the example that solves the maze: searched, back at the start, raced, no touch (the starter)')
+def solver():
+    got, text = ratasim('starter', '--fw', 'solver', '--headless', '--echo', '--max-s', '20', '--maze', 'stairs',
+                        '--expect', 'clean')
+    out = [] if not got else [f'exit {got}: {text[-300:]}']
+    times = re.findall(r'at the goal \(\d+, \d+\) in ([\d.]+) s', text)
+    if len(times) != 2 or 'at the start (0, 0)' not in text:
+        out.append(f'not its search and its first race at the goal: {text[-600:]}')
+    got, text = ratasim('starter', '--fw', 'nobody', '--headless')
+    if not got or 'example, solver' not in text:
+        out.append(f'--fw nobody: exit {got}: {text[-200:]}')
+    return out
+
+
 @check("ratasim matrix and sweep: from another folder, its maze and its firmware there (the starter)")
 def many():
     import csv

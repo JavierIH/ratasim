@@ -1,6 +1,6 @@
 # A firmware written against ratasim's minimal HAL (hal.h) as a shared library for the simulator: its .c and .cpp
-# files (STARTER_FW_DIR, and its src/ if it has one: by default example/, a left wall follower) and hal_sim.c, the HAL
-# on ratasim/chip/core.h. Its headers: in the same folders, its include/ and its inc/.
+# files (STARTER_FW_DIR, and its src/ if it has one: by default example/, a left wall follower; solver/ solves the
+# maze) and hal_sim.c, the HAL on ratasim/chip/core.h. Its headers: in the same folders, its include/ and its inc/.
 # A file ratasim.mk in STARTER_FW_DIR, if there is one, is read here, for what is elsewhere or needs a flag:
 #   SRC      += $(STARTER_FW_DIR)/lib/pid.c        # more files (SRC := $(filter-out ...) for fewer)
 #   CPPFLAGS += -I$(STARTER_FW_DIR)/lib -DKP=3     # headers' folders, defines

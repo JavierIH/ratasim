@@ -98,7 +98,7 @@ def main(argv=None):
     starter = a.source == 'starter'
     rows = [('config.py', 'its numbers: wheels, motors, mass, sensors, its start'),
             ('fw/example/' if starter else 'fw/',
-             'its firmware (or --fw DIR, yours), on fw/hal.h' if starter else
+             'its firmware, on fw/hal.h (or --fw solver, which solves the maze; or --fw DIR, yours)' if starter else
              "its chip, simulated, and its Makefile; its firmware is its makers', until --fw DIR gives yours"),
             ('model.py', 'its body in MuJoCo'), ('robot.py', 'what its sensors read, what its motors do')]
     print(f'{folder}: {slug}, a copy of {robot.name}. It runs as it is:\n\n    ratasim {a.folder} --maze stairs\n\n'

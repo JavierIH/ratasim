@@ -132,6 +132,7 @@ what it does in the simulator: [docs/robots.md](docs/robots.md).
 ```sh
 ratasim zorobot --fw ~/src/ZoroBot3 --run             # a robot of these with your changes: your clone of its repository
 ratasim matrix out --robots zorobot --fw makers,~/src/ZoroBot3   # beside its makers', in several mazes: a table
+ratasim starter --fw solver                           # a firmware to start from: it searches the maze, then races
 ratasim starter --fw ~/src/mybot/firmware --echo      # your own C or C++, on a small HAL, in a ready-made robot
 ratasim new ~/src/mybot                               # a robot of your own: a copy that runs, its numbers to change
 ratasim ~/src/mybot                                   # and there it goes

@@ -1,7 +1,8 @@
 """Your own firmware in the simulator, without a simulated chip of your own: written against ratasim's minimal HAL
-(ratasim/starter/fw/hal.h: motors, encoders, distance sensors, gyro, fan, battery, a button, a LED, a serial port, a millisecond tick),
-in a ready-made robot (its numbers: ratasim/starter/config.py). By default its example, a left wall follower (ratasim/starter/fw/example).
-Put down in the start cell, its button pressed.
+(ratasim/starter/fw/hal.h: motors, encoders, distance sensors, gyro, fan, battery, a button, a LED, a serial port, a
+millisecond tick), in a ready-made robot (its numbers: ratasim/starter/config.py). By default its example, a left wall
+follower (ratasim/starter/fw/example); --fw solver: the one that solves the maze (ratasim/starter/fw/solver). Put down
+in the start cell, its button pressed.
 
     ratasim starter [--fw DIR] [--maze oshwdem2026] [--headless] [--record out.mp4] [--max-s N] [--echo]
 """

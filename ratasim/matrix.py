@@ -73,14 +73,12 @@ def runs_of(robot):
     return registry.get(robot).matrix or [('run', [], 300, many.has_seed(robot))]
 
 
-def firmwares(text):
+def firmwares(robot, text):
     """--fw's folders: {what its runs are called with it ('search@LABEL'): its options}; {'': []} for none."""
     out = {}
     for f in filter(None, text.split(',')):
-        path = os.path.abspath(os.path.expanduser(f))
-        if f != 'makers' and not os.path.isdir(path):
-            raise SystemExit(f'ratasim matrix: --fw {f}: no such folder')
-        label = base = '@' + ('makers' if f == 'makers' else os.path.basename(path))
+        path = f if f == 'makers' else firmware.find(robot, f)
+        label = base = '@' + os.path.basename(path)
         n = 2
         while label in out:                 # two folders of one name
             label, n = f'{base}-{n}', n + 1
@@ -136,7 +134,7 @@ def main():
     p.add_argument('--seeds', default='', help='seeds, comma separated (robots that take --seed)')
     p.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     p.add_argument('--fw', default='', metavar='DIR,...', help="its firmware from each of these folders ('makers': its "
-                   'submodule\'s), side by side')
+                   "submodule's; the starter's examples by their names), side by side")
     p.add_argument('--args', default='', help="options added to every run's command (e.g. '--start wall')")
     p.add_argument('--table', action='store_true', help='only print the table of OUT/summary.csv')
     a = p.parse_args()
@@ -158,13 +156,11 @@ def main():
     for robot in robots:
         if not registry.get(robot):
             sys.exit(f'ratasim matrix: no robot {robot!r} (ratasim help: the robots)')
-        if a.fw and not firmware.variable(registry.get(robot)):
-            sys.exit(f'ratasim matrix: {robot} takes no --fw')
     runs = {robot: runs_of(robot) for robot in robots}
     jobs = [(robot, maze, name + label, [*args, *fw], max_s, seed if seeded else None)
             for robot in robots for maze in a.mazes.split(',')
             for name, args, max_s, seeded in runs[robot] if wanted(name, a.runs)
-            for label, fw in firmwares(a.fw).items()
+            for label, fw in firmwares(registry.get(robot), a.fw).items()
             for seed in (seeds if seeded else [None])]
     jobs = list(dict.fromkeys((j[0], j[1], j[2], tuple(j[3]), j[4], j[5]) for j in jobs))
     jobs.sort(key=lambda j: -j[4])      # the long ones first
