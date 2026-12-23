@@ -59,17 +59,23 @@ def make(fw_dir, lib, *variables, jobs=None):
         lib = os.path.join(build, os.path.basename(lib))
         variables += (f'BUILD={build}',)
         os.makedirs(build, exist_ok=True)
-    # When its folders are not the last build's here, all of it is made again (make -B); make alone would keep objects
-    # newer than the other sources.
+    # When its folders or its Makefile are not the last build's here, all of it is made again (make -B); make alone would
+    # keep objects newer than the other sources, or made with other flags.
     stamp = os.path.join(build, '.' + os.path.basename(lib) + '.dirs')
+    with open(os.path.join(fw_dir, 'Makefile'), 'rb') as f:
+        makefile = 'Makefile ' + hashlib.sha256(f.read()).hexdigest()[:16]
     with alone(build, '.make.lock'):
         try:
             with open(stamp) as f:
-                again = f.read() != dirs
+                *was, last = f.read().split('\n')
+            if not last.startswith('Makefile '):        # a stamp from before it had the Makefile's
+                was, last = was + [last], ''
+            again = 'its sources from ' + ', '.join(dirs.split('\n')) if '\n'.join(was) != dirs else \
+                'its Makefile changed' if last != makefile else ''
         except OSError:
-            again = False   # its first build here, or one from before this stamp
+            again = ''      # its first build here, or one from before this stamp
         if again:
-            print(f'{os.path.basename(lib)}: its sources from {", ".join(dirs.split(chr(10)))}: made again')
+            print(f'{os.path.basename(lib)}: {again}: made again')
         try:
             subprocess.run(['make', '-s'] + (['-B'] if again else []) + ([f'-j{jobs}'] if jobs else [])
                            + ['-C', fw_dir, f'RATASIM={PACKAGE}'] + list(variables), check=True)
@@ -79,7 +85,7 @@ def make(fw_dir, lib, *variables, jobs=None):
             raise SystemExit(f'ratasim: its firmware did not build (make -C {fw_dir}: exit {e.returncode}); '
                              "make's errors are above")
         with open(stamp, 'w') as f:
-            f.write(dirs)
+            f.write(dirs + '\n' + makefile)
         return _copy(lib)
 
 

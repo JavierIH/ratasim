@@ -8,7 +8,7 @@
   checked robot in CI and in the reference runs;
 - every maze (the bundled ones and the 525 classic ones) parses, and its text comes back as it was read;
 - the stopwatch's runs and times, and a run's --json result;
-- firmware builds: a source folder changed means a full build (fwlib.make's stamp).
+- firmware builds: a source folder or a Makefile changed means a full build (fwlib.make's stamp).
 
 Prints each check and exits 1 if one fails. What needs a submodule that is not downloaded is left out, and said.
 """
@@ -521,7 +521,7 @@ for name in ("config", "model", "robot", "run"):
     return [errors[slug].strip().splitlines()[-1] for slug, p in procs.items() if p.returncode]
 
 
-@check('firmware builds: another source folder, a full build')
+@check('firmware builds: another source folder or another Makefile, a full build')
 def builds():
     from ratasim.fwlib import make
     out = []
@@ -532,13 +532,18 @@ def builds():
             f.write('$(OUT): src.c\n\t@echo built >> $(LOG); touch $@\n')
         open(os.path.join(fw, 'src.c'), 'w').close()
         log, lib = os.path.join(d, 'log'), os.path.join(d, 'build', 'lib.so')
-        for src in ('a', 'a', 'b', 'b'):        # built, up to date, another folder: built again, up to date
+        # built, up to date, another folder: built again, up to date, another Makefile: built again, up to date
+        for src in ('a', 'a', 'b', 'b', 'b*', 'b'):
+            if src == 'b*':
+                src = 'b'
+                with open(os.path.join(fw, 'Makefile'), 'a') as f:
+                    f.write('# other flags\n')
             copy = make(fw, lib, f'X_DIR={src}', f'OUT={lib}', f'LOG={log}')
             if copy == lib or not os.path.exists(copy):
                 out.append(f'{copy}: not a copy of its own')
         built = sum(1 for _ in open(log))
-        if built != 2:
-            out.append(f'built {built} times, not 2 (the first time, and when its folder changed)')
+        if built != 3:
+            out.append(f'built {built} times, not 3 (the first time, and when its folder and its Makefile changed)')
     return out
 
 
