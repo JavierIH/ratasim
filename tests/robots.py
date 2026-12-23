@@ -106,8 +106,8 @@ def touches(out):
 
 def common(out, fails, clean):
     """What every runner prints: its firmware stopping, its end pose, its wall touches, its stopwatch's times."""
-    for bad in ('firmware halted', 'firmware reset', 'firmware fault', 'firmware stopped', 'its sketch stopped',
-                'Traceback'):
+    for bad in ('firmware halted', 'firmware reset', 'firmware fault', 'firmware hung', 'firmware stopped',
+                'its sketch stopped', 'its program stopped', 'Traceback'):
         if bad in out:
             fails.append(bad)
     stopwatch(out)

@@ -198,8 +198,9 @@ class Session:
             r.boot('RESET (software)')
         elif state >= 2 and not getattr(self, '_halted', False):
             self._halted = True
-            self.stopped = f'firmware {STATE_NAMES[state]}'
-            self.output(r.fw.received() + f'\n## firmware {STATE_NAMES[state]}\n')
+            why = r.fw.why()
+            self.stopped = f'firmware {STATE_NAMES[state]}' + (f': {why}' if why else '')
+            self.output(r.fw.received() + f'\n## {self.stopped}\n')
         if r.fw.time_ms() % 10 == 0:
             text = r.fw.received()
             self.output(text)

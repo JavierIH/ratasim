@@ -17,7 +17,8 @@
 //
 // Time: hal_ms() counts milliseconds; the tick handler (hal_on_tick) runs every one of them, as an interrupt. In the
 // simulator main() runs until it waits (hal_delay_ms, or a loop that polls hal_ms() or a sensor): computation takes
-// no simulated time, and a loop that never waits hangs it.
+// no simulated time, so a loop that waits for a variable its tick handler changes must call one of these functions
+// (hal_delay_ms(1)): with none, the run ends and says where it was, as it does for a crash.
 #ifndef RATASIM_HAL_H
 #define RATASIM_HAL_H
 #include <stdint.h>

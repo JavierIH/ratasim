@@ -1,4 +1,5 @@
-"""The quick checks: seconds, no simulation, no firmware built. Run before the robots' runs (tests/robots.py).
+"""The quick checks: under a minute, no robot's own firmware built (only the starter's). Run before the robots' runs
+(tests/robots.py).
 
     python tests/quick.py
 
@@ -312,6 +313,78 @@ def made():
     return out
 
 
+def ratasim(*args, cwd=None, **env):
+    """`ratasim ARGS` run from a folder: (its exit code, what it printed)."""
+    import subprocess
+    env = dict(os.environ, PYTHONPATH=os.path.dirname(HERE), **env)
+    r = subprocess.run([sys.executable, '-m', 'ratasim', *args], capture_output=True, text=True, cwd=cwd, env=env,
+                       timeout=300)
+    return r.returncode, r.stdout + r.stderr
+
+
+BROKEN = {      # a firmware's main.c, its exit code, what is said of it
+    'a bad pointer': ('int *p;\nvoid plan(void) {\n  *p = 3;\n}\nint main(void) { hal_delay_ms(50); plan(); }', 1,
+                      r'firmware fault: a bad pointer, in plan \(main\.c:4\), called from main \(main\.c:6\)'),
+    'its stack run over': ('int deep(int n) { volatile char a[999]; a[0] = n; return deep(n + 1) + a[0]; }\n'
+                           'int main(void) { hal_delay_ms(50); return deep(0); }', 1,
+                           r'firmware fault: its stack ran over, in deep \(main\.c:2\)'),
+    'in its interrupt': ('int *p;\nvoid tick(void) { if (hal_ms() > 50) *p = 1; }\n'
+                         'int main(void) { hal_on_tick(tick); while (1) hal_delay_ms(9); }', 1,
+                         r'firmware fault: a bad pointer, in tick \(main\.c:3\)'),
+    'a loop that never waits': ('volatile int n;\nint main(void) { hal_delay_ms(50); hal_printf("no end"); '
+                                'while (n >= 0) n = 1; }', 1,
+                                r'no end\n.*firmware hung: it runs without waiting .*, in main \(main\.c:3\)'),
+    'its main() ended': ('int main(void) { hal_delay_ms(50); return 0; }', 0, r'firmware halted: its main\(\) ended'),
+}
+
+
+@check("a firmware that breaks: said how and where, its run ended (the starter's)")
+def broken():
+    from concurrent.futures import ThreadPoolExecutor
+    out = []
+
+    def one(item):
+        what, (code, exits, said) = item
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, 'main.c'), 'w') as f:
+                f.write('#include "hal.h"\n' + code + '\n')
+            got, text = ratasim('starter', '--fw', '.', '--headless', '--echo', '--max-s', '3', cwd=d,
+                                RATASIM_HANG_S='1')
+        if got != exits or not re.search(said, text):
+            out.append(f'{what}: exit {got}, {text.strip().splitlines()[-3:]}')
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(one, BROKEN.items()))
+    return out
+
+
+@check("ratasim matrix and sweep: from another folder, its maze and its firmware there (the starter)")
+def many():
+    import csv
+    import shutil
+    from ratasim import maze, starter
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copytree(os.path.join(os.path.dirname(starter.__file__), 'fw', 'example'), os.path.join(d, 'fw'))
+        shutil.copy(maze.maze_path('stairs'), os.path.join(d, 'mine.txt'))
+        got, text = ratasim('matrix', 'm', '--robots', 'starter', '--mazes', 'mine.txt', '--args=--fw fw --max-s 3',
+                            cwd=d)
+        rows = list(csv.DictReader(open(os.path.join(d, 'm', 'summary.csv')))) if got == 0 else []
+        if len(rows) != 1 or rows[0]['error'] or float(rows[0]['end_s']) != 3:
+            out.append(f'matrix: exit {got}, {rows or text.strip().splitlines()[-1:]}')
+        got, text = ratasim('sweep', 's', 'starter', '--vary', 'BATTERY_V=7,8', '--seeds', '2', '--maze', 'mine.txt',
+                            '--max-s', '2', '--', '--fw', 'fw', cwd=d)
+        rows = list(csv.DictReader(open(os.path.join(d, 's', 'sweep.csv')))) if got == 0 else []
+        if [(r['BATTERY_V'], r['seed'], r['error']) for r in rows] != [
+                ('7', '0', ''), ('7', '1', ''), ('8', '0', ''), ('8', '1', '')]:
+            out.append(f'sweep: exit {got}, {rows or text.strip().splitlines()[-1:]}')
+        for args in (['matrix', 'm', '--robots', 'nobody'], ['matrix', 'm', '--robots', 'starter', '--mazes', 'none'],
+                     ['sweep', 's', 'starter', '--vary', 'NO_SUCH=1']):
+            got, text = ratasim(*args, cwd=d)
+            if got == 0 or 'Traceback' in text:
+                out.append(f'{" ".join(args)}: exit {got}, {text.strip().splitlines()[-1:]}')
+    return out
+
+
 @check('firmware builds: another source folder, a full build')
 def builds():
     from ratasim.fwlib import make
@@ -324,7 +397,9 @@ def builds():
         open(os.path.join(fw, 'src.c'), 'w').close()
         log, lib = os.path.join(d, 'log'), os.path.join(d, 'build', 'lib.so')
         for src in ('a', 'a', 'b', 'b'):        # built, up to date, another folder: built again, up to date
-            make(fw, lib, f'X_DIR={src}', f'OUT={lib}', f'LOG={log}')
+            copy = make(fw, lib, f'X_DIR={src}', f'OUT={lib}', f'LOG={log}')
+            if copy == lib or not os.path.exists(copy):
+                out.append(f'{copy}: not a copy of its own')
         built = sum(1 for _ in open(log))
         if built != 2:
             out.append(f'built {built} times, not 2 (the first time, and when its folder changed)')

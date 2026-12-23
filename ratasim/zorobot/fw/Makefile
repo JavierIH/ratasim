@@ -20,7 +20,7 @@ $(BUILD)/obj/%.o: %.c ../../opencm3/fakecm3.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h ../../chip/core.h $(wildcard $(SRC)/include/*.h)
+$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h $(wildcard ../../chip/*.h) $(wildcard $(SRC)/include/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) $(SIM) -lm $(addprefix -Wl$(comma)--wrap=,$(WRAPS))
 

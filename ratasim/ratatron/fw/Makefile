@@ -15,7 +15,7 @@ CFLAGS   := -std=gnu11 -O2 -g -fPIC -Wall -Wextra -Wshadow -Wdouble-promotion -W
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(addprefix $(FW)/,$(addsuffix .c,$(APP))) $(SIM) $(wildcard hal/*.h) sim_api.h ../../chip/core.h $(wildcard $(FW)/*.h)
+$(LIB): $(addprefix $(FW)/,$(addsuffix .c,$(APP))) $(SIM) $(wildcard hal/*.h) sim_api.h $(wildcard ../../chip/*.h) $(wildcard $(FW)/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,--no-undefined -o $@ $(filter %.c,$^) -Dmain=firmware_main -lm
 

@@ -13,7 +13,7 @@ CFLAGS  := -std=gnu11 -O2 -g -fPIC -Wall -Wno-unused-function -I. -I$(RATASIM)/c
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(APP) hal_sim.c hal.h $(RATASIM)/chip/core.h $(wildcard $(STARTER_FW_DIR)/*.h) Makefile
+$(LIB): $(APP) hal_sim.c hal.h $(wildcard $(RATASIM)/chip/*.h) $(wildcard $(STARTER_FW_DIR)/*.h) Makefile
 	@test -n "$(APP)" || { echo "no .c files in $(STARTER_FW_DIR)"; exit 1; }
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) hal_sim.c -lm

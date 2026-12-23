@@ -17,7 +17,7 @@ all: $(LIB)
 $(GEN)/mazerunner-core.ino: $(SRC)/mazerunner-core.ino $(wildcard $(SRC)/*.h) gen_src.py
 	@python3 gen_src.py $(SRC) $(GEN)
 
-$(LIB): $(GEN)/mazerunner-core.ino uchip.cpp ../../chip/core.h $(wildcard arduino/*.h arduino/*/*.h ../../arduino/*.h ../../arduino/*/*.h)
+$(LIB): $(GEN)/mazerunner-core.ino uchip.cpp $(wildcard ../../chip/*.h) $(wildcard arduino/*.h arduino/*/*.h ../../arduino/*.h ../../arduino/*/*.h)
 	@$(CXX) $(CXXFLAGS) -shared -Wl,-Bsymbolic -o $@.tmp -x c++ $(GEN)/mazerunner-core.ino -x none uchip.cpp -lm
 	@mv $@.tmp $@
 

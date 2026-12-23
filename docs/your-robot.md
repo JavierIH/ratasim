@@ -27,6 +27,14 @@ The example, [ratasim/starter/fw/example/main.c](../ratasim/starter/fw/example/m
 on front walls. It reaches the goal of `stairs`, and in the other mazes it follows walls for minutes without a
 touch.
 
+If your firmware breaks (a bad pointer, a division by zero, its stack run over) or stays in a loop that never waits,
+the run ends with exit code 1 and says where, with no debugger:
+
+```
+[   4.31] firmware fault: a bad pointer, in flood (maze.c:88), called from next_move (search.c:41), main (main.c:120)
+[   4.31] firmware hung: it runs without waiting (a loop that polls nothing: no time passes for it), in main (main.c:57)
+```
+
 The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model. The time model is the
 one most robots here use (see section 2). When your robot's body differs, or you want its real chip and SDK, move
 on to section 2.
@@ -98,8 +106,9 @@ live in your robot's own repository: ratasim finds it there (below), with no for
   the clock (`core_poll`). The chip file calls its timer interrupts once per simulated millisecond
   (`core_isr`, then `core_resume`); `nezumibot/fw/nchip.c` is the shortest example. A chip whose work should
   take time runs by its own clock in nanoseconds instead (`core_prepare`, `core_run_until`, `core_yield_if_due`), as
-  `fujin/fw/fchip.cpp` and `futura/fw/fchip.c` do. A fault, a reset or the end of `main()` calls `core_halt(why)`,
-  and Python reads why. Its serial output goes through `core_tx_put`/`core_printf` and Python takes it with
+  `fujin/fw/fchip.cpp` and `futura/fw/fchip.c` do. A reset or the end of `main()` calls `core_halt(why)`,
+  and Python reads why; a crash or a loop that never waits is caught (`ratasim/chip/guard.h`, which `core.h`
+  includes) and `FirmwareLib.why()` gives its function and line (build it with `-g`). Its serial output goes through `core_tx_put`/`core_printf` and Python takes it with
   `core_tx_take`. The chip file adds what the firmware reads and writes on the chip: PWM, encoders, ADC, GPIO.
   Python drives it through a few `xsim_*` functions. The top of `core.h` shows the pattern.
 - `robot.py`: the robot (its classes `...Robot` and `...Firmware`). It builds the library (`fwlib.make`), boots it (`fwlib.FirmwareLib`), and each millisecond

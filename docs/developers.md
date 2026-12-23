@@ -48,6 +48,11 @@ ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run
 When the folder is not the last build's, its firmware is made again in full. The other robots build theirs from a
 fixed folder.
 
+A crash of the firmware or a loop of its that never waits ends the run, exit code 1, and says where: `firmware fault: a
+bad pointer, in flood (maze.c:88), called from next_move (search.c:41), main (main.c:120)`. For a debugger, `gdb --args
+python3 -m ratasim ROBOT --headless ...`: every firmware is built with its symbols (in gdb, `set breakpoint pending on`,
+then `break FUNCTION`).
+
 A firmware of your own, with no robot here to fork, runs on the starter robot. Write it against a small HAL
 ([ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a button, a
 LED, printf, a millisecond tick), and implement that HAL once on your robot. The same C files then run in the
@@ -122,7 +127,10 @@ prints them as `--set` options ([ratasim/fit.py](../ratasim/fit.py)).
 those values, each with N seeds of its noise, in parallel. It writes their results to `OUT_DIR/sweep.csv` (time to
 the goal, touches, whether its firmware stopped), to see how far a run is from failing
 ([ratasim/sweep.py](../ratasim/sweep.py)). For example, the starter's example firmware reaches the goal of `stairs`
-with its battery at 7.4 V but not at 6 V: its duties are open-loop.
+in 19 s with its battery at 7.4 V, in 51 s at 6 V, and not in two minutes at 4.5 V: its duties are open-loop
+(`ratasim sweep out starter --vary BATTERY_V=4.5,6,7.4 --maze stairs`).
+Both run from any folder, with your own mazes and firmware (`ratasim matrix out --robots starter --mazes mine.txt
+--args='--fw firmware'`).
 
 ## The window and its HUD
 
@@ -136,9 +144,10 @@ to move it, the wheel to zoom, `f` to follow the robot. Its videos (`--record`) 
 
 ## Tests and CI
 
-`tests/quick.py` checks in a second what needs no simulation: every robot's classes against `ratasim/contract.py`,
-every robot's declaration (its package's `ROBOT`, `ratasim/registry.py`) and its CI job, every maze, the stopwatch,
-`--json` and the firmware builds.
+`tests/quick.py` checks in seconds what needs no robot's own firmware: every robot's classes against
+`ratasim/contract.py`, every robot's declaration (its package's `ROBOT`, `ratasim/registry.py`) and its CI job, every
+maze, the stopwatch, `--json`, `--set`, the firmware builds, and the tools (bench, fit, matrix, sweep) and a firmware's
+crash on the starter robot.
 
 `tests/robots.py` puts each robot in the OSHWDEM 2026 maze and checks what it prints. CI runs the short check, one job
 per robot:

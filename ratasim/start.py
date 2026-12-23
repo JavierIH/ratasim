@@ -118,4 +118,5 @@ def actions(robot, steps, say=print):
 
 def play(robot, steps, run, say=print):
     for ms in actions(robot, steps, say):
-        run(ms)
+        if run(ms) is False:        # its firmware stopped (or it was quit): nothing more to press
+            return

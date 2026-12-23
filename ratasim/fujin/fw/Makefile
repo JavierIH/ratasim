@@ -21,7 +21,7 @@ APP := $(FW)/src/main.cpp $(wildcard $(FW)/src/fsm/*.cpp $(FW)/src/fsm/states/*.
          $(FW)/src/utils/*.cpp $(FW)/src/services/*.cpp)
 OURS := fchip.cpp fbsp.cpp fconsole.cpp fprobe.cpp
 OBJS := $(patsubst $(FW)/src/%.cpp,$(OBJ)/app/%.o,$(APP)) $(patsubst %.cpp,$(OBJ)/%.o,$(OURS))
-HEADERS := $(wildcard $(FW)/inc/*/*.hpp) fsim.h Makefile ../../chip/core.h
+HEADERS := $(wildcard $(FW)/inc/*/*.hpp) fsim.h Makefile $(wildcard ../../chip/*.h)
 
 .PHONY: all clean
 all: $(LIB)

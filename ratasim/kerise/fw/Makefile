@@ -21,7 +21,7 @@ FW_FILES := $(wildcard $(FW)/*.h $(FW)/*.cpp $(FW)/MazeSolver/*.h $(FW)/MazeSolv
 GOAL_LIST := {$(shell echo '$(GOAL)' | sed -E 's/([0-9]+),([0-9]+)/IndexVec(\1,\2)/g; s/ +/,/g')}
 APP  := main MazeSolver/Agent MazeSolver/Maze MazeSolver/mazeData MazeSolver/Operation MazeSolver/ShortestPath
 OBJS := $(APP:%=$(OBJ)/app/%.o) $(OBJ)/kchip.o
-OURS := mbed.h rtos.h Makefile ../../chip/core.h
+OURS := mbed.h rtos.h Makefile $(wildcard ../../chip/*.h)
 
 .PHONY: all clean FORCE
 all: $(LIB)

@@ -95,7 +95,14 @@ class Runner:
         return fast
 
     def halted(self):
-        return self.HALTED
+        """What stopped its firmware: a reset, a crash or a loop that never waits (and where: FirmwareLib.why), or
+        the end of its main()."""
+        fw = self.r.fw
+        state = getattr(fw, 'state', None)
+        why = fw.why() if hasattr(fw, 'why') else ''
+        if why:
+            return f'firmware {"hung" if state == 4 else "fault"}: {why}'
+        return 'firmware reset' if state == 1 else self.HALTED + (': its main() ended' if state == 2 else '')
 
     # ---- what it says, and its firmware --------------------------------------------------------------------------
     def now(self):
@@ -114,22 +121,32 @@ class Runner:
     def output(self, out):
         """What its firmware printed: to its log, its console's port, echoed and heard() line by line (whole lines:
         its output comes in pieces)."""
-        if self.log:
-            if self.LOG_LINES:
-                for line in out.splitlines():
-                    self.log.write(f'[{self.now():8.3f}] {line}\n')
-            else:
-                self.log.write(out)
+        if self.log and not self.LOG_LINES:
+            self.log.write(out)
         if self.console:
             self.console.write(out)
         *lines, self.partial = (self.partial + out).split('\n')
         for line in lines:
-            line = line.rstrip('\r')
-            if self.echo:
-                self.echo_line(line)
-            if self.rec and hasattr(self.rec, 'heard'):
-                self.rec.heard(line)
-            self.heard(line)
+            self.one_line(line.rstrip('\r'))
+
+    def rest(self):
+        """The last it printed, a line with no end too."""
+        out = self.r.fw.received()
+        if out:
+            self.output(out)
+        if self.partial:
+            self.one_line(self.partial)
+            self.partial = ''
+
+    def one_line(self, line):
+        """A whole line it printed."""
+        if self.log and self.LOG_LINES:
+            self.log.write(f'[{self.now():8.3f}] {line}\n')
+        if self.echo:
+            self.echo_line(line)
+        if self.rec and hasattr(self.rec, 'heard'):
+            self.rec.heard(line)
+        self.heard(line)
 
     def echo_line(self, line):
         print(f'{self.ECHO}{line}')
@@ -138,6 +155,8 @@ class Runner:
     def run(self, ms, fast=False):
         """ms of its run: False if its firmware stopped, a hook stopped it, or :quit."""
         r = self.r
+        if self.stopped:
+            return False
         end = r.fw.time_ms() + ms
         while r.fw.time_ms() < end:
             if self.console and self.console.live:
@@ -145,8 +164,9 @@ class Runner:
                 if self.quit:
                     return False
             if r.step():
+                self.rest()                 # what it printed before it stopped
                 self.stopped = self.halted()
-                print(self.stopped)
+                print(f'{self.stamp()} {self.stopped}')
                 return False
             self.clock.update(r.fw.time_ms(), r.pose())
             out = r.fw.received()
@@ -178,7 +198,9 @@ class Runner:
         return True
 
     def end(self, extra=''):
-        """Its end line (tests/robots.py, matrix and reference read it), and all closed."""
+        """Its end line (tests/robots.py, matrix and reference read it), and all closed. Exits 1 if it did not do what
+        --expect asks, or its firmware crashed or hung."""
+        self.rest()
         print(f'end: {self.now():.1f} s simulated in {time.monotonic() - self.t0:.0f} s, '
               f'pose {[round(v) for v in self.r.pose()]}{extra}')
         if getattr(self.a, 'json', None):
@@ -193,6 +215,7 @@ class Runner:
         failed = self.unmet()
         if failed:
             print(f'expected: {failed}')
+        if failed or (self.stopped and self.stopped.startswith(('firmware fault', 'firmware hung'))):
             sys.exit(1)
 
     def unmet(self):
@@ -221,8 +244,8 @@ def unmet(expect, clock, touches, stopped):
 
 
 def result(title, a, simulated_s, wall_s, clock, touches, pose, stopped):
-    from . import overrides
     """A run as data (--json): times in seconds, poses as (x mm, y mm, heading deg); touches (ms, geom, pose)."""
+    from . import overrides
     return {
         'robot': title,
         'maze': getattr(a, 'maze', None),

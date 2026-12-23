@@ -15,6 +15,10 @@ are in [simulator.md](simulator.md).
   (SysTick, its control loop) and then lets `main()` run until it waits again. Every robot's chip shares this core
   (`ratasim/chip/core.h`). Fujin and Futura use its other time model: their calls cost nanoseconds on their chip's
   own clock, and they yield wherever that clock passes the simulator's.
+- **A firmware that breaks ends the run, not the simulator** (`ratasim/chip/guard.h`): a bad pointer, a stack run
+  over, or a loop that computes for 10 s without waiting. The run says which, in what function and line, and exits 1.
+  The PC is stricter than a microcontroller in some of these: reading address 0 or dividing by zero goes unnoticed on
+  many chips, and faults here. The other way round, each firmware has at least 512 KiB of stack here, far more than on its chip.
 - **The physics is MuJoCo.** Steps are 0.5 ms (two per firmware millisecond), with the `implicitfast` integrator,
   elliptic friction cones, `impratio` 10 and 4 no-slip iterations. The maze is boxes: walls 12 mm thick and 50 mm
   high, 180 mm cells, a black floor. The robot is its makers' CAD where it exists (STEP, STL or KiCad), and its

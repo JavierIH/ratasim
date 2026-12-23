@@ -29,9 +29,6 @@ class FRun(Runner):
         self.display, self.buzzer = None, False
         self.lines = 0
 
-    def halted(self):
-        return f'firmware {"reset" if self.r.fw.state == 1 else "halted"}'
-
     def output(self, out):
         self.lines += out.count('\n')
         super().output(out)

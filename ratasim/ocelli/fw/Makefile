@@ -27,7 +27,7 @@ $(OBJ)/%.o: $(CORE)/Src/%.c $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CC) $(CFLAGS) -include osim.h -c -o $@ $<
 
-$(OBJ)/ochip.o: ochip.c ../../chip/core.h $(HEADERS)
+$(OBJ)/ochip.o: ochip.c $(wildcard ../../chip/*.h) $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CC) $(CFLAGS) -c -o $@ $<
 

@@ -18,12 +18,13 @@
 #define CORE_TX_BYTES (1 << 18)
 #include "core.h"     // its console's buffer (its threads are its own: below)
 #include "mbed.h"
+#include "guard.h"
 
 int kerise_main();      // its main() (main.cpp, built with main renamed)
 
 #define STACK_BYTES (512 * 1024)
 #define MAX_SWITCHES_AT_ONCE 2000000    // a thread that never waits: the chip would hang (a fault for the simulator)
-enum { KSIM_RUNNING = 0, KSIM_FAULT = 3 };
+enum { KSIM_RUNNING = 0, KSIM_FAULT = 3, KSIM_HUNG = 4 };
 
 namespace ksim {
 
@@ -223,7 +224,7 @@ Thread::~Thread() { terminate(); }
 
 osStatus Thread::start(std::function<void()> fn) {
     if (_task->st != Task::DEAD) return osErrorParameter;
-    if (!_task->stack) _task->stack = (char *)malloc(STACK_BYTES);
+    if (!_task->stack) _task->stack = guard_stack(STACK_BYTES);
     _task->fn = fn;
     _task->signals = 0;
     getcontext(&_task->ctx);
@@ -496,6 +497,7 @@ static Thread *main_thread;
 
 extern "C" {
 int ksim_boot(void) {
+    guard_install();
     main_thread = new Thread(osPriorityNormal);
     main_thread->start(std::function<void()>([]() { kerise_main(); }));
     return 1;
@@ -513,11 +515,15 @@ uint8_t ksim_run_until(uint64_t t_ns) {
             if (now_ns != at) at = now_ns, switches = 0;
             if (++switches > MAX_SWITCHES_AT_ONCE) {
                 fprintf(stderr, "kerise: its threads run without waiting at %.3f s\n", now_ns * 1e-9);
-                return state = KSIM_FAULT;
+                return state = KSIM_HUNG;
             }
             current = t;
+            guard_entries++;
+            guard_back = &sched_ctx;
             swapcontext(&sched_ctx, &t->ctx);
+            guard_back = nullptr;
             current = nullptr;
+            if (guard_why()) return state = (uint8_t)guard_why();
             continue;
         }
         uint64_t next = next_event();

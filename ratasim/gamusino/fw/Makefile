@@ -25,7 +25,7 @@ $(GEN)/lsm6dsr_reg.o: $(LSM6DSR_DIR)/lsm6dsr_reg.c
 	@mkdir -p $(GEN)
 	@$(CC) $(CFLAGS) -c -o $@ $<
 
-$(LIB): $(GEN)/sketch.cpp $(GEN)/lsm6dsr_reg.o $(LSM6DSR_DIR)/LSM6DSRSensor.cpp gchip.cpp ../../chip/core.h $(wildcard arduino/*.h)
+$(LIB): $(GEN)/sketch.cpp $(GEN)/lsm6dsr_reg.o $(LSM6DSR_DIR)/LSM6DSRSensor.cpp gchip.cpp $(wildcard ../../chip/*.h) $(wildcard arduino/*.h)
 	@$(CXX) $(CXXFLAGS) -shared -Wl,-Bsymbolic -o $@ $(GEN)/sketch.cpp $(LSM6DSR_DIR)/LSM6DSRSensor.cpp gchip.cpp \
 	  $(GEN)/lsm6dsr_reg.o -lm
 

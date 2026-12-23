@@ -4,7 +4,7 @@
 
 #include <stdint.h>
 
-enum { SIM_RUNNING = 0, SIM_RESET = 1, SIM_HALTED = 2, SIM_FAULT = 3 };
+enum { SIM_RUNNING = 0, SIM_RESET = 1, SIM_HALTED = 2, SIM_FAULT = 3, SIM_HUNG = 4 };
 
 int sim_boot(void);                         // runs the boot until main() first waits
 uint8_t sim_step(void);                     // one millisecond: SysTick, then main() until it waits; the state

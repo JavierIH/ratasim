@@ -29,7 +29,7 @@ $(OBJ)/%.o: $(CORE)/Src/%.c $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CC) $(CFLAGS) -include ksim.h -c -o $@ $<
 
-$(OBJ)/kchip.o: kchip.c ../../chip/core.h $(HEADERS)
+$(OBJ)/kchip.o: kchip.c $(wildcard ../../chip/*.h) $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CC) $(CFLAGS) -c -o $@ $<
 

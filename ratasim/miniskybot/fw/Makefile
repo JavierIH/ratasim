@@ -9,7 +9,7 @@ CXXFLAGS := -std=gnu++17 -O2 -g -fPIC -Wall -Wno-unused-parameter -U_FORTIFY_SOU
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): miniskybot/miniskybot.ino mchip.cpp ../../chip/core.h $(wildcard arduino/*.h) Makefile
+$(LIB): miniskybot/miniskybot.ino mchip.cpp $(wildcard ../../chip/*.h) $(wildcard arduino/*.h) Makefile
 	@mkdir -p $(BUILD)
 	@$(CXX) $(CXXFLAGS) -shared -Wl,-Bsymbolic -o $@.tmp -x c++ miniskybot/miniskybot.ino -x none mchip.cpp -lm
 	@mv $@.tmp $@

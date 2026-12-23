@@ -23,9 +23,6 @@ class PRun(Runner):
     LOG_LINES = False
     ECHO = ''
 
-    def halted(self):
-        return f'firmware {"reset" if self.r.fw.state == 1 else "halted"}'
-
 
 def main(argv=None):
     p = parser('ratasim perenquen', __doc__)

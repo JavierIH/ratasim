@@ -17,7 +17,7 @@ CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I../../opencm3 -I../../chip -I$(SRC)/inc
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h ../../chip/core.h $(wildcard $(SRC)/include/*.h)
+$(LIB): $(APP) $(SIM) ../../opencm3/fakecm3.h $(wildcard ../../chip/*.h) $(wildcard $(SRC)/include/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) $(SIM) -lm $(addprefix -Wl$(comma)--wrap=,$(WRAPS))
 

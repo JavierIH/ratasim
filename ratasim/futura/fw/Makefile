@@ -33,7 +33,7 @@ $(BUILD)/controller-sample.o: $(SAMPLE) $(HEADERS) $(wildcard $(FUTURA_DIR)/user
 	@$(CC) $(CFLAGS) -include controller.h -DCONTROLLER_SAMPLE -c -o $@ $<
 
 OBJ := $(BUILD)/matrixDisplay.o $(BUILD)/controller-sample.o
-$(LIB): $(SRC) $(OBJ) fchip.c ../../chip/core.h $(HEADERS) $(wildcard $(FUTURA_DIR)/user_Libraries/inc/*.h)
+$(LIB): $(SRC) $(OBJ) fchip.c $(wildcard ../../chip/*.h) $(HEADERS) $(wildcard $(FUTURA_DIR)/user_Libraries/inc/*.h)
 	@mkdir -p $(BUILD)
 	@$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(SRC) $(OBJ) fchip.c
 

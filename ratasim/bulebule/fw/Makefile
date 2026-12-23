@@ -16,7 +16,7 @@ CFLAGS   := -std=gnu11 -O2 -g -fPIC -w -I. -Iinclude -I../../chip -I$(SRC) -DSTM
 .PHONY: all clean
 all: $(LIB)
 
-$(LIB): $(APP) $(SIM) fakef1.h ../../chip/core.h $(wildcard $(SRC)/*.h $(SRC)/mmlib/*.h)
+$(LIB): $(APP) $(SIM) fakef1.h $(wildcard ../../chip/*.h) $(wildcard $(SRC)/*.h $(SRC)/mmlib/*.h)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(APP) $(SIM) -lm $(addprefix -Wl$(comma)--wrap=,$(WRAPS))
 

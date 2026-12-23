@@ -564,8 +564,7 @@ uint8_t osim_run_until(uint64_t t_ns) {
   if (core_state != CORE_RUNNING) return core_state;
   core_until_ns = t_ns;
   recheck();
-  if (core_now_ns < core_until_ns) swapcontext(&core_sim_ctx, &core_fw_ctx);
-  return core_state;
+  return core_now_ns < core_until_ns ? core_go() : core_state;
 }
 uint64_t osim_time_ns(void) { return core_now_ns; }
 void osim_set_encoder(int side, double angle, double rad_per_ns) {

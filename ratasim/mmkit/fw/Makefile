@@ -29,7 +29,7 @@ $(OBJ)/%.o: $(GEN)/.copied $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CXX) $(CXXFLAGS) -include msim.h $(if $(filter mouse,$*),-DMSIM_NO_WHILE) -c -o $@ $(GEN)/$*.cpp
 
-$(OBJ)/mchip.o: mchip.cpp ../../chip/core.h $(HEADERS)
+$(OBJ)/mchip.o: mchip.cpp $(wildcard ../../chip/*.h) $(HEADERS)
 	@mkdir -p $(OBJ)
 	@$(CXX) $(CXXFLAGS) -c -o $@ $<
 

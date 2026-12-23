@@ -17,7 +17,8 @@
 // Time (the first model, most chips'): main() runs until it waits. A wait is a delay (core_wait_ms), or a loop that polls the clock or a flag:
 // each of those functions calls core_poll(), and every CORE_YIELD_CALLS polls main() gives back control (a loop
 // that polls must see time pass). Its computations take no simulated time. On a fault, a reset or the end of
-// main(), core_halt(why) parks it for good: core_state says why.
+// main(), core_halt(why) parks it for good: core_state says why. A crash of the firmware's (a bad pointer) or a loop
+// that never waits is one too (guard.h), with where it was.
 //
 // Its serial port: core_tx_put(c) (its UART's data register, or printf through core_printf) fills a buffer that
 // Python takes with core_tx_take (its xsim_uart_tx).
@@ -29,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ucontext.h>
+#include "guard.h"
 
 #ifndef CORE_YIELD_CALLS
 #define CORE_YIELD_CALLS 8
@@ -45,7 +47,7 @@
 #ifndef CORE_PRINTF_BYTES
 #define CORE_PRINTF_BYTES 512           // the longest line core_printf sends whole
 #endif
-enum { CORE_RUNNING = 0, CORE_RESET = 1, CORE_HALTED = 2, CORE_FAULT = 3 };
+enum { CORE_RUNNING = 0, CORE_RESET = 1, CORE_HALTED = 2, CORE_FAULT = 3, CORE_HUNG = 4 };
 
 #ifdef __cplusplus
 extern "C" int CORE_MAIN(void);
@@ -73,6 +75,7 @@ static inline void core_poll(void) {
 // Parks the firmware for good (a fault, a reset, the end of main()): the simulator sees core_state.
 __attribute__((noreturn)) static inline void core_halt(uint8_t why) {
   core_state = why;
+  if (guard_in_isr && !guard_back) guard_leave();       // in an interrupt on the simulator's stack: out of it
   for (;;) core_yield();
 }
 
@@ -87,11 +90,23 @@ static void core_entry(void) {
   core_halt(CORE_HALTED);
 }
 
+// Into the firmware until it waits again (or stops, or breaks); its state after.
+static inline uint8_t core_go(void) {
+  if (core_state >= CORE_FAULT) return core_state;      // its stack is not one to go on with
+  guard_entries++;
+  guard_back = &core_sim_ctx;
+  swapcontext(&core_sim_ctx, &core_fw_ctx);
+  guard_back = NULL;
+  if (guard_why()) core_state = (uint8_t)guard_why();
+  return core_state;
+}
+
 // entry (main(), or the chip's own: Arduino's setup() and loop()) made ready on its own stack, not yet run. 0 if
 // its stack could not be had.
 static inline int core_prepare(void (*entry)(void)) {
-  core_stack = (char *)malloc(CORE_STACK_BYTES);
+  core_stack = guard_stack(CORE_STACK_BYTES);
   if (!core_stack) return 0;
+  guard_install();
   getcontext(&core_fw_ctx);
   core_fw_ctx.uc_stack.ss_sp = core_stack;
   core_fw_ctx.uc_stack.ss_size = CORE_STACK_BYTES;
@@ -103,22 +118,20 @@ static inline int core_prepare(void (*entry)(void)) {
 // main() started on its own stack: it runs until it first waits. 0 if its stack could not be had.
 static inline int core_boot(void) {
   if (!core_prepare(core_entry)) return 0;
-  swapcontext(&core_sim_ctx, &core_fw_ctx);
+  core_go();
   return 1;
 }
 
 // An interrupt handler, as the chip calls it: main() does not yield inside it.
 static inline void core_isr(void (*handler)(void)) {
   core_in_isr = 1;
-  handler();
+  if (guard_back) handler();            // called from the firmware's own time (its stack)
+  else if (!guard_isr(handler) && guard_why()) core_state = (uint8_t)guard_why();
   core_in_isr = 0;
 }
 
 // main() resumed until it waits again; its state after.
-static inline uint8_t core_resume(void) {
-  swapcontext(&core_sim_ctx, &core_fw_ctx);
-  return core_state;
-}
+static inline uint8_t core_resume(void) { return core_go(); }
 
 // ---- time by the chip's own clock (the other model: a chip whose work takes time) ----
 // Its time in ns since it was switched on; what its calls cost on the chip moves it (the chip file's own advance(),
@@ -137,8 +150,7 @@ static inline void core_yield_if_due(void) {
 static inline uint8_t core_run_until(uint64_t t_ns) {
   if (core_state != CORE_RUNNING) return core_state;
   core_until_ns = t_ns;
-  if (core_now_ns < core_until_ns) swapcontext(&core_sim_ctx, &core_fw_ctx);
-  return core_state;
+  return core_now_ns < core_until_ns ? core_go() : core_state;
 }
 
 // ---- its serial port's output ----

@@ -52,7 +52,7 @@ $(GEN)/sfr.c: gen_sfr.py $(SRC)/p33EP512MC806.h
 	@mkdir -p $(GEN)
 	python3 gen_sfr.py $(SRC)/p33EP512MC806.h $(GEN)
 
-$(LIB): $(addprefix $(SRC)/,$(addsuffix .c,$(APP))) $(LIBSRC) $(SIM) include/pdspic.h include/libpic30.h ../../chip/core.h $(wildcard $(SRC)/*.h)
+$(LIB): $(addprefix $(SRC)/,$(addsuffix .c,$(APP))) $(LIBSRC) $(SIM) include/pdspic.h include/libpic30.h $(wildcard ../../chip/*.h) $(wildcard $(SRC)/*.h)
 	@$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $(addprefix $(SRC)/,$(addsuffix .c,$(APP))) $(LIBSRC) $(SIM) -lm
 
 clean:
