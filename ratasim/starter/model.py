@@ -4,7 +4,7 @@ between its wheels on the axle. To draw it from its 3D model instead, meshes in 
 import math
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml, tyre_pairs_xml
+from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia, tyre_pairs_xml
 from .. import config as C
 from . import config as S
 
@@ -70,41 +70,16 @@ def robot_xml():
     </body>'''
 
 
-def scene_xml(maze):
-    """The maze with the robot in its start cell."""
-    centre = maze.size * C.CELL_MM * MM / 2
-    return f'''<mujoco model="starter_maze">
-  <compiler angle="degree" inertiafromgeom="auto"/>
-  <option timestep="0.0005" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="4"/>
-  <visual>
-    <global offwidth="1920" offheight="1080" azimuth="90" elevation="-55"/>
-    <quality shadowsize="4096"/>
-    <headlight ambient="0.35 0.35 0.35" diffuse="0.5 0.5 0.5"/>
-  </visual>
-  <default>
-    <default class="wall"><geom type="box" group="{WALL_GROUP}" rgba="0.95 0.95 0.95 1" contype="1" conaffinity="2"/></default>
-    <default class="wall_top"><geom type="box" group="0" rgba="0.85 0.05 0.05 1" contype="0" conaffinity="0"/></default>
-    <default class="post"><geom type="box" group="{WALL_GROUP}" rgba="0.72 0.72 0.75 1" contype="1" conaffinity="2"/></default>
-    <default class="post_top"><geom type="box" group="0" rgba="0.45 0.02 0.02 1" contype="0" conaffinity="0"/></default>
+def defaults_xml():
+    """Its geoms' classes: drawn (nothing touches it), its collision box, its skids and its tyres."""
+    return f'''
     <default class="drawn"><geom group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>
     <default class="hull"><geom type="box" group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>
     <default class="skid"><geom type="box" group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>
-    <default class="tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" friction="{S.TIRE_FRICTION} 0.005 0.0001"/></default>
-  </default>
-  <asset>
-    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.25 0.27 0.3" rgb2="0.05 0.05 0.06" width="256" height="256"/>
-    <material name="floor" rgba="0.02 0.02 0.02 1" specular="0.1" shininess="0.1"/>
-  </asset>
-  <worldbody>
-    <light pos="{_f(centre, centre, 3)}" dir="0 0 -1" diffuse="0.7 0.7 0.7" castshadow="true"/>
-    <light pos="{_f(centre - 1, centre - 2, 2)}" dir="0.3 0.6 -0.7" diffuse="0.35 0.35 0.35" castshadow="false"/>
-    {maze_xml(maze)}
-    {robot_xml()}
-    {hand_xml()}
-  </worldbody>
-  {tyre_pairs_xml(S.TIRE_FRICTION, S.TYRE_CREEP)}
-  <actuator>
-    <motor name="motor_l" joint="wheel_l"/>
-    <motor name="motor_r" joint="wheel_r"/>
-  </actuator>
-</mujoco>'''
+    <default class="tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" condim="3" solref="0.004 1" friction="{S.TIRE_FRICTION} 0.005 0.0001"/></default>'''
+
+
+def scene_xml(maze):
+    """The maze with the robot in its start cell."""
+    return assemble_xml('starter_maze', maze, robot_xml() + hand_xml(), defaults_xml(), '',
+                        tyre_pairs_xml(S.TIRE_FRICTION, S.TYRE_CREEP))

@@ -13,7 +13,8 @@ from ..body import MazeBody
 from ..start import back_mm, cell_pose
 from . import config as C
 from .firmware import Firmware
-from .model import MM, WALL_GROUP, scene_xml
+from ..model import MM, WALL_GROUP
+from .model import scene_xml
 
 KV = {'l': C.FW['MOTOR_KV_L'], 'r': C.FW['MOTOR_KV_R']}    # PWM per mm/s
 KS = C.FW['MOTOR_KS_PWM']           # PWM lost to friction while moving

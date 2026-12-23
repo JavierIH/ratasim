@@ -3,7 +3,6 @@ added by name (ROBOTS: each its prefix), their drives without firmware (each rob
 model), and an mp4 writer."""
 import math
 import os
-import re
 import subprocess
 
 os.environ.setdefault('MUJOCO_GL', 'egl')
@@ -11,6 +10,7 @@ import mujoco   # noqa: E402
 import numpy as np   # noqa: E402
 from PIL import ImageFont   # noqa: E402
 
+from ..model import assemble_xml   # noqa: E402
 from ..ratatron import config as C, model as RM   # noqa: E402
 from ..ratatron.robot import TAU_S   # noqa: E402
 from ..zorobot import config as Z, model as ZM   # noqa: E402
@@ -62,6 +62,14 @@ ROBOTS = {
 }
 
 
+# The robots scene_xml adds, by name: their prefix and their model. Ratatron II, Ocelli and the MMkit: their models only
+# (not in ROBOTS until they have a speed profile for the races).
+OTHERS = {'gamusino': ('g_', GM), 'bulebule': ('b_', BM), 'nezumibot': ('n_', NM), 'perenquen': ('p_', PM),
+          'fujin': ('f_', FM), 'futura': ('u_', UM), 'ukmarsbot': ('k_', KM), 'miniskybot': ('m_', MM_),
+          'kerise': ('e_', EM), 'ratatron2': ('r2_', R2M), 'koguma': ('kg_', KGM), 'ocelli': ('oc_', OCM),
+          'mmkit': ('mk_', MKM)}
+
+
 def robot_names(text):
     """'a,b,c' (or 'all') as a list of ROBOTS' names; a ValueError naming the ones there are."""
     names = list(ROBOTS) if text.strip() == 'all' else [n.strip().lower() for n in text.split(',') if n.strip()]
@@ -82,122 +90,27 @@ def park(m, d, names):
         Bot(m, d, ROBOTS[n]['prefix']).place(-5.0 - i, -5.0, 0.0)
 
 
-def scene_xml(maze, with_maze=True, rat_mass=0.200, hull_solref=None, gamusino=False, bulebule=False, nezumibot=False,
-              perenquen=False, fujin=False, futura=False,
-              ukmarsbot=False, miniskybot=False, kerise=False, ratatron2=False, koguma=False, ocelli=False,
-              mmkit=False):
-    """Ratatron's scene (its maze, unless with_maze is False) with ZoroBot3 added (and Gamusino, prefixed g_): the
-    robots' hulls hit each other (and stiffer, bouncier with hull_solref, e.g. "0.002 0.3"). Ratatron II (r2_, its
-    model only: not in ROBOTS until it has a firmware or a speed profile for the races)."""
+def scene_xml(maze, with_maze=True, rat_mass=0.200, hull_solref=None, **added):
+    """Ratatron and ZoroBot3 (its names prefixed z_) in the maze (unless with_maze is False), and the robots added
+    (gamusino=True ...: OTHERS, each its prefix): the robots' hulls hit each other (and stiffer, bouncier with
+    hull_solref, e.g. "0.002 0.3")."""
+    if set(added) - set(OTHERS):
+        raise TypeError(f'no robot {", ".join(set(added) - set(OTHERS))}: there are {", ".join(OTHERS)}')
     C.MASS_KG = rat_mass
-    xml = RM.scene_xml(maze)
-    if not with_maze:
-        xml = re.sub(r'<light [^>]*/>', '', xml.replace(RM.maze_xml(maze), ''))
-    zs = ZM.scene_xml(maze)
-    zdefaults = ''.join(re.findall(r'<default class="z\w+">.*?</default>\n?', zs))
-    zmeshes = ''.join(re.findall(r'<mesh name="z_[^>]*/>', zs)).replace('file="', f'file="{Z.CAD_MESHES}/')
-    zrobot = re.sub(r'(name|joint)="(?!z_)', r'\1="z_', ZM.robot_xml())
+    others = [(prefix, model) for name, (prefix, model) in OTHERS.items() if added.get(name)]
+    robots = [('', RM), ('z_', ZM)] + others
     sr = f' solref="{hull_solref}"' if hull_solref else ''
-    xml = xml.replace('<default class="hull"><geom group="3" contype="2"', f'<default class="hull"><geom group="3" contype="6"{sr}')
-    zdefaults = zdefaults.replace('<default class="zhull"><geom group="3" contype="2" conaffinity="1"',
-                                  f'<default class="zhull"><geom group="3" contype="2" conaffinity="5"{sr}')
-    xml = re.sub(r'(</default>\s*<asset>)', lambda m: zdefaults + m.group(1), xml, count=1)
-    xml = xml.replace('</asset>', zmeshes + '</asset>', 1)
-    xml = xml.replace('</worldbody>', zrobot + '</worldbody>', 1)
-    xml = xml.replace('</actuator>', '<motor name="z_motor_l" joint="z_wheel_l"/>'
-                      '<motor name="z_motor_r" joint="z_wheel_r"/></actuator>')
-    if gamusino:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: GM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', GM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', GM.robot_xml(prefix='g_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="g_motor_l" joint="g_wheel_l"/>'
-                          '<motor name="g_motor_r" joint="g_wheel_r"/></actuator>')
-    if bulebule:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: BM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', BM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', BM.robot_xml(prefix='b_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="b_motor_l" joint="b_wheel_l"/>'
-                          '<motor name="b_motor_r" joint="b_wheel_r"/></actuator>'
-                          f'<equality>{BM.equality_xml("b_")}</equality>')
-    if nezumibot:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: NM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', NM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', NM.robot_xml(prefix='n_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="n_motor_l" joint="n_wheel_l"/>'
-                          '<motor name="n_motor_r" joint="n_wheel_r"/></actuator>', 1)
-    if perenquen:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: PM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', PM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', PM.robot_xml(prefix='p_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="p_motor_l" joint="p_wheel_l"/>'
-                          '<motor name="p_motor_r" joint="p_wheel_r"/></actuator>', 1)
-        if '<equality>' in xml:
-            xml = xml.replace('</equality>', PM.equality_xml('p_') + '</equality>', 1)
-        else:
-            xml = xml.replace('</actuator>', f'</actuator><equality>{PM.equality_xml("p_")}</equality>', 1)
-    if fujin:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: FM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', FM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', FM.robot_xml(prefix='f_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="f_motor_l" joint="f_wheel_l"/>'
-                          '<motor name="f_motor_r" joint="f_wheel_r"/></actuator>', 1)
-    if futura:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: UM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', UM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', UM.robot_xml(prefix='u_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="u_motor_l" joint="u_wheel_l"/>'
-                          '<motor name="u_motor_r" joint="u_wheel_r"/></actuator>', 1)
-    if ukmarsbot:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: KM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', KM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', KM.robot_xml(prefix='k_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="k_motor_l" joint="k_wheel_l"/>'
-                          '<motor name="k_motor_r" joint="k_wheel_r"/></actuator>', 1)
-    if miniskybot:
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: MM_.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', MM_.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', MM_.robot_xml(prefix='m_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="m_motor_l" joint="m_wheel_l"/>'
-                          '<motor name="m_motor_r" joint="m_wheel_r"/></actuator>', 1)
-    if kerise:      # KERISE v1
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: EM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', EM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', EM.robot_xml(prefix='e_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="e_motor_l" joint="e_wheel_l"/>'
-                          '<motor name="e_motor_r" joint="e_wheel_r"/></actuator>', 1)
-    if ratatron2:   # Ratatron II
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: R2M.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', R2M.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', R2M.robot_xml(prefix='r2_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="r2_motor_l" joint="r2_wheel_l"/>'
-                          '<motor name="r2_motor_r" joint="r2_wheel_r"/></actuator>', 1)
-        if '<equality>' in xml:
-            xml = xml.replace('</equality>', R2M.equality_xml('r2_') + '</equality>', 1)
-        else:
-            xml = xml.replace('</actuator>', f'</actuator><equality>{R2M.equality_xml("r2_")}</equality>', 1)
-    if koguma:      # KOGUMA-CHAN Mk3
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: KGM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', KGM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', KGM.robot_xml(prefix='kg_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="kg_motor_l" joint="kg_wheel_l"/>'
-                          '<motor name="kg_motor_r" joint="kg_wheel_r"/></actuator>', 1)
-    if ocelli:      # Ocelli: its two wheels a side turning as one
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: OCM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', OCM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', OCM.robot_xml(prefix='oc_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="oc_motor_l" joint="oc_wheel_l"/>'
-                          '<motor name="oc_motor_r" joint="oc_wheel_r"/></actuator>', 1)
-        if '<equality>' in xml:
-            xml = xml.replace('</equality>', OCM.equality_xml('oc_') + '</equality>', 1)
-        else:
-            xml = xml.replace('</actuator>', f'</actuator><equality>{OCM.equality_xml("oc_")}</equality>', 1)
-    if mmkit:       # the MMkit
-        xml = re.sub(r'(</default>\s*<asset>)', lambda m: MKM.defaults_xml() + m.group(1), xml, count=1)
-        xml = xml.replace('</asset>', MKM.assets_xml() + '</asset>', 1)
-        xml = xml.replace('</worldbody>', MKM.robot_xml(prefix='mk_') + '</worldbody>', 1)
-        xml = xml.replace('</actuator>', '<motor name="mk_motor_l" joint="mk_wheel_l"/>'
-                          '<motor name="mk_motor_r" joint="mk_wheel_r"/></actuator>', 1)
-    return xml
+    ratatron = RM.defaults_xml().replace('<default class="hull"><geom group="3" contype="2"',
+                                         f'<default class="hull"><geom group="3" contype="6"{sr}')
+    zorobot = ZM.defaults_xml().replace('<default class="zhull"><geom group="3" contype="2" conaffinity="1"',
+                                        f'<default class="zhull"><geom group="3" contype="2" conaffinity="5"{sr}')
+    equalities = ''.join(model.equality_xml(prefix) for prefix, model in others if hasattr(model, 'equality_xml'))
+    return assemble_xml('scene', maze if with_maze else None,
+                        RM.robot_xml() + ''.join(model.robot_xml(prefix=prefix) for prefix, model in robots[1:]),
+                        ratatron + zorobot + ''.join(model.defaults_xml() for _, model in others),
+                        ''.join(model.assets_xml() for _, model in robots),
+                        f'<equality>{equalities}</equality>' if equalities else '',
+                        prefixes=[prefix for prefix, _ in robots], fill_light=False)
 
 
 def compile(xml):

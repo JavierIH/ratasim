@@ -5,7 +5,7 @@ skids under its board's nose and tail."""
 import re
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia
+from ..model import MM, ROBOT_GROUP, _f, assemble_xml, inertia
 from . import cad
 from . import config as K
 
@@ -15,30 +15,6 @@ BATTERY = '0.08 0.25 0.85 1'          # its cells' blue shrink wrap, glossy (mat
 OUTLINE = ((37.0, 11.0, 20.0), (33.0, 20.0, 30.0), (25.0, 30.0, 40.0), (15.0, 40.0, 46.0), (6.0, 46.0, 48.0),
            (24.0, -11.0, 11.0),                                            # between its wheels' cut-outs
            (36.0, -17.0, -11.0), (30.0, -24.0, -17.0))                     # its tail, its corners rounded
-
-
-def maze_xml(maze):
-    """The classic maze: posts and walls as boxes (12 mm), a red top on each."""
-    cell, t, h, cap = K.CELL_MM * MM, K.WALL_MM * MM, K.WALL_H_MM * MM, 1.0 * MM
-    geoms = []
-
-    def block(name, cx, cy, sx, sy, kind):
-        geoms.append(f'<geom name="{name}" class="{kind}" pos="{_f(cx, cy, (h - cap) / 2)}" '
-                     f'size="{_f(sx / 2, sy / 2, (h - cap) / 2)}"/>')
-        geoms.append(f'<geom class="{kind}_top" pos="{_f(cx, cy, h - cap / 2)}" size="{_f(sx / 2, sy / 2, cap / 2)}"/>')
-    n = maze.size
-    for px in range(n + 1):
-        for py in range(n + 1):
-            block(f'post_{px}_{py}', px * cell, py * cell, t, t, 'post')
-    for x, y, kind in maze.segments():
-        if kind == 'h':
-            block(f'wall_h_{x}_{y}', (x + 0.5) * cell, y * cell, cell - t, t, 'wall')
-        else:
-            block(f'wall_v_{x}_{y}', x * cell, (y + 0.5) * cell, t, cell - t, 'wall')
-    side = n * cell
-    floor = (f'<geom name="floor" type="plane" pos="{_f(side / 2, side / 2, 0)}" size="{_f(side / 2 + 0.3, side / 2 + 0.3, 0.05)}" '
-             f'material="floor" condim="3" friction="0.05 0.001 0.0001"/>')
-    return floor + '\n'.join(geoms)
 
 
 def defaults_xml():
@@ -149,36 +125,5 @@ def robot_xml(start_xy=(0.5, 0.5), prefix='', cell_mm=K.CELL_MM):
 
 
 def scene_xml(maze):
-    centre = maze.size * K.CELL_MM * MM / 2
-    return f'''<mujoco model="kerise_maze">
-  <compiler angle="degree" inertiafromgeom="auto"/>
-  <option timestep="0.0005" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="4"/>
-  <visual>
-    <global offwidth="1920" offheight="1080" azimuth="90" elevation="-55"/>
-    <quality shadowsize="4096"/>
-    <headlight ambient="0.35 0.35 0.35" diffuse="0.5 0.5 0.5"/>
-  </visual>
-  <default>
-    <default class="wall"><geom type="box" group="{WALL_GROUP}" rgba="0.95 0.95 0.95 1" contype="1" conaffinity="2"/></default>
-    <default class="wall_top"><geom type="box" group="0" rgba="0.85 0.05 0.05 1" contype="0" conaffinity="0"/></default>
-    <default class="post"><geom type="box" group="{WALL_GROUP}" rgba="0.72 0.72 0.75 1" contype="1" conaffinity="2"/></default>
-    <default class="post_top"><geom type="box" group="0" rgba="0.45 0.02 0.02 1" contype="0" conaffinity="0"/></default>
-    {defaults_xml()}
-  </default>
-  <asset>
-    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.25 0.27 0.3" rgb2="0.05 0.05 0.06" width="256" height="256"/>
-    <material name="floor" rgba="0.02 0.02 0.02 1" specular="0.1" shininess="0.1"/>
-    {assets_xml()}
-  </asset>
-  <worldbody>
-    <light pos="{_f(centre, centre, 2)}" dir="0 0 -1" diffuse="0.7 0.7 0.7" castshadow="true"/>
-    <light pos="{_f(centre - 0.5, centre - 1, 1)}" dir="0.3 0.6 -0.7" diffuse="0.35 0.35 0.35" castshadow="false"/>
-    {maze_xml(maze)}
-    {robot_xml()}
-    {hand_xml()}
-  </worldbody>
-  <actuator>
-    <motor name="motor_l" joint="wheel_l"/>
-    <motor name="motor_r" joint="wheel_r"/>
-  </actuator>
-</mujoco>'''
+    """The maze with KERISE alone."""
+    return assemble_xml('kerise_maze', maze, robot_xml() + hand_xml(), defaults_xml(), assets_xml())

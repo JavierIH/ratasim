@@ -3,7 +3,7 @@ import json
 import os
 import struct
 
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml   # noqa: F401 (WALL_GROUP: its robot's users')
+from ..model import MM, ROBOT_GROUP, _f, assemble_xml
 from . import config as C
 
 # Visual meshes exported from mechanics/freecad/ratatron.fcstd (sim/export_cad.py), in the assembly frame:
@@ -67,43 +67,22 @@ def robot_xml():
     </body>'''
 
 
-def scene_xml(maze):
-    mesh_assets = ''.join(f'<mesh name="{p["mesh"]}" file="{p["mesh"]}.stl" scale="0.001 0.001 0.001" inertia="shell"/>'
-                          for p in PARTS if tuple(p['rgba']) != LED_RGBA) + led_meshes()
-    centre = maze.size * C.CELL_MM * MM / 2
-    return f'''<mujoco model="ratatron_maze">
-  <compiler meshdir="{C.ASSETS}" angle="degree" inertiafromgeom="auto"/>
-  <option timestep="0.0005" integrator="implicitfast" cone="elliptic" impratio="10" noslip_iterations="4"/>
-  <visual>
-    <global offwidth="1280" offheight="960" azimuth="90" elevation="-55"/>
-    <quality shadowsize="4096"/>
-    <headlight ambient="0.35 0.35 0.35" diffuse="0.5 0.5 0.5"/>
-  </visual>
-  <default>
-    <default class="wall"><geom type="box" group="{WALL_GROUP}" rgba="0.95 0.95 0.95 1" contype="1" conaffinity="2"/></default>
-    <default class="wall_top"><geom type="box" group="0" rgba="0.85 0.05 0.05 1" contype="0" conaffinity="0"/></default>
-    <default class="post"><geom type="box" group="{WALL_GROUP}" rgba="0.72 0.72 0.75 1" contype="1" conaffinity="2"/></default>
-    <default class="post_top"><geom type="box" group="0" rgba="0.45 0.02 0.02 1" contype="0" conaffinity="0"/></default>
+def defaults_xml():
+    return f'''
     <default class="visual"><geom type="mesh" group="{ROBOT_GROUP}" contype="0" conaffinity="0" mass="0"/></default>
     <default class="hull"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.1" mass="0" friction="0.3"/></default>
     <default class="skid"><geom group="3" contype="2" conaffinity="1" rgba="0 0 1 0.3" mass="0" friction="0.05 0.001 0.0001"/></default>
-    <default class="tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="0.6 0.005 0.0001" condim="3" solref="0.004 1"/></default>
-  </default>
-  <asset>
-    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.25 0.27 0.3" rgb2="0.05 0.05 0.06" width="256" height="256"/>
-    <material name="floor" rgba="0.02 0.02 0.02 1" specular="0.1" shininess="0.1"/>
-    <material name="led_off" rgba="0.3 0.04 0.04 1" specular="0.6" shininess="0.8"/>
+    <default class="tire"><geom group="3" contype="2" conaffinity="1" rgba="0 0 0 0.3" friction="0.6 0.005 0.0001" condim="3" solref="0.004 1"/></default>'''
+
+
+def assets_xml():
+    meshes = ''.join(f'<mesh name="{p["mesh"]}" file="{C.ASSETS}/{p["mesh"]}.stl" scale="0.001 0.001 0.001" inertia="shell"/>'
+                     for p in PARTS if tuple(p['rgba']) != LED_RGBA)
+    return f'''<material name="led_off" rgba="0.3 0.04 0.04 1" specular="0.6" shininess="0.8"/>
     <material name="led_on" rgba="1 0.12 0.06 1" emission="1" specular="0.6" shininess="0.8"/>
-    {mesh_assets}
-  </asset>
-  <worldbody>
-    <light pos="{_f(centre, centre, 3)}" dir="0 0 -1" diffuse="0.7 0.7 0.7" castshadow="true"/>
-    <camera name="top" pos="{_f(centre, centre, 4.2)}" xyaxes="1 0 0 0 1 0"/>
-    {maze_xml(maze)}
-    {robot_xml()}
-  </worldbody>
-  <actuator>
-    <motor name="motor_l" joint="wheel_l"/>
-    <motor name="motor_r" joint="wheel_r"/>
-  </actuator>
-</mujoco>'''
+    {meshes}{led_meshes()}'''
+
+
+def scene_xml(maze):
+    """The maze with Ratatron alone."""
+    return assemble_xml('ratatron_maze', maze, robot_xml(), defaults_xml(), assets_xml(), fill_light=False)
