@@ -212,12 +212,12 @@ def maze_path(name):
     (`japan2000`, `classic/japan2000`), that submodule downloaded the first time one of its mazes is asked for
     (`ratasim mazes` lists them all). Of the submodule only `classic/` is loaded: its half-size and training mazes are
     refused, by name or by file. Every maze is built from its text when the scene is made: no model of it is stored."""
-    if os.path.exists(name):
+    if os.path.isfile(name):
         if _inside(name, paths.MAZEFILES) and not _inside(name, paths.CLASSIC_MAZES):
             raise SystemExit(f'{name}: only the classic mazes of external/mazefiles are loaded (classic/)')
         try:
             Maze.load(name)
-        except (ValueError, UnicodeDecodeError, IsADirectoryError) as e:
+        except (ValueError, UnicodeDecodeError) as e:
             raise SystemExit(f'{name}: not a maze ({e}). A maze file is the text format of '
                              'github.com/micromouseonline/mazefiles: rows of posts (o) and walls (---, |), '
                              'its south-west cell the start; `ratasim mazes --show japan2000` draws one')

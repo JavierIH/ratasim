@@ -8,8 +8,8 @@ For comparing the simulator's changes on more than one maze (a change that helps
     ratasim matrix OUT_DIR --args='--start wall'    # these options added to every run (a change to try everywhere)
 
 Each run is one robot's command (its ROBOT's matrix, ratasim/registry.py, as its makers start it; ratasim ROBOT
---help) with --headless, --maze and --max-s, its log in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log; OUT_DIR/summary.csv,
-one row a run. The mazes default to MAZES: the OSHWDEM 2026 one, the test mazes of ratasim/mazes (a spiral: straights
+--help; its plain run if it declares none) with --headless, --maze and --max-s, its log and its result in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log and
+.json; OUT_DIR/summary.csv, one row a run. The mazes default to MAZES: the OSHWDEM 2026 one, the test mazes of ratasim/mazes (a spiral: straights
 and 90 deg turns between walls; stairs: a diagonal) and two classic competition ones (external/mazefiles: Portugal
 2025's final, All Japan 2025's expert final). (practice_E and practice_F are Ratatron's practice field: their goal,
 3,2, is not the centre.)
@@ -19,65 +19,68 @@ import csv
 import os
 import re
 import shlex
-import subprocess
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
 
-from . import paths, registry
+from . import many, registry
+from .maze import maze_path
 
 MAZES = ['oshwdem2026', 'spiral', 'stairs', 'Portugal-2025-Final', 'alljapan-046-2025-exp-fin']
+CELL_MM = 180
 
+
+def cell(x, y):
+    return f'({int(x // CELL_MM)},{int(y // CELL_MM)})'
 
 
 def parse(text):
-    """What a run's log tells: its stopwatch's runs (started, at the goal and when), its first wall touch, its end."""
+    """What the log of a run with no result yet (still running, or stopped) tells: its stopwatch's runs (started, at
+    the goal and when) and its wall touches."""
     goals = re.findall(r'stopwatch: run (\d+) at the goal \((\d+), (\d+)\) in ([\d.]+) s', text)
-    touch = re.search(r'\[\s*([\d.]+)\] the robot touches a wall at x=(-?\d+) y=(-?\d+) mm, heading (-?[\d.]+) deg '
-                      r'\((\S+)\)', text)      # Ratatron's runner
-    if touch:
-        touch = (None, touch[1], touch[2], touch[3], touch[5])
-    else:                                       # the others' (ratasim/recorder.py)
-        touch = re.search(r'\[\s*([\d.]+)\] touches (\S+) at \[(-?\d+), (-?\d+), (-?\d+)\]', text)
-        if touch:
-            touch = (None, touch[1], touch[3], touch[4], touch[2])
-    end = re.findall(r'^end: ([\d.]+) s simulated in (\d+) s, pose \[(-?\d+), (-?\d+), (-?\d+)\]', text, re.M)
-    cell = (lambda x, y: f'({int(x) // 180},{int(y) // 180})')
-    return {
-        'starts': len(re.findall(r'stopwatch: run \d+ started', text)),
-        'at_goal': len(goals),
-        'goal_s': ' '.join(t for *_, t in goals),
-        'first_touch': f'{touch[1]} s {cell(touch[2], touch[3])} {touch[4]}' if touch else '',
-        'end_s': end[-1][0] if end else '',
-        'end_cell': cell(*end[-1][2:4]) if end else '',
-        'halted': ' '.join(re.findall(r'## firmware (\w+)', text)),
-        'error': 'Traceback' if 'Traceback' in text else ('timeout' if '## TIMEOUT' in text else ''),
-    }
+    touches = re.findall(r'\[\s*([\d.]+)\] touches (\S+) at \[(-?\d+), (-?\d+), (-?\d+)\]', text)
+    touches += [(t, geom, x, y, h) for t, x, y, h, geom in re.findall(      # Ratatron's runner
+        r'\[\s*([\d.]+)\] the robot touches a wall at x=(-?\d+) y=(-?\d+) mm, heading (-?[\d.]+) deg \((\S+)\)', text)]
+    first = f'{touches[0][0]} s {cell(int(touches[0][2]), int(touches[0][3]))} {touches[0][1]}' if touches else ''
+    return {'starts': len(re.findall(r'stopwatch: run \d+ started', text)), 'at_goal': len(goals),
+            'goal_s': ' '.join(t for *_, t in goals), 'touches': len(touches), 'first_touch': first,
+            'end_s': '', 'end_cell': '', 'halted': '', 'error': ''}
 
 
-def run_one(out, robot, maze, name, args, max_s, seed, extra=()):
-    tag = f'{robot}__{maze}__{name}' + ('' if seed is None else f'__s{seed}')
-    log = os.path.join(out, tag + '.log')
-    cmd = [sys.executable, '-m', 'ratasim', robot, '--headless', '--maze', maze, '--max-s', str(max_s), *args, *extra]
-    if seed is not None:
-        cmd += ['--seed', str(seed)]
-    if registry.get(robot).flash:
-        cmd += ['--flash', os.path.join(out, tag + '.bin')]
-    t0 = time.monotonic()
-    with open(log, 'w') as f:
-        f.write('$ ratasim ' + ' '.join(cmd[3:]) + '\n')
-        f.flush()
-        try:
-            subprocess.run(cmd, cwd=paths.REPO, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                           env=dict(os.environ, MUJOCO_GL='egl'), timeout=max_s * 5 + 300)
-        except subprocess.TimeoutExpired:
-            f.write('\n## TIMEOUT\n')
-    row = {'robot': robot, 'maze': maze, 'run': name, 'seed': '' if seed is None else seed,
-           'wall_s': round(time.monotonic() - t0)}
-    row.update(parse(open(log, errors='replace').read()))
-    print(f"{robot:9} {maze:26} {name:24} {row['seed']!s:2} goal {row['goal_s'] or '-':18} "
-          f"touch {row['first_touch'] or '-':28} end {row['end_cell']} {row['halted']} {row['error']}", flush=True)
+def told(r):
+    """The same of a run's result (its --json), with where it ended and what it said if its firmware stopped."""
+    t = r['touches'][0] if r['touches'] else None
+    return {'starts': r['runs'], 'at_goal': len(r['at_goal']),
+            'goal_s': ' '.join(f"{g['time_s']:.3f}" for g in r['at_goal']), 'touches': len(r['touches']),
+            'first_touch': f"{t['at_s']:.2f} s {cell(*t['pose'][:2])} {t['geom']}" if t else '',
+            'end_s': r['simulated_s'], 'end_cell': cell(*r['end_pose'][:2]), 'halted': r['firmware_stopped'] or '',
+            'error': ''}
+
+
+def row_of(out, tag):
+    """A run's row: from its result, or from its log if it has none."""
+    r = many.result(out, tag)
+    if r:
+        return told(r)
+    with open(os.path.join(out, tag + '.log'), errors='replace') as f:
+        row = parse(f.read())
+    row['error'] = many.error(out, tag)
     return row
+
+
+def runs_of(robot):
+    """Its ROBOT's matrix, or its plain run for one that declares none."""
+    return registry.get(robot).matrix or [('run', [], 300, many.has_seed(robot))]
+
+
+def run_one(out, job, extra=()):
+    robot, maze, name, args, max_s, seed = job
+    tag = f'{robot}__{maze}__{name}' + ('' if seed is None else f'__s{seed}')
+    tag = tag.replace('/', '_')         # a maze's file
+    args = ['--maze', maze, *args, *extra] + ([] if seed is None else ['--seed', seed])
+    wall_s = many.run(out, tag, robot, args, max_s)
+    row = {'robot': robot, 'maze': maze, 'run': name, 'seed': '' if seed is None else seed, 'wall_s': wall_s}
+    row.update(row_of(out, tag))
+    return row, (f"{robot:9} {maze:26} {name:24} {row['seed']!s:2} goal {row['goal_s'] or '-':18} "
+                 f"touch {row['first_touch'] or '-':28} end {row['end_cell']} {row['halted']} {row['error']}")
 
 
 def table(rows):
@@ -125,22 +128,31 @@ def main():
             if n.endswith('.log'):
                 robot, maze, name, *seed = n[:-4].split('__')
                 rows.append({'robot': robot, 'maze': maze, 'run': name, 'seed': seed[0][1:] if seed else '',
-                             **parse(open(os.path.join(a.out, n), errors='replace').read())})
+                             **row_of(a.out, n[:-4])})
+        if not rows:
+            raise SystemExit(f'ratasim matrix: no runs in {a.out}')
         print(table(rows))
         return
     os.makedirs(a.out, exist_ok=True)
     seeds = [int(s) for s in a.seeds.split(',')] if a.seeds else [None]
-    for robot in a.robots.split(','):
+    robots = a.robots.split(',')
+    for robot in robots:
         if not registry.get(robot):
-            sys.exit(f'no robot {robot!r} (ratasim help: the robots)')
+            sys.exit(f'ratasim matrix: no robot {robot!r} (ratasim help: the robots)')
+    runs = {robot: runs_of(robot) for robot in robots}
     jobs = [(robot, maze, name, args, max_s, seed if seeded else None)
-            for robot in a.robots.split(',') for maze in a.mazes.split(',')
-            for name, args, max_s, seeded in registry.get(robot).matrix if wanted(name, a.runs)
+            for robot in robots for maze in a.mazes.split(',')
+            for name, args, max_s, seeded in runs[robot] if wanted(name, a.runs)
             for seed in (seeds if seeded else [None])]
     jobs = list(dict.fromkeys((j[0], j[1], j[2], tuple(j[3]), j[4], j[5]) for j in jobs))
     jobs.sort(key=lambda j: -j[4])      # the long ones first
-    with ThreadPoolExecutor(a.workers) as ex:
-        rows = list(ex.map(lambda j: run_one(a.out, *j, extra=shlex.split(a.args)), jobs))
+    if not jobs:
+        raise SystemExit(f'ratasim matrix: no runs {a.runs!r}: ' + '; '.join(
+            f'{robot} has {", ".join(m[0] for m in runs[robot])}' for robot in robots))
+    for maze in dict.fromkeys(j[1] for j in jobs):
+        maze_path(maze)                 # a name that is none is told now, not by every run
+    print(f'{len(jobs)} runs, {a.workers} at a time')
+    rows = many.each(lambda j: run_one(a.out, j, shlex.split(a.args)), jobs, a.workers)
     rows.sort(key=lambda r: (r['robot'], r['run'], r['maze'], str(r['seed'])))
     with open(summary, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

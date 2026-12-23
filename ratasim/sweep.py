@@ -6,61 +6,39 @@ result moves with each value, and how far it is from failing.
 
 Every combination of the --vary values, each with seeds 0 .. --seeds - 1 (a robot with no --seed: once), as
 `ratasim ROBOT --headless --set ... --json`. OUT_DIR gets each run's log and result, and sweep.csv: a row a run, its
-values, seed, its first run's time to the goal, touches, whether its firmware stopped. Printed at the end: each
-combination's runs at the goal, mean time and touches.
+values, seed, its times to the goal (each time it got there: its search, then its speed runs, with -- --run or as its
+robot has them), touches, whether its firmware stopped. Printed at the end: each combination's runs at the goal, the
+mean of their first times and of their best, and their touches.
 """
 import argparse
 import csv
 import itertools
-import json
 import os
-import subprocess
 import sys
-import time
-from concurrent.futures import ThreadPoolExecutor
 
-from . import paths, registry
-
-
-def has_seed(robot):
-    out = subprocess.run([sys.executable, '-m', 'ratasim', robot, '--help'], capture_output=True, text=True,
-                         cwd=paths.REPO, env=dict(os.environ, MUJOCO_GL='egl'))
-    return '--seed' in out.stdout
+from . import many, overrides, registry
+from .maze import maze_path
 
 
 def run_one(out, robot, maze, max_s, values, seed, extra):
     tag = '__'.join([robot] + [f'{k}={v}' for k, v in values] + ([f's{seed}'] if seed is not None else []))
     tag = tag.replace('/', '_')
-    log, result = os.path.join(out, tag + '.log'), os.path.join(out, tag + '.json')
-    cmd = [sys.executable, '-m', 'ratasim', robot, '--headless', '--maze', maze, '--max-s', str(max_s),
-           '--json', result, *extra]
+    args = ['--maze', maze, *extra]
     for k, v in values:
-        cmd += ['--set', f'{k}={v}']
+        args += ['--set', f'{k}={v}']
     if seed is not None:
-        cmd += ['--seed', str(seed)]
-    if registry.get(robot).flash:
-        cmd += ['--flash', os.path.join(out, tag + '.bin')]
-    t0 = time.monotonic()
-    with open(log, 'w') as f:
-        f.write('$ ratasim ' + ' '.join(cmd[3:]) + '\n')
-        f.flush()
-        try:
-            subprocess.run(cmd, cwd=paths.REPO, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                           env=dict(os.environ, MUJOCO_GL='egl'), timeout=max_s * 5 + 300)
-        except subprocess.TimeoutExpired:
-            f.write('\n## TIMEOUT\n')
+        args += ['--seed', seed]
+    wall_s = many.run(out, tag, robot, args, max_s)
     row = dict(values)
-    row.update(seed='' if seed is None else seed, wall_s=round(time.monotonic() - t0), goal_s='', touches='',
-               stopped='', error='')
-    try:
-        r = json.load(open(result))
-        row.update(goal_s=r['at_goal'][0]['time_s'] if r['at_goal'] else '', touches=len(r['touches']),
+    row.update(seed='' if seed is None else seed, wall_s=wall_s, goal_s='', touches='', stopped='', error='')
+    r = many.result(out, tag)
+    if r:
+        row.update(goal_s=' '.join(f"{g['time_s']:.3f}" for g in r['at_goal']), touches=len(r['touches']),
                    stopped=r['firmware_stopped'] or '')
-    except (OSError, ValueError, KeyError):
-        row['error'] = 'no result: see ' + os.path.basename(log)
-    print('  '.join(f'{k}={v}' for k, v in values) + f"  seed {row['seed']!s:2} goal {row['goal_s'] or '-':8} "
-          f"touches {row['touches']} {row['stopped']} {row['error']}", flush=True)
-    return row
+    else:
+        row['error'] = many.error(out, tag) or f'no result: see {tag}.log'
+    return row, ('  '.join(f'{k}={v}' for k, v in values) + f"  seed {row['seed']!s:2} goal {row['goal_s'] or '-':8} "
+                 f"touches {row['touches']} {row['stopped']} {row['error']}")
 
 
 def main(argv=None):
@@ -86,14 +64,15 @@ def main(argv=None):
         if '=' not in v:
             raise SystemExit(f'ratasim sweep: --vary {v}: not NAME=V1,V2,...')
         name, values = v.split('=', 1)
+        overrides.find(registry.get(a.robot).module, name)      # a name that is none is told now, not by every run
         axes.append([(name, x) for x in values.split(',') if x])
-    seeds = list(range(a.seeds)) if has_seed(a.robot) else [None]
+    maze_path(a.maze)
+    seeds = list(range(a.seeds)) if many.has_seed(a.robot) else [None]
     combos = list(itertools.product(*axes)) if axes else [()]
     os.makedirs(a.out, exist_ok=True)
     jobs = [(c, s) for c in combos for s in seeds]
     print(f'{len(jobs)} runs: {len(combos)} combination(s) x {len(seeds)} seed(s), {a.workers} at a time')
-    with ThreadPoolExecutor(a.workers) as ex:
-        rows = list(ex.map(lambda j: run_one(a.out, a.robot, a.maze, a.max_s, j[0], j[1], extra), jobs))
+    rows = many.each(lambda j: run_one(a.out, a.robot, a.maze, a.max_s, j[0], j[1], extra), jobs, a.workers)
     names = [n for n, _ in (combos[0] if combos else ())]
     path = os.path.join(a.out, 'sweep.csv')
     with open(path, 'w', newline='') as f:
@@ -103,10 +82,12 @@ def main(argv=None):
     print(f'\n{path}')
     for c in combos:
         mine = [r for r in rows if all(str(r[k]) == str(v) for k, v in c)]
-        goals = [float(r['goal_s']) for r in mine if r['goal_s'] != '']
+        times = [[float(t) for t in r['goal_s'].split()] for r in mine if r['goal_s']]
+        first, best = [t[0] for t in times], [min(t) for t in times]
         touches = [r['touches'] for r in mine if r['touches'] != '']
         print(('  '.join(f'{k}={v}' for k, v in c) or 'as it is') +
-              f':  at the goal {len(goals)}/{len(mine)}' + (f', {sum(goals) / len(goals):.2f} s' if goals else '') +
+              f':  at the goal {len(times)}/{len(mine)}' + (f', {sum(first) / len(first):.2f} s' if times else '') +
+              (f' (its best {sum(best) / len(best):.2f} s)' if best != first else '') +
               (f', touches {sum(touches) / len(touches):.1f}' if touches else ''))
     return 0
 
