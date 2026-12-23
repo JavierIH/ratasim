@@ -142,7 +142,7 @@ chart to look closer, and the map follows. Two or three files are drawn on the s
 before, over time or over distance, or your real robot's log beside the simulated one's
 ([ratasim/plot.py](../ratasim/plot.py)):
 
-![Fujin's slow run in the OSHWDEM 2026 maze: its way coloured by its speed, its speed and its turn rate](images/plot.png)
+![Fujin's slow run in the OSHWDEM 2026 maze: its way coloured by its speed, its speed, its turn rate and its left motor's duty](images/plot.png)
 
 ```sh
 ratasim starter --fw solver --headless --trace run.npz && ratasim plot run.npz --open

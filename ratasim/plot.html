@@ -85,7 +85,7 @@ const NAMES = {speed_mm_s: 'speed ahead, mm/s', distance_mm: 'distance, mm', hea
                'gyro.dps': 'turn rate, deg/s (+ left)', x_mm: 'x, mm (east)', y_mm: 'y, mm (north)'};
 const $ = id => document.getElementById(id);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const named = c => NAMES[c] || c.replace(/_/g, ' ');
+const named = c => NAMES[c] || c;
 const el = (tag, props = {}, ...children) => {
   const e = Object.assign(document.createElement(tag), props);
   e.append(...children);
@@ -487,7 +487,10 @@ function placed() { files.forEach(place), look(null); }
 $('title').textContent = document.title = DATA.title;
 if (!map) $('map-card').remove(), $('main').className = 'no-map';
 controls(), makeCharts(), placed();
-addEventListener('resize', draw);
+let width = $('charts').clientWidth;
+new ResizeObserver(() => {      // the window's, or a scroll bar's coming and going
+  if (width !== $('charts').clientWidth) width = $('charts').clientWidth, draw();
+}).observe($('main'));
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
 </script>
 </body>
