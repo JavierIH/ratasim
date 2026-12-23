@@ -21,6 +21,8 @@ WIDTH_MM = 72.0                 # ... its width ...
 CLEARANCE_MM, TOP_MM = 3.0, 38.15       # ... its underside and its top over the floor
 SKIDS_MM = {'front': (18.0, 31.0, 42.0), 'rear': (30.0, -27.5, -18.5)}  # what else it stands on, from its underside to
                                 # the floor: its width, from and to where along y
+SKID_GAP_MM = 0.2               # its pads this far over the floor with it level, so that it stands on its wheels and leans on
+                                # the pad its weight falls to. With both on the floor they carry its tyres' load
 MASS_KG = 0.128                 # with its battery and its wheels
 WHEEL_MASS_KG = 0.004           # each
 COM_MM = (0.33, 2.06, 4.52)     # its centre of mass (balance it on an edge)

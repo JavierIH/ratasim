@@ -48,7 +48,7 @@ def robot_xml():
     under = floor + S.CLEARANCE_MM
     r, w = S.WHEEL_RADIUS_MM * MM, S.WHEEL_WIDTH_MM / 2 * MM
     hull = _box((-half, -S.BACK_MM, under), (half, S.FRONT_MM, floor + S.TOP_MM))
-    skids = ''.join(f'<geom name="skid_{n}" class="skid" type="box" {_box((-x / 2, y0, floor), (x / 2, y1, under))}/>'
+    skids = ''.join(f'<geom name="skid_{n}" class="skid" type="box" {_box((-x / 2, y0, floor + S.SKID_GAP_MM), (x / 2, y1, under))}/>'
                     for n, (x, y0, y1) in S.SKIDS_MM.items())
     sites = ''.join(f'<site name="ir_{n}" pos="{_f(*(v * MM for v in xyz))}" size="0.0015" group="4" rgba="1 0 0 0.6"/>'
                     for n, (xyz, _) in S.IR_SENSORS.items())

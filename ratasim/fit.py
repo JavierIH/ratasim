@@ -125,8 +125,8 @@ class Fit:
         self.set(values)
         out = io.StringIO()
         u = self.duty
-        bench.drive(self.robot, self.module, self.config, (u, u) if self.test == 'step' else (-u, u), self.ms,
-                    self.air, out)
+        self.slipped = bench.drive(self.robot, self.module, self.config, (u, u) if self.test == 'step' else (-u, u),
+                                   self.ms, self.air, out)
         rows = list(csv.DictReader(io.StringIO(out.getvalue())))
         if self.column not in rows[0]:
             raise SystemExit(f'ratasim fit: the bench has no column {self.column} ({", ".join(rows[0])})')
@@ -176,6 +176,8 @@ def main(argv=None):
     best, after = nelder_mead(cost, x0, a.evals)
     print(f'{a.column}: rms {seen[0]:.4g} with its values, {after:.4g} with')
     print('  ' + ' '.join(f'--set {n}={v:.5g}' for n, v in zip(fit.params, np.exp(best))))
+    if bench.told(fit.slipped, a.ms):
+        print(f'  {bench.told(fit.slipped, a.ms)}')
     fit.robot.fw.close()
     return 0
 

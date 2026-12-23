@@ -93,7 +93,8 @@ parts, so there is no fork of ratasim to keep. Change it piece by piece, running
 
 **From the starter**, if your firmware runs, or can run, on `hal.h`. Put your measurements in its `config.py`: its
 wheels, track, chassis, mass, gears, encoders and the place and direction of each sensor. Its body, its drawing and
-its motors are made from them. A sensor more is a line there and a name in `fw/hal.h`. Your firmware goes in
+its motors are made from them. What it slides on (`SKIDS_MM`) goes a little over the floor (`SKID_GAP_MM`): its weight
+is on its wheels and one pad. A sensor more is a line there and a name in `fw/hal.h`. Your firmware goes in
 `fw/example/`, or anywhere else with `--fw`.
 
 **From the robot closest to yours**, by chip and SDK, to run your firmware as it is, with its registers and its SDK's
@@ -230,7 +231,8 @@ so a faithful simulation ends its turns where the real robot does. Some ways to 
   motors `ratasim/motor.py` models (a `MOTOR` in its `robot.py`): all here but Gamusino, the MMkit, Miniskybot and
   Ratatron. `ratasim fit yourbot step real.csv --column speed_mm_s --params
   MOTOR_R_OHM,GEAR_EFFICIENCY` runs the bench again and again to fit those values to the real robot's log of the same
-  test. It prints the best values as `--set` options. Check them in mazes before you write them into `config.py`.
+  test. It prints the best values as `--set` options. For the motors, a duty your tyres hold, or `--air`: slipping
+  wheels measure the tyres. Check them in mazes before you write them into `config.py`.
 - `--set NAME=VALUE`: try a value (`MOTOR_R_OHM`, `TIRE_FRICTION` ...) on a run or a bench without editing
   `config.py`. `--trace` and `ratasim trace run.npz run.csv`: its motors, wheels, gyro, IR and, where its robot class
   gives them (`signals()`), its firmware's inputs and outputs, every 10 ms, beside your robot's own log.

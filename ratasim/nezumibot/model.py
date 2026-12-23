@@ -54,7 +54,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
       </body>'''
     sites = ''.join(f'<site name="{p}ir_{n}" pos="{_f(*(v * MM for v in xyz))}" size="0.0015" group="4" rgba="1 0 0 0.6"/>'
                     for n, (xyz, _) in N.IR_SENSORS.items())
-    skids = ''.join(f'<geom name="{p}skid_{n.split("_")[-1]}" class="nskid" type="box" {_box(s["min"], s["max"])}/>'
+    skids = ''.join(f'<geom name="{p}skid_{n.split("_")[-1]}" class="nskid" type="box" {_box((*s["min"][:2], s["min"][2] + N.SKID_GAP_MM), s["max"])}/>'
                     for n, s in N.SKIDS.items())
     return f'''
     <body name="{p}robot" pos="{_f(start_xy[0] * C.CELL_MM * MM, start_xy[1] * C.CELL_MM * MM, -N.GROUND_Z_MM * MM)}">

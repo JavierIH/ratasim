@@ -162,7 +162,8 @@ set beside the same tests on the real robot ([ratasim/bench.py](../ratasim/bench
 REAL.csv --params MOTOR_R_OHM,GEAR_EFFICIENCY` fits unmeasured values to the real robot's log of the same test and
 prints them as `--set` options ([ratasim/fit.py](../ratasim/fit.py)). The log can be as your robot prints it: `--as
 speed_mm_s=vel*1000` says which of its columns is which and in what unit, and `--from 200` that the duty was set 200 ms
-after its first row.
+after its first row. Fit a motor with a duty its tyres hold, or with its wheels in the air (`--air`): once they slip, the
+robot's speed is their grip's, and both tools say so.
 
 `ratasim sweep OUT_DIR ROBOT --vary NAME=a,b,c [--vary ...] [--seeds N]` runs a robot with every combination of
 those values, each with N seeds of its noise, in parallel. It writes their results to `OUT_DIR/sweep.csv` (time to

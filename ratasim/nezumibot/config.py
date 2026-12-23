@@ -28,7 +28,9 @@ CONTACT_X_MM = PARAMS['tire_center_x_mm']
 AXLE_Z_MM = PARAMS['axle_z_mm']
 GROUND_Z_MM = PARAMS['ground_z_mm']             # -15
 HULL_BOX_MM = PARAMS['hull_box_mm']             # base, lid and rear cover
-SKIDS = PARAMS['skids']                         # two 3 mm foam pads on the floor, front and back
+SKIDS = PARAMS['skids']                         # two 3 mm foam pads down to the floor, front and back ...
+SKID_GAP_MM = 0.2                               # ... which give under its weight: it stands on its wheels and leans on
+                                                # one. Rigid and both on the floor, they carried 3/4 of it as it went
 # Its Sharp GP2Y0A51SK0F where Ratatron has them (its base is Ratatron's chassis): the centre of each front face and
 # its direction (deg from +x, counter-clockwise), 4 mm over the axle.
 IR_SENSORS = {n: (tuple(v['pos_mm']), v['dir_deg']) for n, v in PARAMS['ir_sensors'].items()}

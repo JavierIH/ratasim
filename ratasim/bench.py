@@ -75,7 +75,8 @@ def put_down(robot, cell):
 
 
 def drive(robot, module, config, duties, ms, air, out):
-    """Each motor at its duty for ms, then at 0 for ms / 2: a row each millisecond. The walls are let through: at half
+    """Each motor at its duty for ms, then at 0 for ms / 2: a row each millisecond. Returns how many of the ms driven
+    its tyres slipped (a wheel's speed over a tenth and 20 mm/s off the floor's under it). The walls are let through: at half
     its battery ZoroBot3 is at the far one, 2.6 m off, in 0.8 s, and the rest of its test would be its crash."""
     motor = module.MOTOR
     volts = getattr(config, 'MOTOR_DRIVER_V', None) or robot.battery_v
@@ -93,6 +94,8 @@ def drive(robot, module, config, duties, ms, air, out):
         held[2] += getattr(robot, 'LIFT_M', 0.08)
     out.write('t_ms,duty_l,duty_r,wheel_l_rad_s,wheel_r_rad_s,wheel_l_mm_s,wheel_r_mm_s,speed_mm_s,turn_dps,'
               'current_l_a,current_r_a,x_mm,y_mm,heading_deg\n')
+    wheels = [d.xpos[m.jnt_bodyid[m.joint(f'wheel_{side}').id]] for side in 'lr']
+    slipped, half = 0, math.dist(*wheels) / 2
     for t in range(int(ms * 1.5) + 1):
         duty = duties if t < ms else (0.0, 0.0)
         for _ in range(2):
@@ -108,8 +111,18 @@ def drive(robot, module, config, duties, ms, air, out):
         ahead = (-vx * math.sin(math.radians(h)) + vy * math.cos(math.radians(h))) / MM
         current = [(max(-1.0, min(1.0, u)) * volts - motor.ke * wi * motor.gear) / motor.r_ohm for u, wi in zip(duty, w)]
         turn = math.degrees(d.qvel[robot.free_dof + 5])
+        off = max(abs(wi * r - ahead * MM - side * half * math.radians(turn)) for wi, side in zip(w, (-1, 1))) / MM
+        slipped += t < ms and not air and off > max(20, 0.1 * max(abs(wi * r / MM) for wi in w))
         row = [t, *duty, *w, *(wi * r / MM for wi in w), ahead, turn, *current, x, y, h]
         out.write(','.join(f'{v:.6g}' for v in row) + '\n')
+    return slipped
+
+
+def told(slipped, ms):
+    """What a test on the floor says if its tyres slipped (drive's), or ''."""
+    return '' if slipped < 0.1 * ms else (
+        f'its tyres slipped {slipped} of the {ms} ms: past their grip its speed says how they hold, not how its motors '
+        'pull (a lower --duty, or --air)')
 
 
 READINGS = ('ir_counts', 'ir_signals', 'ir_light', 'ir', 'ir_mm', 'beam_mm')     # the first its robot class has
@@ -189,7 +202,9 @@ def main(argv=None):
             ir(robot, out)
         else:
             u = a.duty if a.duty is not None else (0.5 if a.test == 'step' else 0.3)
-            drive(robot, module, config, (u, u) if a.test == 'step' else (-u, u), a.ms, a.air, out)
+            slipped = drive(robot, module, config, (u, u) if a.test == 'step' else (-u, u), a.ms, a.air, out)
+            if told(slipped, a.ms):
+                print(f'ratasim bench: {told(slipped, a.ms)}', file=sys.stderr)
     finally:
         if a.out:
             out.close()
