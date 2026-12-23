@@ -174,7 +174,7 @@ class Hud:
                 d.ellipse((cx - r0, cy - r0, cx + r0, cy + r0), fill=tuple(int(255 * v) for v in col), outline=DIM)
         # RUN: its status, its stopwatch, the pace
         x0, y0, x1, _ = self.box_run
-        pace = f'x{self.speed:g}'
+        pace = self.speed if isinstance(self.speed, str) else f'x{self.speed:g}' if self.speed else 'free'
         pf, sf = font(16 * s, True), font(17 * s)
         room = x1 - 14 * s - pf.getlength(pace) - (x0 + 18 * s) - 12 * s
         status = self.status

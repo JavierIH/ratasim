@@ -181,7 +181,18 @@ Both run from any folder, with your own mazes and firmware (`ratasim matrix out 
 A run opens in a window with a HUD beside it, in the robot monitor's look (`ratasim/hud.py`): the robot (its name,
 maker, chip and LEDs), what it is doing and its stopwatch, the maze with its trail and its time, pose, cell and speed,
 and its firmware's console (the simulator's own lines in magenta). Drag to turn the camera, right-drag (or shift-drag)
-to move it, the wheel to zoom, `f` to follow the robot. Its videos (`--record`) carry the same HUD, at 1920x1080.
+to move it, the wheel to zoom. Its keys, to look closely at what your firmware does:
+
+| Key | |
+|---|---|
+| `space` | stops the run and goes on (the camera still turns) |
+| `.` | one millisecond more |
+| `+` `-` | its pace: from 0.02 times real time to as fast as it goes (`--record-speed`: the pace it starts at) |
+| `t` | stops it at its next touch of a wall |
+| `s` | its distance sensors' rays, up to what each one sees (`--rays`: from the start, and in its video) |
+| `f` | follows the robot |
+
+Its videos (`--record`) carry the same HUD, at 1920x1080.
 `--no-hud`: MuJoCo's own window and the videos as before (1280x720, the maze in a corner).
 
 ## Tests and CI

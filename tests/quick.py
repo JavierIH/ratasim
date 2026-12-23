@@ -576,6 +576,28 @@ def after():
     return out
 
 
+@check("the window's and the videos' rays (--rays): from its sensors to what they see (the starter)")
+def drawn_rays():
+    import mujoco
+    from ratasim.maze import Maze, maze_path
+    from ratasim.recorder import SensorRays
+    from ratasim.starter.robot import StarterRobot
+    robot = StarterRobot(Maze.load(maze_path('oshwdem2026')))
+    robot.put_down()
+    rays = SensorRays(robot)
+    got, out = rays.now(), []
+    if [meets for *_, meets in got] != [False, True, True, False]:      # a straight ahead, a wall on each side
+        out.append(f'meets a wall: {[meets for *_, meets in got]}')
+    if not all(abs(b[0] - x) < 1e-6 for (_, b, _), x in zip(got[1:3], (0.006, 0.174))):
+        out.append(f'its side rays end at {[b[0] for _, b, _ in got[1:3]]}')
+    scene = mujoco.MjvScene(robot.model, maxgeom=5)
+    rays.draw(scene, got)
+    if scene.ngeom != 5:                # six to draw, room for five
+        out.append(f'{scene.ngeom} drawn')
+    robot.fw.close()
+    return out
+
+
 @check('the HAL: its serial port both ways, its battery, its fan (the starter)')
 def hal():
     code = '''

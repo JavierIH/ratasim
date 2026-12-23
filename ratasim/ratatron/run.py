@@ -238,7 +238,7 @@ class Session:
         parts = []
         if a.record:
             parts.append(Recorder(r, a.record, 'Ratatron', speed=a.record_speed, led=self.leds, camera=a.camera,
-                                  hud=not a.no_hud))
+                                  hud=not a.no_hud, rays=a.rays))
         if a.trace:
             from ..trace import Tracer
             parts.append(Tracer(r, a.trace))
@@ -246,7 +246,7 @@ class Session:
             print('no screen (DISPLAY): running headless', flush=True)
         elif not a.headless:
             self.viewer = window(r, self.speed, not a.no_hud, 'Ratatron', self.leds, key_callback=self.key,
-                                 follow=a.follow)
+                                 follow=a.follow, rays=a.rays)
             parts.append(self.viewer)
         if not parts:
             return None
@@ -310,6 +310,7 @@ def make_parser():
     p.add_argument('--no-pty', action='store_true', help='no serial port for the monitor')
     p.add_argument('--poses', action='store_true', help='print the true pose at every firmware pose report')
     p.add_argument('--follow', action='store_true', help='the viewer camera follows the robot')
+    p.add_argument('--rays', action='store_true', help="its distance sensors' rays drawn (window and video)")
     p.add_argument('--no-hud', action='store_true', help='no HUD beside the run (window and video), as before it')
     p.add_argument('--record', metavar='MP4', help='record a video (ffmpeg); with the window, both at once')
     p.add_argument('--record-speed', type=float, default=1.0, help='video speed while the robot runs (x real time)')
