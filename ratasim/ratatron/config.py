@@ -3,7 +3,7 @@ import os
 import re
 
 from .. import paths
-from ..config import CAP_MM, CELL_MM, SLOT_D_MM, SLOT_W_MM, WALL_H_MM, WALL_MM   # noqa: F401 (the maze's)
+from ..config import CELL_MM, WALL_MM      # noqa: F401 (the maze's)
 
 RATATRON_DIR = os.environ.get('RATATRON_DIR', paths.RATATRON)     # its repository, or a fork of it
 FIRMWARE_SRC = os.path.join(RATATRON_DIR, 'firmware', 'src')

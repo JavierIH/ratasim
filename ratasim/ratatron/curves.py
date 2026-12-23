@@ -13,7 +13,6 @@ import math
 import os
 import re
 import shutil
-import sys
 import tempfile
 
 from .firmware import build
@@ -101,7 +100,7 @@ def main():
     cs = corners(m.group(1).rstrip('+'))
     if m.group(1).endswith('+'):        # the log cuts long routes: the rest by the maze's shortest path (unique paths)
         cs = corners_by_maze(r.maze, cs)
-    rows, i, phase, prev = [], 0, 'entry', None
+    rows, i, phase = [], 0, 'entry'
     entry = None
     while i < len(cs) and r.fw.time_ms() < 600000:
         r.step()

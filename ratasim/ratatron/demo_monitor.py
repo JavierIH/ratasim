@@ -5,10 +5,7 @@ commands are typed into the monitor's console: MODE 1, START (the search), then 
 
     ratasim demo demo.mp4      (needs pyte, pillow, ffmpeg)
 """
-import sys as _sys  # USAGE_GUARD
-if __name__ == "__main__" and (len(_sys.argv) < 1 or any(a in ("-h", "--help") for a in _sys.argv[1:])):
-    print(__doc__.strip())
-    raise SystemExit(0)
+import argparse
 import fcntl
 import os
 import pty
@@ -95,7 +92,9 @@ class Terminal:
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(paths.SIM_BUILD, 'demo_monitor.mp4')
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('out', nargs='?', default=os.path.join(paths.SIM_BUILD, 'demo_monitor.mp4'))
+    out = p.parse_args().out
     args = run.make_parser().parse_args(['--headless', '--erase-flash'])
     s = run.Session(args)
     run.open_port(s, args.port)

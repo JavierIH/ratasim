@@ -14,9 +14,7 @@ import argparse
 import math
 import os
 import random
-import re
 import shutil
-import sys
 import tempfile
 
 import numpy as np
@@ -24,14 +22,14 @@ import numpy as np
 from . import config as C
 from .firmware import build
 from ..maze import Maze
-from .robot import IR_FAR_MM, IR_PERIOD_MS, IR_SPREAD_DEG, Robot
+from .robot import IR_FAR_MM, IR_SPREAD_DEG, Robot
 
 RANGE_MM = 150.0        # GP2Y0A51SK0F: 2-15 cm
 
 
 def wall_segments(maze):
     """The faces of every wall and post (mm): rows of x0, y0, x1, y1."""
-    cell, t, sw, sd = C.CELL_MM, C.WALL_MM, C.SLOT_W_MM, C.SLOT_D_MM
+    cell, t = C.CELL_MM, C.WALL_MM
     boxes = []
     for px in range(maze.size + 1):
         for py in range(maze.size + 1):

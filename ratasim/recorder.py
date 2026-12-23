@@ -68,7 +68,7 @@ class Recorder:
             raise SystemExit(f'ratasim: ffmpeg could not make {self.path} (its error is above)')
 
     def maybe_frame(self, fast=False):
-        from PIL import Image, ImageDraw
+        from PIL import Image
         r = self.r
         t = r.fw.time_ms()
         if t < self.last_t:         # its clock went back: a reset

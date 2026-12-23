@@ -9,15 +9,10 @@ curves, for the readings within the sensors' range.
 
     ratasim real-ir LAYOUT run.csv ...     (LAYOUT: C, D, E, F of docs/mazes.md)
 """
-import sys as _sys  # USAGE_GUARD
-if __name__ == "__main__" and (len(_sys.argv) < 3 or any(a in ("-h", "--help") for a in _sys.argv[1:])):
-    print(__doc__.strip())
-    raise SystemExit(0)
+import argparse
 import math
-import os
 import re
 import statistics
-import sys
 
 import numpy as np
 
@@ -108,7 +103,11 @@ def analyse(layout, path):
 
 
 def main():
-    layout, files = sys.argv[1], sys.argv[2:]
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('layout', choices=sorted(LAYOUTS))
+    p.add_argument('runs', nargs='+')
+    args = p.parse_args()
+    layout, files = args.layout, args.runs
     acc = {n: ([], []) for n in C.IR_SENSORS}
     for f in files:
         res = analyse(layout, f)

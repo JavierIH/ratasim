@@ -10,7 +10,7 @@ import os
 
 import mujoco
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 from .. import paths
 from ..maze import Maze, maze_path

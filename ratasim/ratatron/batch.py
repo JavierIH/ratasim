@@ -14,8 +14,6 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from .. import paths
-
 
 def run_one(maze, out, races, max_s, maps=None, extra=()):
     name = os.path.splitext(os.path.basename(maze))[0]

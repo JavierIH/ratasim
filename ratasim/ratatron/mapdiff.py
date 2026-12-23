@@ -4,12 +4,7 @@ there (phantoms) and walls it believes open that are there (missed), each with t
 
     ratasim mapdiff maze.txt run.log
 """
-import sys as _sys  # USAGE_GUARD
-if __name__ == "__main__" and (len(_sys.argv) < 3 or any(a in ("-h", "--help") for a in _sys.argv[1:])):
-    print(__doc__.strip())
-    raise SystemExit(0)
-import os
-import sys
+import argparse
 
 from ..maze import E, N, S, W, Maze
 
@@ -27,11 +22,15 @@ def key(x, y, d):
 
 
 def main():
-    maze = Maze.load(sys.argv[1])
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('maze')
+    p.add_argument('log')
+    args = p.parse_args()
+    maze = Maze.load(args.maze)
     first_seen = {}             # wall -> (line number, pose, state) of the first '#' / open sighting
     state = {}
     rows = {}
-    for i, line in enumerate(open(sys.argv[2], errors='replace'), 1):
+    for i, line in enumerate(open(args.log, errors='replace'), 1):
         line = line.strip()
         if line.startswith('@C') and len(line) >= 9:
             x, y, h = int(line[2], 16), int(line[3], 16), line[4]
