@@ -178,6 +178,11 @@ def main():
     mazes = a.mazes.split(',')
     for maze in mazes:
         maze_path(maze)                 # a name that is none is told now, not by every run
+    for r in robots:                    # and a submodule that is not here
+        for f in a.fw.split(','):
+            message = paths.require(r.slug, ask=False, fw=firmware.find(r, f) if f not in ('', 'makers') else None)
+            if message:
+                raise SystemExit(f'ratasim matrix: {message}')
     jobs = list(dict.fromkeys(
         Job(r.slug, maze, name + label, (*args, *fw), max_s, seed, after and after + label)
         for r in robots for name, args, max_s, seeded, after in wanted(runs_of(r), a.runs)

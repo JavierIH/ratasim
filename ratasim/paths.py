@@ -27,7 +27,7 @@ NEEDS = {
     'batch': _RATATRON, 'curves': _RATATRON, 'failures': _RATATRON, 'mapdiff': _RATATRON,
     'demo': _RATATRON, 'ir-info': _RATATRON, 'real-ir': _RATATRON,
     'crash': _RATATRON + ['external/ZoroBot3'], 'loop': _RATATRON + ['external/ZoroBot3'],
-    'mazes': ['external/mazefiles'],
+    'mazefiles': ['external/mazefiles'],        # no command: a maze of its own (ratasim/maze.py)
     'drag-race': _ALL, 'maze-race': _ALL, 'minisumo': _ALL, 'portraits': _ALL,
 }
 
@@ -44,38 +44,70 @@ def empty(path):
     return not os.path.isdir(full) or not os.listdir(full)
 
 
-def require(command):
-    """Makes sure the submodules `command` needs are there. If one is empty, asks (y/N) to download it with
-    `git submodule update --init <it>`; without a terminal, or on no, returns the message to exit with. None if all
-    is well (or after downloading)."""
-    import subprocess
-    import sys
+def _inner(path):
+    """(the repository it is a submodule of, its path there): ('.', external/bulebule), and (external/bulebule,
+    src/mmlib) for one of a submodule's own."""
+    top = '/'.join(path.split('/')[:2])
+    return (top, path[len(top) + 1:]) if path != top else ('.', path)
+
+
+def download(empties):
+    """The git commands that download these submodules, one per repository they are submodules of (from this one's
+    folder), its own first: all of its own, if they are many."""
+    of = {}
+    for path in sorted(empties, key=lambda p: p.count('/')):
+        base, rel = _inner(path)
+        of.setdefault(base, []).append(rel)
+    if len(of.get('.', [])) > 5:
+        of['.'] = []                # all of them
+    return [' '.join(['git', *([] if base == '.' else ['-C', base]), 'submodule', 'update', '--init', *rels])
+            for base, rels in of.items()]
+
+
+def missing(command, fw=None):
+    """What `command` needs and is not here: (its submodules that are empty, a message about a folder of --fw (fw, or
+    as set) that lacks its own submodules or None)."""
     from . import firmware, registry
     robot = registry.get(command)
     instead = firmware.replaced(robot) if robot else {}         # another folder in a submodule's place: --fw
+    if fw:
+        instead[robot.dirs[firmware.variable(robot)]] = fw
+    out, theirs = [], {}
     for path in needs(command):
-        if not empty(path) or any(path == sub or path.startswith(sub + '/') for sub in instead):
-            continue
-        # a path inside a submodule is initialised from that submodule (bulebule/src/mmlib from bulebule)
-        top = '/'.join(path.split('/')[:2])
-        base, rel = (top, path[len(top) + 1:]) if path != top else ('.', path)
-        cmd = ['git', '-C', os.path.join(REPO, base), 'submodule', 'update', '--init', rel]
-        manual = 'git submodule update --init ' + path if base == '.' else \
-            'git -C %s submodule update --init %s' % (base, rel)
-        if base != '.' and empty(base):
-            continue                              # its parent comes first (earlier in the list)
-        if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            return '%s is empty. Download it with: %s' % (path, manual)
+        base, rel = _inner(path)
+        if base in instead:                     # its makers' own submodules, in that folder
+            if empty(os.path.join(instead[base], rel)):
+                theirs.setdefault(instead[base], []).append(rel)
+        elif path not in instead and empty(path):
+            out.append(path)
+    for folder, rels in theirs.items():
+        rels = ' '.join(rels)
+        return out, f'{folder} lacks its own submodules: git -C {folder} submodule update --init {rels}'
+    return out, None
+
+
+def require(command, ask=True, fw=None):
+    """Makes sure the submodules `command` needs are there. If one is empty, asks (y/N) to download it with
+    `git submodule update --init <it>`; without a terminal (or not ask), or on no, returns the message to exit with.
+    None if all is well (or after downloading). fw: its firmware's folder, if not as set."""
+    import subprocess
+    import sys
+    paths, theirs = missing(command, fw)
+    for path in paths:
+        base, rel = _inner(path)
+        message = f'{path} is empty. Download it with: ' + ' && '.join(download(paths[paths.index(path):]))
+        if not (ask and sys.stdin.isatty() and sys.stdout.isatty()):
+            return message
         try:
             answer = input('%s is empty. Download it now? [y/N] ' % path).strip().lower()
         except EOFError:
             answer = ''
         if answer not in ('y', 'yes'):
-            return '%s is empty. Download it with: %s' % (path, manual)
+            return message
         try:
-            ok = subprocess.run(cmd).returncode == 0
+            ok = subprocess.run(['git', '-C', os.path.join(REPO, base), 'submodule', 'update', '--init', rel])
         except OSError as e:
-            return 'could not run git (%s). Download it with: %s' % (e, manual)
-        if not ok or empty(path):
-            return 'git could not download %s. Try by hand: %s' % (path, manual)
-    return None
+            return f'could not run git ({e}). {message}'
+        if ok.returncode or empty(path):
+            return f'git could not download it. {message}'
+    return theirs

@@ -7,7 +7,9 @@ what it does: [robots.md](robots.md).
 
 ## Installing
 
-The submodules are the robots' own repositories (their firmware, PCBs and 3D models) and the mazes. Some robots fetch
+The submodules are the robots' own repositories (their firmware, PCBs and 3D models) and the mazes. Each command asks
+for the ones it needs; `git submodule update --init` downloads them all but Bulebule's own two, which `ratasim doctor`
+gives the command for (not `git clone --recursive`: one of Perenquén's has no address and stops it). Some robots fetch
 more the first time they run, kept in their build folders: Futura's files from its maker's site, Bulebule's and
 UKMARSBOT's parts from KiCad's 3D libraries (and Bulebule's PCB layout), Fujin's board, Miniskybot's SkyMega board,
 Gamusino's IMU driver.

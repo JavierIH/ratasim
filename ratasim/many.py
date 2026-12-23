@@ -16,8 +16,7 @@ def command(*args):
     this ratasim, installed or not, and no module of that folder's taken for one of Python's."""
     env = dict(os.environ, MUJOCO_GL='egl')
     env['PYTHONPATH'] = os.pathsep.join(filter(None, [paths.REPO, env.get('PYTHONPATH')]))
-    safe = ['-P'] if sys.version_info >= (3, 11) else []        # the current folder not on its path
-    return [sys.executable, *safe, '-m', 'ratasim', *map(str, args)], env
+    return [sys.executable, '-P', '-m', 'ratasim', *map(str, args)], env
 
 
 def has_seed(robot):

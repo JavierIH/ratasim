@@ -83,15 +83,19 @@ def main(argv=None):
         firmware.USED = firmware.folder(robot)
         if firmware.USED:
             print(f'its firmware: {firmware.describe(firmware.USED)}')
-    message = paths.require(args_command)
-    if message:
-        print('ratasim: ' + message, file=sys.stderr)
-        return 1
-    if '-h' in args or '--help' in args:
+    asked = '-h' in args or '--help' in args
+    if asked:
         from ratasim import modes
         block = modes.text(args_command)
         if block:
             print(block)
+    message = paths.require(args_command, ask=not asked)
+    if message and asked and robot:
+        print(f'its other options, once its firmware is here: {message}')
+        return 0
+    if message:
+        print('ratasim: ' + message, file=sys.stderr)
+        return 1
     if robot:
         from ratasim import overrides
         args, sets = overrides.split(args)
@@ -102,6 +106,12 @@ def main(argv=None):
         sys.stdout.flush()
     except BrokenPipeError:         # what read it has gone (| head)
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
+    except FileNotFoundError as e:
+        if not firmware.USED or not str(e.filename).startswith(os.path.join(firmware.USED, '')):
+            raise
+        print(f"ratasim: {firmware.USED} has no {os.path.relpath(e.filename, firmware.USED)}: is it a clone of its "
+              "makers' repository, the whole of it?", file=sys.stderr)
         return 1
     except KeyboardInterrupt:       # a tool's (a run ends by itself: ratasim/runner.py)
         print('\nratasim: stopped (Ctrl-C)', file=sys.stderr)

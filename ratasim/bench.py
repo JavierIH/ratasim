@@ -28,17 +28,24 @@ os.environ.setdefault('MUJOCO_GL', 'egl')
 
 import mujoco   # noqa: E402
 
-from . import contract, registry   # noqa: E402
+from . import contract, paths, registry   # noqa: E402
 from .ir import Hits   # noqa: E402
 from .maze import Maze   # noqa: E402
 from .model import MM, WALL_GROUP   # noqa: E402
 
 
+def known(slug):
+    """This robot, its submodules here."""
+    r = registry.get(slug)
+    message = paths.require(slug) if r else f'no robot {slug!r}'
+    if message:
+        raise SystemExit(f'ratasim: {message}')
+    return r
+
+
 def make(slug):
     """Its robot in an empty maze, and its robot module."""
-    r = registry.get(slug)
-    if not r:
-        raise SystemExit(f'ratasim bench: no robot {slug!r}')
+    r = known(slug)
     if importlib.util.find_spec(r.module + '.robot') is None:
         raise SystemExit(f'ratasim bench: {slug} has no robot.py: only its model is simulated')
     module = importlib.import_module(r.module + '.robot')
@@ -174,8 +181,7 @@ def main(argv=None):
     from . import overrides
     args, sets = overrides.split(sys.argv[1:] if argv is None else list(argv))
     a = p.parse_args(args)
-    if registry.get(a.robot):
-        overrides.apply(registry.get(a.robot).module, sets)
+    overrides.apply(known(a.robot).module, sets)
     robot, module, config = make(a.robot)
     out = open(a.out, 'w') if a.out else sys.stdout
     try:

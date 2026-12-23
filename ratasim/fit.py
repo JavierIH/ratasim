@@ -159,8 +159,7 @@ def main(argv=None):
     p.add_argument('--evals', type=int, default=60, help='bench runs, at most')
     args, sets = overrides.split(sys.argv[1:] if argv is None else list(argv))
     a = p.parse_args(args)
-    if registry.get(a.robot):
-        overrides.apply(registry.get(a.robot).module, sets)
+    overrides.apply(bench.known(a.robot).module, sets)
     t_real, v_real = column_of(a.log, a.column, a.equals, a.start_ms)
     duty = a.duty if a.duty is not None else (0.5 if a.test == 'step' else 0.3)
     fit = Fit(a.robot, a.test, a.column, duty, a.ms, a.air, a.params.split(','))

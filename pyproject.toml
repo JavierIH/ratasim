@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ratasim"
 version = "0.1.0"
 description = "Micromouse robots in MuJoCo, each driven by its own firmware"
-requires-python = ">=3.10"
+requires-python = ">=3.11"         # MuJoCo's
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 # MuJoCo pinned: its contacts and solver change between versions, and with them runs at the edge (docs/simulated-times.md

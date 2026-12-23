@@ -16,7 +16,7 @@ import itertools
 import os
 import sys
 
-from . import many, overrides, registry
+from . import many, overrides, paths, registry
 from .maze import maze_path
 
 
@@ -59,6 +59,9 @@ def main(argv=None):
     a = p.parse_args(args)
     if not registry.get(a.robot):
         raise SystemExit(f'ratasim sweep: no robot {a.robot!r}')
+    message = paths.require(a.robot)
+    if message:
+        raise SystemExit(f'ratasim sweep: {message}')
     axes = []
     for v in a.vary:
         if '=' not in v:

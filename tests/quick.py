@@ -668,6 +668,40 @@ for name in ("config", "model", "robot", "run"):
     return [errors[slug].strip().splitlines()[-1] for slug, p in procs.items() if p.returncode]
 
 
+@check('a submodule that is not here, or another folder in its place: said before anything runs')
+def submodules():
+    from ratasim import firmware, modes, paths, registry
+    out, was, here_ = [], paths.REPO, dict(os.environ)
+    with tempfile.TemporaryDirectory() as tmp:
+        fork = os.path.join(tmp, 'fork')
+        for d in ('external/ZoroBot3/source_code', 'fork/src/mmlib', 'fork/src/printf', 'fork/docs'):
+            os.makedirs(os.path.join(tmp, d))
+        try:
+            paths.REPO = tmp
+            for slug, wanted in (('starter', None), ('zorobot', None), ('kerise', 'update --init external/kerise-v1'),
+                                 ('bulebule', '--init external/bulebule && git -C external/bulebule submodule update '
+                                              '--init src/mmlib src/printf')):
+                got = paths.require(slug, ask=False)
+                if bool(got) != bool(wanted) or wanted and not got.endswith(wanted):
+                    out.append(f'{slug}: {got}')
+            got = paths.require('bulebule', ask=False, fw=fork)
+            if not got or not got.endswith(f'git -C {fork} submodule update --init src/mmlib src/printf'):
+                out.append(f'a fork without its submodules: {got}')
+            zorobot = registry.get('zorobot')
+            firmware.find(zorobot, os.path.join(tmp, 'external/ZoroBot3'))
+            try:
+                firmware.find(zorobot, os.path.join(tmp, 'external/ZoroBot3/source_code'))
+                out.append('a folder inside a clone taken as the clone')
+            except SystemExit as e:
+                if not str(e).endswith(f'--fw {tmp}/external/ZoroBot3?'):
+                    out.append(str(e))
+        finally:
+            paths.REPO = was
+    if dict(os.environ) != here_ or not modes.text('zorobot'):
+        out.append('the environment changed')
+    return out
+
+
 @check('firmware builds: another source folder or another Makefile, a full build')
 def builds():
     from ratasim.fwlib import make

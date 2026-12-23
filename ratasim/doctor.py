@@ -39,7 +39,8 @@ def egl():
 def checks():
     """(needed by all?, what, ok, how to get it)"""
     py = sys.version_info
-    yield True, f'Python {py.major}.{py.minor}', py >= (3, 10), 'Python 3.10 or later (CI runs 3.11)'
+    yield True, f'Python {py.major}.{py.minor}', py >= (3, 11), \
+        'Python 3.11 or later, MuJoCo\'s minimum (Ubuntu 22.04: sudo apt install python3.11-venv python3.11-tk)'
     mj = module('mujoco')
     yield True, f'MuJoCo ({mj})' if mj else 'MuJoCo', bool(mj), 'pip install -e .'
     yield True, 'make', bool(shutil.which('make')), 'sudo apt install build-essential'
@@ -62,7 +63,7 @@ def checks():
     wanted = sum(paths.NEEDS.values(), []) + sum((list(r.needs) for r in registry.robots().values()), [])
     empty = [p for p in sorted(set(wanted)) if paths.empty(p)]
     yield False, 'the submodules' + (f' ({len(empty)} not downloaded: {", ".join(empty)})' if empty else ''), \
-        not empty, 'each command asks for the ones it needs; all: git submodule update --init'
+        not empty, 'each command asks for the ones it needs; all: ' + ' && '.join(paths.download(empty))
     from .zorobot import config as Z
     yield False, "ZoroBot3's 3D model (without it: drawn with simple shapes, its run the same)", \
         os.path.exists(Z.CAD_STEP), f'its Onshape document, exported as one STEP file to {Z.CAD_STEP} (docs/developers.md: Installing)'

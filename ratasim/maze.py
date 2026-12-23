@@ -231,7 +231,7 @@ def maze_path(name):
             return names[key]
         if attempt or not paths.empty('external/mazefiles'):
             break
-        message = paths.require('mazes')            # not a bundled one and the submodule empty: offer to download it
+        message = paths.require('mazefiles')        # not a bundled one and the submodule empty: offer to download it
         if message:
             raise SystemExit(f'no maze {name!r} among the bundled ones; for the competition mazes, {message}')
     import difflib

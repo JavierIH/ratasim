@@ -95,8 +95,8 @@ what time: [simulated-times.md](docs/simulated-times.md).
 
 ## Getting started
 
-Linux (the firmware runs in a `ucontext` coroutine; on Windows, WSL2), Python 3.10+ (CI runs 3.11), a C compiler and
-`make`, `ffmpeg` for videos, Tk for the HUD's window, and the X and GL libraries MuJoCo and gmsh load even without a
+Linux (the firmware runs in a `ucontext` coroutine; on Windows, WSL2), Python 3.11 or later (MuJoCo's own minimum), a C compiler
+and `make`, `ffmpeg` for videos, Tk for the HUD's window, and the X and GL libraries MuJoCo and gmsh load even without a
 screen. Fujin's firmware is C++23: g++ 13 or clang++ 15 or later.
 
 ```sh
@@ -105,7 +105,7 @@ sudo apt install git python3-venv python3-tk build-essential ffmpeg \
 git clone https://github.com/JavierIH/ratasim
 cd ratasim
 git submodule update --init      # optional: each command asks for the ones it needs (all of them: ~500 MB)
-python3 -m venv .venv
+python3 -m venv .venv            # Ubuntu 22.04: sudo apt install python3.11-venv python3.11-tk; python3.11 -m venv .venv
 . .venv/bin/activate
 pip install -e .[cad]            # with gmsh, to make some robots' meshes from their 3D models
 ratasim doctor                   # what is still missing, and how to get it

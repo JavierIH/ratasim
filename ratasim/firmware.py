@@ -14,6 +14,8 @@ import os
 import subprocess
 import sys
 
+from . import paths
+
 USED = None     # this run's folder, if not its makers' (its --json result)
 
 
@@ -52,12 +54,25 @@ def find(robot, folder):
         raise SystemExit(f'ratasim {robot.slug}: it takes no --fw (docs/developers.md: Your own firmware)')
     path = os.path.abspath(os.path.expanduser(folder))
     if os.path.isdir(path):
+        alike(robot, path)
         return path
     own = examples(robot)
     if folder not in own:
         raise SystemExit(f'ratasim {robot.slug}: --fw {folder}: no such folder'
                          + (f' (nor one of its examples: {", ".join(own)})' if own else ''))
     return own[folder]
+
+
+def alike(robot, path):
+    """Stops with a message if a folder shares none of its makers' repository's own folders (one inside it, say)."""
+    def folders(d):
+        return {f for f in os.listdir(d) if f[0] != '.' and os.path.isdir(os.path.join(d, f))}
+    sub = robot.dirs[variable(robot)]
+    theirs = folders(os.path.join(paths.REPO, sub)) if sub and not paths.empty(sub) else set()
+    if theirs and not theirs & folders(path):
+        above = os.path.dirname(path)
+        raise SystemExit(f'ratasim {robot.slug}: --fw {path}: not laid out as its makers\' repository, with '
+                         f'{", ".join(sorted(theirs))}' + (f': --fw {above}?' if theirs & folders(above) else ''))
 
 
 def use(robot, folder):

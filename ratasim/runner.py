@@ -217,6 +217,8 @@ class Runner:
         """Its end line (tests/robots.py, matrix and reference read it), and all closed. Exits 1 if it did not do what
         --expect asks, or its firmware crashed or hung."""
         self.rest()
+        if self.now() >= self.a.max_s and not self.stopped:
+            print(f'{self.stamp()} its time is up (--max-s {self.a.max_s:g}: a longer run)')
         print(f'end: {self.now():.1f} s simulated in {time.monotonic() - self.t0:.0f} s, '
               f'pose {[round(v) for v in self.r.pose()]}{extra}')
         if getattr(self.a, 'json', None):
