@@ -27,7 +27,9 @@ Where robots come from, in this order:
     entry points        an installed package's ROBOT: in its pyproject.toml,
                         [project.entry-points."ratasim.robots"] mybot = "mybot" (the module with ROBOT)
     RATASIM_ROBOTS      folders of robots' packages, separated by ':' (RATASIM_ROBOTS=~/src/mybot: the package
-                        mybot in ~/src/mybot; its modules import ratasim's as `from ratasim.runner import Runner`)
+                        mybot in ~/src/mybot; its modules import ratasim's as `from ratasim.runner import Runner`).
+                        A command given such a folder in a robot's place (ratasim ~/src/mybot --run, ratasim matrix
+                        out --robots zorobot,~/src/mybot) puts it there itself: adopt()
 """
 import importlib
 import os
@@ -79,7 +81,7 @@ def _discover():
         folder = os.path.abspath(os.path.expanduser(folder))
         parent, slug = os.path.split(folder.rstrip('/'))
         if parent not in sys.path:
-            sys.path.insert(0, parent)
+            sys.path.append(parent)         # last: nothing else in it hides an installed module
         _load(slug, slug, folder, found)
     return dict(sorted(found.items(), key=lambda kv: (kv[1].order, kv[0])))
 
@@ -90,6 +92,38 @@ def robots():
     if _ROBOTS is None:
         _ROBOTS = _discover()
     return _ROBOTS
+
+
+def _is_robot(folder):
+    init = os.path.join(folder, '__init__.py')
+    return os.path.isfile(init) and '\nROBOT = ' in '\n' + open(init, encoding='utf-8').read()
+
+
+def adopt(args):
+    """args with its robots' folders (~/src/mybot; the command itself, or in a list: zorobot,~/src/mybot) as their
+    commands, each folder added to RATASIM_ROBOTS: for this process and the ones it starts."""
+    out, before = [], ''
+    for i, a in enumerate(args):
+        pieces = a.split(',')
+        for k, piece in enumerate(pieces):
+            path = os.path.abspath(os.path.expanduser(piece))
+            named = '/' in piece or piece == '.'
+            if before == '--fw' or not (named or i == 0 and piece and not get(piece)) or not _is_robot(path):
+                continue
+            slug = os.path.basename(path)
+            known = os.environ.get('RATASIM_ROBOTS', '').split(':')
+            if path not in [os.path.abspath(os.path.expanduser(f)) for f in known if f]:
+                os.environ['RATASIM_ROBOTS'] = ':'.join(filter(None, [path, *known]))
+                global _ROBOTS
+                _ROBOTS = None
+            robot = get(slug)
+            if not robot or os.path.dirname(os.path.abspath(sys.modules[robot.module].__file__)) != path:
+                raise SystemExit(f'ratasim: the robot in {path} cannot be used: ' + (
+                    f'{slug!r} is already another ({robot.module}); rename its folder' if robot else 'it did not load'))
+            pieces[k] = slug
+        out.append(','.join(pieces))
+        before = a
+    return out
 
 
 def get(slug):

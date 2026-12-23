@@ -1,7 +1,6 @@
-"""The starter robot simulated: NezumiBot's body (its MuJoCo model, N20 motors and encoders: ratasim/nezumibot) driven
-by a firmware on ratasim's minimal HAL (fw/hal.h, fw/hal_sim.c). Every millisecond: its encoders, distance sensors
-and gyro into the HAL, 1 ms of firmware (its tick handler, then main() until it waits), its motors' duty to torques,
-two physics steps of 0.5 ms."""
+"""The starter robot simulated: its body (model.py) from its numbers (config.py), driven by a firmware on ratasim's
+minimal HAL (fw/hal.h, fw/hal_sim.c). Every millisecond: its encoders, distance sensors and gyro into the HAL, 1 ms of
+firmware (its tick handler, then main() until it waits), its motors' duty to torques, two physics steps of 0.5 ms."""
 import ctypes as C
 import math
 import os
@@ -14,12 +13,16 @@ from ..body import MazeBody
 from ..fwlib import FirmwareLib, make
 from ..hand import Hand
 from ..model import MM, WALL_GROUP
-from ..nezumibot import model
-from ..nezumibot.robot import MOTOR     # its motors: NezumiBot's N20 (ratasim/motor.py)
+from ..motor import DCMotor
 from . import config as S
-from .config import N
+from . import model
 
 FW_DIR = os.path.join(S.HERE, 'fw')
+SENSORS = tuple(S.IR_SENSORS)
+
+# Its motors (ratasim/motor.py)
+MOTOR = DCMotor(ke=S.MOTOR_KE, r_ohm=S.MOTOR_R_OHM, gear=S.GEAR, efficiency=S.GEAR_EFFICIENCY,
+                friction_nm=S.MOTOR_FRICTION_NM)
 
 
 def build():
@@ -33,19 +36,25 @@ class StarterFirmware(FirmwareLib):
         lib = self.lib
         lib.ssim_step.restype = C.c_uint8
         lib.ssim_time_ms.restype = C.c_uint32
-        lib.ssim_set_inputs.argtypes = [C.c_int32, C.c_int32] + [C.c_int] * 4 + [C.c_float]
+        lib.ssim_set_inputs.argtypes = [C.c_int32, C.c_int32, C.c_float]
+        lib.ssim_set_ir.argtypes = [C.c_int, C.c_int]
         lib.ssim_set_button.argtypes = [C.c_int]
         lib.ssim_motor.argtypes = [C.c_int]
         lib.ssim_uart_tx.argtypes = [C.c_char_p, C.c_uint32]
         lib.ssim_uart_tx.restype = C.c_uint32
         self._buf = C.create_string_buffer(1 << 16)
         self.state = 0
+        if lib.ssim_ir_count() != len(SENSORS):
+            raise SystemExit(f'ratasim: hal.h has {lib.ssim_ir_count()} distance sensors (HAL_FL ... HAL_IR_COUNT) and '
+                             f'config.py {len(SENSORS)} (IR_SENSORS)')
         if not lib.ssim_boot():
             raise RuntimeError('ssim_boot failed')
 
     def step(self, enc, ir, gyro_dps):
         lib = self.lib
-        lib.ssim_set_inputs(*enc, *ir, gyro_dps)
+        lib.ssim_set_inputs(*enc, gyro_dps)
+        for i, mm in enumerate(ir):
+            lib.ssim_set_ir(i, mm)
         self.state = lib.ssim_step()
         return lib.ssim_motor(0) / S.DUTY_MAX, lib.ssim_motor(1) / S.DUTY_MAX
 
@@ -61,11 +70,11 @@ class StarterFirmware(FirmwareLib):
 
 
 class StarterRobot(MazeBody):
-    IR_SENSORS = N.IR_SENSORS
+    IR_SENSORS = S.IR_SENSORS
     IR_AXIS = 1
-    START_Z_M = -N.GROUND_Z_MM * MM + 0.0002
+    START_Z_M = S.WHEEL_RADIUS_MM * MM + 0.0002
 
-    def __init__(self, maze, seed=0, battery_v=N.BATTERY_V):
+    def __init__(self, maze, seed=0, battery_v=S.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
         self.data = mujoco.MjData(self.model)
@@ -79,11 +88,11 @@ class StarterRobot(MazeBody):
         self.wheel_qpos = {s: m.joint(f'wheel_{s}').qposadr[0] for s in 'lr'}
         self.wheel_dof = {s: m.joint(f'wheel_{s}').dofadr[0] for s in 'lr'}
         self.act = {s: m.actuator(f'motor_{s}').id for s in 'lr'}
-        self.sites = {n: m.site(f'ir_{n}').id for n in S.SENSORS}
+        self.sites = {n: m.site(f'ir_{n}').id for n in SENSORS}
         self.ray_group = np.zeros(6, np.uint8)
         self.ray_group[WALL_GROUP] = 1
         self.ray_geom = np.zeros(1, np.int32)
-        self.r = N.WHEEL_RADIUS_MM * MM
+        self.r = S.WHEEL_RADIUS_MM * MM
         self.battery_v = battery_v
         self.hand = Hand(self.model, self.data)
         self.lifted = None
@@ -117,7 +126,7 @@ class StarterRobot(MazeBody):
     def encoders(self):
         q = self.data.qpos
         mm = {s: (q[self.wheel_qpos[s]] - self.enc_zero[s]) * self.r / MM for s in 'lr'}
-        return tuple(math.floor(mm[s] * 1000.0 / N.MICROMETERS_PER_TICK) for s in 'lr')
+        return tuple(math.floor(mm[s] * 1000.0 / S.MICROMETERS_PER_TICK) for s in 'lr')
 
     def gyro_dps(self):
         w = self.data.cvel[self.body][2]    # its angular velocity about the world's z (its chassis is level)
@@ -140,10 +149,10 @@ class StarterRobot(MazeBody):
             self.hand.away()
         mujoco.mj_kinematics(self.model, self.data)
         mujoco.mj_comVel(self.model, self.data)
-        enc, ir, gyro = self.encoders(), [self.ir_mm(n) for n in S.SENSORS], self.gyro_dps()
+        enc, ir, gyro = self.encoders(), [self.ir_mm(n) for n in SENSORS], self.gyro_dps()
         dl, dr = self.fw.step(enc, ir, gyro)
         self.fed = dict(duty_l=dl, duty_r=dr, enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,
-                        **{f'ir_{n}': v for n, v in zip(S.SENSORS, ir)})
+                        **{f'ir_{n}': v for n, v in zip(SENSORS, ir)})
         self.data.ctrl[self.act['l']] = MOTOR.torque(dl, self.battery_v, self.data.qvel[self.wheel_dof['l']])
         self.data.ctrl[self.act['r']] = MOTOR.torque(dr, self.battery_v, self.data.qvel[self.wheel_dof['r']])
         for _ in range(2):

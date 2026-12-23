@@ -2,7 +2,9 @@
 
 Ratasim runs a micromouse's own firmware, unchanged, on a simulated chip inside a MuJoCo model of the robot
 ([how-it-works.md](how-it-works.md): a run millisecond by millisecond, and what is not modelled). There
-are three ways to bring yours, depending on how close it is to a robot that is already here.
+are three ways to bring yours, depending on how close it is to a robot that is already here. For a robot of your own
+the shortest is `ratasim new ~/src/mybot`: a robot that runs, in a folder of yours, to change into yours
+([section 2](#2-a-robot-of-your-own)).
 
 ## 0. Your firmware on the starter robot
 
@@ -14,8 +16,9 @@ ratasim's minimal HAL, [ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), 
 - `hal_ir_mm` (four sensors' distance to a wall), `hal_gyro_dps`;
 - `hal_button`, `hal_led`, `hal_printf`.
 
-It runs in a ready-made body, NezumiBot's. The top of `hal.h` gives its encoders, its sensors' positions and what
-they read in a cell. Implement the same calls on your robot's chip, and one firmware runs on both.
+It runs in a ready-made robot, on two N20 motors, with NezumiBot's dimensions. The top of `hal.h` gives its encoders,
+its sensors' positions and what they read in a cell. Implement the same calls on your robot's chip, and one firmware
+runs on both.
 
 ```sh
 ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal --echo
@@ -39,8 +42,9 @@ the run ends with exit code 1 and says where, with no debugger:
 ```
 
 The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model. The time model is the
-one most robots here use (see section 2). When your robot's body differs, or you want its real chip and SDK, move
-on to section 2.
+one most robots here use (see section 2). Your robot's wheels, track, mass, gears and sensors are other than these:
+try one with `--set` (`ratasim starter --set WHEEL_RADIUS_MM=12`), and put them all in a copy of the starter that is
+yours, with `ratasim new` (section 2).
 
 ## 1. Your firmware on a robot that is here
 
@@ -68,8 +72,22 @@ one comes from. [docs/robots.md](robots.md) says, for each robot, what is modell
 
 ## 2. A robot of your own
 
-Start from the robot here closest to yours, by chip and SDK. The simulated chip is the part that takes the most work,
-and these already exist:
+```sh
+ratasim new ~/src/mybot                          # a copy of the starter: your firmware on hal.h
+ratasim new ~/src/mybot --from ukmarsbot         # a copy of another robot, with its simulated chip
+ratasim ~/src/mybot --maze stairs                # it runs, as the one it was copied from
+```
+
+The folder's name is the robot's. It can be a folder of your robot's own repository: it imports ratasim's shared
+parts, so there is no fork of ratasim to keep. Change it piece by piece, running it after each change.
+
+**From the starter**, if your firmware runs, or can run, on `hal.h`. Put your measurements in its `config.py`: its
+wheels, track, chassis, mass, gears, encoders and the place and direction of each sensor. Its body, its drawing and
+its motors are made from them. A sensor more is a line there and a name in `fw/hal.h`. Your firmware goes in
+`fw/example/`, or anywhere else with `--fw`.
+
+**From the robot closest to yours**, by chip and SDK, to run your firmware as it is, with its registers and its SDK's
+calls. The simulated chip is the part that takes the most work, and these already exist:
 
 | Your firmware's SDK | Robot to start from | Its simulated chip |
 |---|---|---|
@@ -81,8 +99,9 @@ and these already exist:
 | Your own board layer (BSP) | Fujin | `fbsp.cpp`: its board's functions on the simulator |
 | dsPIC registers | Perenquén | `pchip.c` |
 
-Copy that robot's package `ratasim/ROBOT/` to a folder of your own, `yourbot/`, and change what differs. It can
-live in your robot's own repository: ratasim finds it there (below), with no fork of ratasim. Its files:
+The copy runs its makers' firmware until you give it yours, a folder laid out as theirs (`--fw`), or change its
+`fw/Makefile`. The copied files keep their authors' licences ([licenses.md](licenses.md)): ratasim's are GPL v3 or
+later, and the meshes in `assets/` their makers'. What is in each file:
 
 - `__init__.py`: what it is, for the rest of ratasim (`ratasim/registry.py` describes every field):
 
@@ -125,25 +144,29 @@ live in your robot's own repository: ratasim finds it there (below), with no for
   (`--maze`, `--headless`, `--record`, `--trace`, `--seed`, `--console`, ...).
 
 Its modules import ratasim's by name (`from ratasim.runner import Runner`, `from ratasim.fwlib import make`) and
-its own relatively (`from . import config`). Then tell ratasim where it is, one of:
+its own relatively (`from . import config`). Its folder stands for it in every command that takes a robot:
 
 ```sh
-RATASIM_ROBOTS=~/src/yourbot ratasim yourbot --maze apec2026     # its folder (several: separated by ':')
+ratasim ~/src/yourbot --maze apec2026
+ratasim matrix out --robots zorobot,~/src/yourbot
+ratasim bench ~/src/yourbot step
 ```
 
-or, if it is a Python package you install (`pip install -e .`), an entry point in its `pyproject.toml`:
+To call it by its name alone (`ratasim yourbot`), and have it in `ratasim help`, put its folder in the environment
+variable `RATASIM_ROBOTS` (several: separated by `:`), or, if it is a Python package you install (`pip install -e .`),
+an entry point in its `pyproject.toml`:
 
 ```toml
 [project.entry-points."ratasim.robots"]
 yourbot = "yourbot"
 ```
 
-`ratasim help` lists it, `ratasim yourbot --help` shows its modes, the HUD shows its name, `ratasim matrix --robots
-yourbot` runs its matrix, and the tests check it:
+`ratasim yourbot --help` shows its modes, the HUD shows its name, `ratasim matrix` runs its matrix, and the tests check
+it:
 
 ```sh
 RATASIM_ROBOTS=~/src/yourbot python tests/robots.py yourbot     # built, started, out of its start cell
-RATASIM_ROBOTS=~/src/yourbot ratasim yourbot --headless --max-s 120 --expect goal --json run.json   # its CI
+ratasim ~/src/yourbot --headless --max-s 120 --expect goal --json run.json   # its CI
 ```
 
 `tests/robots.py` checks it against `ratasim/contract.py` first: what the simulator's shared parts use of a robot.

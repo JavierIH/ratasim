@@ -4,8 +4,8 @@
 //
 //   ratasim starter --fw ~/src/mybot/firmware      # its .c and .cpp files with this hal.h, in the simulated robot
 //
-// The simulated robot is NezumiBot's body (ratasim/nezumibot: N20 motors on a 2S LiPo, Ø30 mm tyres 70.4 mm apart,
-// 78.37 um of travel per encoder tick, 128 g), with ideal distance sensors where its four Sharp IR are:
+// The simulated robot is made from the numbers in ../config.py, NezumiBot's until they are yours: N20 motors on a 2S
+// LiPo, 30 mm tyres 70.4 mm apart, 78.37 um of travel per encoder tick, 128 g, and four ideal distance sensors:
 //
 //   sensor      where (mm from the axle's centre: x right, y forward)   looks
 //   HAL_FL      (-27.5, 29.1)                                           forward
@@ -24,7 +24,7 @@
 #include <stdint.h>
 
 enum { HAL_LEFT = 0, HAL_RIGHT = 1 };
-enum { HAL_FL = 0, HAL_SL = 1, HAL_SR = 2, HAL_FR = 3 };
+enum { HAL_FL = 0, HAL_SL = 1, HAL_SR = 2, HAL_FR = 3, HAL_IR_COUNT };    // as config.py's IR_SENSORS
 #define HAL_IR_FAR_MM 300       // nothing in the beam (or farther): this
 #define HAL_DUTY_MAX 1000
 

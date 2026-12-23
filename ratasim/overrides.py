@@ -4,8 +4,8 @@
     ratasim starter --set BATTERY_V=8.0
     ratasim zorobot --set robot.IR_SIGMA_DEG=2.0
 
-NAME alone is in its config.py (or in a config that one imports: the starter's body is NezumiBot's); a dotted one is
-in a module of its package (robot.IR_SIGMA_DEG), or of ratasim's (nezumibot.config.BATTERY_V). VALUE is a Python literal (3.1, (1, 2), 'text'; anything else: the text). The name must
+NAME alone is in its config.py (or in a config that one imports); a dotted one is in a module of its package
+(robot.IR_SIGMA_DEG), or of ratasim's (nezumibot.config.BATTERY_V). VALUE is a Python literal (3.1, (1, 2), 'text'; anything else: the text). The name must
 exist, and a number stays a number. Set before its robot is made, so what is made from it follows: its motors, its
 model, and what its config.py computes from it (UKMARSBOT's motor resistance from its mass: follow()), printed with
 it. In any other module than a config.py, what that module computed from it when imported does not: set that one too.

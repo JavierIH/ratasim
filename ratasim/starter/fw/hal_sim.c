@@ -10,7 +10,7 @@
 static void (*tick_handler)(void);
 static int duty[2], led, button;
 static int32_t encoder[2];
-static int ir[4] = {HAL_IR_FAR_MM, HAL_IR_FAR_MM, HAL_IR_FAR_MM, HAL_IR_FAR_MM};
+static int ir[HAL_IR_COUNT];
 static float gyro;
 
 static int clamp(int v) { return v > HAL_DUTY_MAX ? HAL_DUTY_MAX : v < -HAL_DUTY_MAX ? -HAL_DUTY_MAX : v; }
@@ -34,7 +34,7 @@ int32_t hal_encoder(int side) {
 }
 int hal_ir_mm(int sensor) {
   core_poll();
-  return sensor >= 0 && sensor < 4 ? ir[sensor] : HAL_IR_FAR_MM;
+  return sensor >= 0 && sensor < HAL_IR_COUNT ? ir[sensor] : HAL_IR_FAR_MM;
 }
 float hal_gyro_dps(void) {
   core_poll();
@@ -71,7 +71,11 @@ int __wrap_putc(int c, FILE *f) { return f == stdout ? __wrap_putchar(c) : __rea
 int __wrap_puts(const char *s) { return hal_printf("%s\n", s); }
 
 // ---- Simulator API ----
-int ssim_boot(void) { return core_boot(); }
+int ssim_ir_count(void) { return HAL_IR_COUNT; }
+int ssim_boot(void) {
+  for (int i = 0; i < HAL_IR_COUNT; i++) ir[i] = HAL_IR_FAR_MM;
+  return core_boot();
+}
 uint8_t ssim_step(void) {       // one millisecond: its tick handler, then main() until it waits
   if (core_state != CORE_RUNNING) return core_state;
   core_tick++;
@@ -79,11 +83,11 @@ uint8_t ssim_step(void) {       // one millisecond: its tick handler, then main(
   return core_resume();
 }
 uint32_t ssim_time_ms(void) { return core_tick; }
-void ssim_set_inputs(int32_t left, int32_t right, int fl, int sl, int sr, int fr, float gyro_dps) {
+void ssim_set_inputs(int32_t left, int32_t right, float gyro_dps) {
   encoder[HAL_LEFT] = left, encoder[HAL_RIGHT] = right;
-  ir[HAL_FL] = fl, ir[HAL_SL] = sl, ir[HAL_SR] = sr, ir[HAL_FR] = fr;
   gyro = gyro_dps;
 }
+void ssim_set_ir(int sensor, int mm) { ir[sensor] = mm; }
 void ssim_set_button(int pressed) { button = pressed != 0; }
 int ssim_motor(int side) { return side == HAL_LEFT || side == HAL_RIGHT ? duty[side] : 0; }
 int ssim_led(void) { return led; }

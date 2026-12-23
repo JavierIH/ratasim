@@ -70,16 +70,17 @@ then `break FUNCTION`).
 A firmware of your own, with no robot here to fork, runs on the starter robot. Write it against a small HAL
 ([ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a button, a
 LED, printf, a millisecond tick), and implement that HAL once on your robot. The same C or C++ files then run in the
-simulator, in NezumiBot's body, with no simulated chip to write:
+simulator with no simulated chip to write, in a ready-made robot, or in yours: `ratasim new` makes you a copy of it
+with its numbers to change.
 
 ```sh
 ratasim starter                                   # its example: a left wall follower (ratasim/starter/fw/example)
 ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal   # your .c and .cpp files
+ratasim new ~/src/mybot                           # a robot of your own, and ratasim ~/src/mybot to run it
 ```
 
-How a run works and what is not modelled: [how-it-works.md](how-it-works.md). Bringing a robot
-of your own, in this repository or in yours (`RATASIM_ROBOTS=~/src/yourbot ratasim yourbot`):
-[your-robot.md](your-robot.md).
+How a run works and what is not modelled: [how-it-works.md](how-it-works.md). A robot of your own, from the starter or
+from any robot here (`ratasim new FOLDER --from ROBOT`): [your-robot.md](your-robot.md).
 
 ## Mazes
 
@@ -144,7 +145,7 @@ prints them as `--set` options ([ratasim/fit.py](../ratasim/fit.py)).
 those values, each with N seeds of its noise, in parallel. It writes their results to `OUT_DIR/sweep.csv` (time to
 the goal, touches, whether its firmware stopped), to see how far a run is from failing
 ([ratasim/sweep.py](../ratasim/sweep.py)). For example, the starter's example firmware reaches the goal of `stairs`
-in 19 s with its battery at 7.4 V, in 51 s at 6 V, and not in two minutes at 4.5 V: its duties are open-loop
+in 19 s with its battery at 7.4 V, in 52 s at 6 V, and not in two minutes at 4.5 V: its duties are open-loop
 (`ratasim sweep out starter --vary BATTERY_V=4.5,6,7.4 --maze stairs`).
 Both run from any folder, with your own mazes and firmware (`ratasim matrix out --robots starter --mazes mine.txt
 --fw firmware`; `ratasim sweep out starter ... -- --fw firmware`).
@@ -163,8 +164,8 @@ to move it, the wheel to zoom, `f` to follow the robot. Its videos (`--record`) 
 
 `tests/quick.py` checks in seconds what needs no robot's own firmware: every robot's classes against
 `ratasim/contract.py`, every robot's declaration (its package's `ROBOT`, `ratasim/registry.py`) and its CI job, every
-maze, the stopwatch, `--json`, `--set`, the firmware builds, and the tools (bench, fit, matrix, sweep) and a firmware's
-crash on the starter robot.
+maze, the stopwatch, `--json`, `--set`, the firmware builds, and the tools (new, bench, fit, matrix, sweep) and a
+firmware's crash on the starter robot.
 
 `tests/robots.py` puts each robot in the OSHWDEM 2026 maze and checks what it prints. CI runs the short check, one job
 per robot:

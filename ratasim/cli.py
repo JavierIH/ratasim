@@ -12,13 +12,14 @@
     ratasim bench ROBOT step|spin|ir [--duty D] [--air]   its motors and sensors alone, as CSV
     ratasim fit ROBOT step|spin REAL.csv --params A,B   unmeasured values fitted to a real bench log
     ratasim sweep OUT_DIR ROBOT --vary NAME=a,b [--seeds N]   its runs with its numbers changed, in parallel
+    ratasim new FOLDER [--from ROBOT]   a robot of your own in your folder, a working copy to change
     ratasim doctor                  what ratasim needs on this machine, checked
     ratasim help                    this
 
 ratasim ROBOT --help: its modes (explore, race, speeds ...) and its options; no simulation. Every robot also takes
 --fw DIR: its firmware from your folder, a clone of its makers' with your changes (ratasim/firmware.py); and
 --set NAME=VALUE: one of its config.py's numbers changed for the run (ratasim/overrides.py). The robots are those of
-ratasim/registry.py: this repository's and your own (RATASIM_ROBOTS=FOLDER, docs/your-robot.md).
+ratasim/registry.py: this repository's and your own, by its folder (ratasim ~/src/mybot; docs/your-robot.md).
 """
 import os
 import runpy
@@ -49,6 +50,7 @@ COMMANDS = {     # the robots' are registry.robots(); batch ... real-ir: Ratatro
     'fit': 'ratasim.fit',
     'sweep': 'ratasim.sweep',
     'doctor': 'ratasim.doctor',
+    'new': 'ratasim.new',
 }
 
 
@@ -63,6 +65,7 @@ def main(argv=None):
     if not args or args[0] in ('help', '-h', '--help'):
         print(usage())
         return 0
+    args = registry.adopt(args)
     robot = registry.get(args[0])
     if args[0] not in COMMANDS and not robot:
         print(f'ratasim: no command {args[0]!r} (ratasim help: the robots and scenes)', file=sys.stderr)

@@ -16,7 +16,7 @@ def text(robot):
     lines += ['    ' + c.ljust(width) + what for c, what in rows]
     lines += ['', 'every robot also takes:']
     if firmware.variable(r):
-        what = 'your .c and .cpp files' if robot == 'starter' else "a clone of its makers' repository, with your changes"
+        what = "a clone of its makers' repository, with your changes" if r.dirs[firmware.variable(r)] else 'your own'
         lines += [f'    --fw DIR           its firmware from DIR: {what} (or {firmware.variable(r)}=DIR)']
     lines += ["    --set NAME=VALUE   one of its config.py's numbers changed for the run (repeatable)"]
     return '\n'.join(lines) + '\n'

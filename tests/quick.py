@@ -198,7 +198,7 @@ def sets():
         N.BATTERY_V, N.GEAR_EFFICIENCY = was
         overrides.APPLIED.clear()
     # In a process of its own (its modules not imported yet): a config value set after one of another module, which
-    # is made from the config; what a config computes from a value follows; the starter's body's numbers by name.
+    # is made from the config; what a config computes from a value follows, and what the robot is made of.
     import subprocess
     code = '''
 from ratasim import overrides
@@ -206,9 +206,9 @@ overrides.apply('ratasim.zorobot', ['robot.IR_FAR_MM=300', 'MOTOR_KE=0.002'])
 from ratasim.zorobot import config, robot
 assert robot.IR_FAR_MM == 300 and robot.MOTOR.ke == 0.002, vars(robot.MOTOR)
 assert robot.MOTOR.friction_nm == config.MOTOR_FRICTION_NM and abs(config.MOTOR_FRICTION_NM - 0.0004) < 1e-9, 'its friction'
-overrides.apply('ratasim.starter', ['BATTERY_V=8'])
-from ratasim.nezumibot import config
-assert config.BATTERY_V == 8.0, config.BATTERY_V
+overrides.apply('ratasim.starter', ['WHEEL_RADIUS_MM=30'])
+from ratasim.starter import config, robot
+assert abs(config.MICROMETERS_PER_TICK - 156.74) < 0.01 and abs(robot.StarterRobot.START_Z_M - 0.0302) < 1e-9, 'a wheel'
 '''
     r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
                        env=dict(os.environ, PYTHONPATH=os.path.dirname(HERE)))
@@ -417,6 +417,39 @@ def many():
             got, text = ratasim(*args, cwd=d)
             if got == 0 or 'Traceback' in text:
                 out.append(f'{" ".join(args)}: exit {got}, {text.strip().splitlines()[-1:]}')
+    return out
+
+
+@check('ratasim new: a robot of its own in another folder, its numbers changed, a sensor more (the starter)')
+def new():
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        bot = os.path.join(d, 'quickbot')
+        got, text = ratasim('new', 'quickbot', cwd=d)
+        if got:
+            return [f'not made: {text[-300:]}']
+        left = [os.path.join(w, f) for w, _, files in os.walk(bot) for f in files if f.endswith('.py')
+                and re.search(r'^\s*from \.\.|\bratasim[ ./]starter\b', open(os.path.join(w, f)).read(), re.M)]
+        out += [f"{f}: still the starter's" for f in left]
+        for name, was, now in (('config.py', 'WHEEL_RADIUS_MM = 15.0', 'WHEEL_RADIUS_MM = 14.0'),
+                               ('config.py', "'FR': (", "'MID': ((0.0, 40.0, 4.0), 90.0), 'FR': ("),
+                               ('fw/hal.h', 'HAL_FR = 3,', 'HAL_MID = 3, HAL_FR = 4,')):
+            path = os.path.join(bot, name)
+            text = open(path).read()
+            if text.count(was) != 1:
+                out.append(f'{name}: no {was!r}')
+            with open(path, 'w') as f:
+                f.write(text.replace(was, now))
+        got, text = ratasim('./quickbot', '--headless', '--max-s', '3', '--trace', 't.npz', '--expect', 'no-touch', cwd=d)
+        if got or 'run 1 started' not in text:
+            out.append(f'its run: exit {got}: {text[-300:]}')
+        got, text = ratasim('trace', 't.npz', cwd=d)
+        if 'ir_MID' not in text:
+            out.append(f'no fifth sensor in its trace: {text[:200]}')
+        for args in (['starter'], ['json'], ['quickbot'], ['a-b'], ['x', '--from', 'nobody']):
+            got, text = ratasim('new', *args, cwd=d)
+            if got != 2 or 'error:' not in text:
+                out.append(f'new {" ".join(args)}: exit {got}: {text[-200:]}')
     return out
 
 
