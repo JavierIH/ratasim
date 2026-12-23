@@ -6,7 +6,8 @@
 # -Bsymbolic: its globals are its own (the robots' libraries share names).
 # -U_FORTIFY_SOURCE: Ubuntu's g++ defines _FORTIFY_SOURCE at -O2, and glibc's headers then turn its printf calls into
 # __printf_chk, past fconsole.cpp's printf: what it prints (its states) would go to the terminal, not the simulator.
-FUJIN_DIR ?= $(abspath ../../../external/fujin)
+RATASIM   ?= $(abspath ../..)
+FUJIN_DIR ?= $(abspath $(RATASIM)/../external/fujin)
 FW        := $(FUJIN_DIR)/firmware
 BUILD     := ../build
 OBJ       := $(BUILD)/obj
@@ -14,14 +15,14 @@ LIB       := $(BUILD)/libfujinfw.so
 CXX       ?= g++
 CXXFLAGS_EXTRA ?=
 LDFLAGS_EXTRA ?=
-CXXFLAGS  := -std=gnu++2b -O2 -g -fPIC -w -fno-builtin-printf -U_FORTIFY_SOURCE -I. -I../../chip -I$(FW)/inc -include utils/types.hpp \
+CXXFLAGS  := -std=gnu++2b -O2 -g -fPIC -w -fno-builtin-printf -U_FORTIFY_SOURCE -I. -I$(RATASIM)/chip -I$(FW)/inc -include utils/types.hpp \
              $(CXXFLAGS_EXTRA)
 
 APP := $(FW)/src/main.cpp $(wildcard $(FW)/src/fsm/*.cpp $(FW)/src/fsm/states/*.cpp $(FW)/src/algorithms/*.cpp \
          $(FW)/src/utils/*.cpp $(FW)/src/services/*.cpp)
 OURS := fchip.cpp fbsp.cpp fconsole.cpp fprobe.cpp
 OBJS := $(patsubst $(FW)/src/%.cpp,$(OBJ)/app/%.o,$(APP)) $(patsubst %.cpp,$(OBJ)/%.o,$(OURS))
-HEADERS := $(wildcard $(FW)/inc/*/*.hpp) fsim.h Makefile $(wildcard ../../chip/*.h)
+HEADERS := $(wildcard $(FW)/inc/*/*.hpp) fsim.h Makefile $(wildcard $(RATASIM)/chip/*.h)
 
 .PHONY: all clean
 all: $(LIB)

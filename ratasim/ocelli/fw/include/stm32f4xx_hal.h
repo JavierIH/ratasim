@@ -4,7 +4,7 @@
 #ifndef OSIM_STM32F4XX_HAL_H
 #define OSIM_STM32F4XX_HAL_H
 
-#include "../../../koguma/fw/include/stm32f4xx_hal.h"
+#include "koguma/fw/include/stm32f4xx_hal.h"     // from ratasim's package (the Makefile's -I$(RATASIM))
 
 #define TIM1 (&ksim_tim[1])
 #define SPI2 (&ksim_spi[2])

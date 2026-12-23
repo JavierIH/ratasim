@@ -7,7 +7,8 @@
 # -funsigned-char: as on its Cortex-M4 (its Makefile's flags). -Bsymbolic: its globals are its own (the robots'
 # libraries share names). -U_FORTIFY_SOURCE: Ubuntu's g++ defines _FORTIFY_SOURCE at -O2, and glibc's headers then
 # turn its printf calls into __printf_chk, past kchip.cpp's printf (what it prints would go to the terminal).
-KERISE_DIR ?= $(abspath ../../../external/kerise-v1)
+RATASIM    ?= $(abspath ../..)
+KERISE_DIR ?= $(abspath $(RATASIM)/../external/kerise-v1)
 FW        := $(KERISE_DIR)/firmware
 BUILD     := ../build
 SRC       := $(BUILD)/src
@@ -15,13 +16,13 @@ OBJ       := $(BUILD)/obj
 LIB       := $(BUILD)/libkerisefw.so
 GOAL      ?= 7,7 7,8 8,7 8,8
 CXX       ?= g++
-CXXFLAGS  := -std=gnu++14 -O2 -g -fPIC -funsigned-char -fno-builtin-printf -fno-builtin-puts -U_FORTIFY_SOURCE -I. -I../../chip
+CXXFLAGS  := -std=gnu++14 -O2 -g -fPIC -funsigned-char -fno-builtin-printf -fno-builtin-puts -U_FORTIFY_SOURCE -I. -I$(RATASIM)/chip
 
 FW_FILES := $(wildcard $(FW)/*.h $(FW)/*.cpp $(FW)/MazeSolver/*.h $(FW)/MazeSolver/*.cpp)
 GOAL_LIST := {$(shell echo '$(GOAL)' | sed -E 's/([0-9]+),([0-9]+)/IndexVec(\1,\2)/g; s/ +/,/g')}
 APP  := main MazeSolver/Agent MazeSolver/Maze MazeSolver/mazeData MazeSolver/Operation MazeSolver/ShortestPath
 OBJS := $(APP:%=$(OBJ)/app/%.o) $(OBJ)/kchip.o
-OURS := mbed.h rtos.h Makefile $(wildcard ../../chip/*.h)
+OURS := mbed.h rtos.h Makefile $(wildcard $(RATASIM)/chip/*.h)
 
 .PHONY: all clean FORCE
 all: $(LIB)
