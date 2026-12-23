@@ -158,7 +158,9 @@ ratasim plot run.npz mybot.csv --as speed_mm_s=Vel*1000       # a log whose name
 motors at a duty on an open floor (`--duty`, `--air`), spinning in place, or facing a wall from 10 to 300 mm. Its output is CSV, to
 set beside the same tests on the real robot ([ratasim/bench.py](../ratasim/bench.py)). `ratasim fit ROBOT step
 REAL.csv --params MOTOR_R_OHM,GEAR_EFFICIENCY` fits unmeasured values to the real robot's log of the same test and
-prints them as `--set` options ([ratasim/fit.py](../ratasim/fit.py)).
+prints them as `--set` options ([ratasim/fit.py](../ratasim/fit.py)). The log can be as your robot prints it: `--as
+speed_mm_s=vel*1000` says which of its columns is which and in what unit, and `--from 200` that the duty was set 200 ms
+after its first row.
 
 `ratasim sweep OUT_DIR ROBOT --vary NAME=a,b,c [--vary ...] [--seeds N]` runs a robot with every combination of
 those values, each with N seeds of its noise, in parallel. It writes their results to `OUT_DIR/sweep.csv` (time to

@@ -69,11 +69,13 @@ class _Set(ast.NodeTransformer):
 
 def follow(module, new):
     """A config module's values set (new: {name: value}) and what it computes from them made again: its code run
-    again, each new value in place of its own. Returns {name: (was, now)} of the others that changed."""
+    again, each new value, and each one set before, in place of its own. Returns {name: (was, now)} of the others that
+    changed."""
     before = dict(vars(module))
+    new = {**before.get('__set__', {}), **new}
     with open(module.__file__, encoding='utf-8') as f:
         tree = ast.fix_missing_locations(_Set(new).visit(ast.parse(f.read())))
-    module.__set__ = dict(new)
+    module.__set__ = new
     exec(compile(tree, module.__file__, 'exec'), vars(module))      # noqa: S102: its own code, as its import ran it
     for name, value in new.items():
         setattr(module, name, value)        # one that its code does not assign by name

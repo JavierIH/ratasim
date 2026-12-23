@@ -502,6 +502,32 @@ def plot():
     return out
 
 
+@check("ratasim fit: from a robot's own log (its time, its names, its units, a line cut short), its --set kept")
+def fit_log():
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        got, text = ratasim('bench', 'starter', 'step', '--ms', '300')
+        lines = [line.split(',') for line in text.splitlines()]
+        i = next((k for k, w in enumerate(lines) if w[0] == 't_ms'), len(lines))
+        rows = [(-50, 0), *((float(w[0]), float(w[7])) for w in lines[i + 1:] if len(w) == 14)]
+        log = os.path.join(d, 'real.txt')
+        with open(log, 'w') as o:
+            o.write('mybot 1.2\ntime_us;vL\n' + ''.join(
+                f'{int(7e6 + (ms + 50) * 1000)};{x / 1000:.4f}\n' for ms, x in rows[::7]) + '99;')
+        rms = []
+        for volts in ('7.4', '3.7'):
+            got, text = ratasim('fit', 'starter', 'step', log, '--as', 'speed_mm_s=vL*1000', '--from', '50', '--ms', '300',
+                                '--params', 'MOTOR_R_OHM', '--evals', '2', '--set', f'BATTERY_V={volts}')
+            m = re.search(r'rms ([\d.]+)$', text, re.M)
+            rms.append(float(m[1]) if got == 0 and m else text[-200:])
+        if not (isinstance(rms[0], float) and isinstance(rms[1], float) and rms[1] > 2 * rms[0]):
+            out.append(f'a log of its own at 7.4 V and at 3.7: {rms}')
+        got, text = ratasim('fit', 'starter', 'step', log + 'x', '--params', 'MOTOR_R_OHM')
+        if got == 0 or 'Traceback' in text:
+            out.append(f'no such log: {text[-200:]}')
+    return out
+
+
 @check("ratasim matrix and sweep: from another folder, its maze and its firmware there (the starter)")
 def many():
     import csv

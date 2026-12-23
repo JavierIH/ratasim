@@ -9,11 +9,11 @@ change beside what it was before, or the simulated robot's log beside the real o
     ratasim plot sim.txt real.txt                       # a robot's own logs
 
 A file: a --trace, or a log, any text with a table in it: a line of names, then its rows of numbers (commas,
-semicolons, tabs or spaces). Its time is its column t_ms, t_s, time or t (one of the last two: seconds if its steps are
-under 0.05, else milliseconds). Files are set beside each other by their columns' names. For a log against a trace, say
-which column is which, and what turns its unit into the trace's:
+semicolons, tabs or spaces). Its time is its column t_ms, t_us, t_s (or time_ms ...), time or t (one of the last two:
+seconds if its steps are under 0.05, else milliseconds). Files are set beside each other by their columns' names. For a
+log against a trace, say which column is which, and what turns its unit into the trace's (its time too):
 
-    ratasim plot run.npz real.csv --as speed_mm_s=Vel*1000 --as ir_mm.FL=front_left
+    ratasim plot run.npz real.csv --as speed_mm_s=Vel*1000 --as ir_mm.FL=front_left --as t_ms=stamp*0.1
 
 In the page: point at a chart or at the map to read it, drag over a chart to look closer (the map follows), twice on it
 for all of it again.
@@ -69,14 +69,15 @@ def read_table(path):
         names = words if len(words) > 1 and all(w and v is None for w, v in zip(words, values)) else None
         rows = []
     if len(best[1]) < 2:
-        raise SystemExit(f'ratasim plot: {path}: no table in it (a line of names, then rows of numbers)')
+        raise SystemExit(f'ratasim: {path}: no table in it (a line of names, then rows of numbers)')
     return best[0], np.array(best[1])
 
 
 def times(path, cols, rows):
     """Its time in ms, and the column it is in."""
     lower = [c.lower() for c in cols]
-    for name, k in (('t_ms', 1.0), ('time_ms', 1.0), ('t_s', 1000.0), ('time_s', 1000.0), ('time', None), ('t', None)):
+    for name, k in (('t_ms', 1.0), ('time_ms', 1.0), ('t_us', 0.001), ('time_us', 0.001), ('t_s', 1000.0),
+                    ('time_s', 1000.0), ('time', None), ('t', None)):
         if name in lower:
             i = lower.index(name)
             t = rows[:, i]
@@ -84,7 +85,8 @@ def times(path, cols, rows):
                 k = 1000.0 if np.median(np.diff(t)) < 0.05 else 1.0
                 print(f'{path}: its {cols[i]} taken as {"seconds" if k > 1 else "milliseconds"}')
             return t * k, i
-    raise SystemExit(f'ratasim plot: {path}: no time in it (a column t_ms, t_s, time or t: it has {", ".join(cols)})')
+    raise SystemExit(f'ratasim: {path}: no time in it (a column t_ms, t_us, t_s, time or t, or --as t_ms=COLUMN*K: it '
+                     f'has {", ".join(cols)})')
 
 
 def renamed(cols, rows, equals):
@@ -93,12 +95,21 @@ def renamed(cols, rows, equals):
     for e in equals:
         m = re.fullmatch(r'([^=]+)=(.+?)(?:\*(-?[\d.eE+-]+))?', e)
         if not m:
-            raise SystemExit(f'ratasim plot: --as {e}: NAME=COLUMN or NAME=COLUMN*NUMBER')
+            raise SystemExit(f'ratasim: --as {e}: NAME=COLUMN or NAME=COLUMN*NUMBER')
         if m[2] in cols:
             i = cols.index(m[2])
             cols[i] = m[1]
             rows[:, i] *= float(m[3] or 1)
     return cols, rows
+
+
+def read_log(path, equals=()):
+    """A robot's own log: its time (ms), its other columns' names, renamed by equals, and their rows."""
+    if not os.path.isfile(path):
+        raise SystemExit(f'ratasim: {path}: no such file')
+    cols, rows = renamed(*read_table(path), equals)
+    t, i = times(path, cols, rows)
+    return t, cols[:i] + cols[i + 1:], np.delete(rows, i, axis=1)
 
 
 def derived(t, cols, rows):
@@ -139,18 +150,14 @@ def stretches(t, speed, runs, touches):
 
 def load(path, equals=()):
     """A file as the page takes it."""
-    if not os.path.isfile(path):
-        raise SystemExit(f'ratasim plot: {path}: no such file')
     maze, runs, touches = None, [], []
-    if zipfile.is_zipfile(path):
+    if os.path.isfile(path) and zipfile.is_zipfile(path):
         trace = Trace(path)
         maze, runs, touches = trace.maze, trace.runs, trace.touches
         cols, rows = trace.table()
         t, cols, rows = rows[:, 0], cols[1:], rows[:, 1:]
     else:
-        cols, rows = read_table(path)
-        t, i = times(path, cols, rows)
-        cols, rows = renamed(cols[:i] + cols[i + 1:], np.delete(rows, i, axis=1), equals)
+        t, cols, rows = read_log(path, equals)
     if len(t) < 2:
         raise SystemExit(f'ratasim plot: {path}: nothing in it')
     back = np.nonzero(np.diff(t) < 0)[0]        # switched on again: from there
@@ -190,7 +197,7 @@ def main(argv=None):
         p.error(f'up to {MOST} files')
     files = [load(f, a.equals) for f in a.files]
     for e in a.equals:
-        if not any(e.split('=')[0] in f['cols'] for f in files):
+        if e.split('=')[0] not in ('t_ms', 't_us', 't_s') and not any(e.split('=')[0] in f['cols'] for f in files):
             p.error(f'--as {e}: no log has that column')
     if len(files) > 1 and not set.intersection(*(set(f['cols']) for f in files)):
         print('they have no column of the same name: --as NAME=COLUMN says which is which')
