@@ -88,6 +88,33 @@ the run ends with exit code 1 and says where, with no debugger:
 [   4.31] firmware hung: it runs without waiting (a loop that polls nothing: no time passes for it), in main (main.c:57)
 ```
 
+### In your repository's CI
+
+`--expect goal` (or `no-touch`, or `clean`: both) makes the run a test: exit code 1 if it does not. On GitHub, each
+push of your firmware runs in a maze with this in your repository's `.github/workflows/maze.yml`:
+
+```yaml
+name: maze
+on: [push, pull_request]
+jobs:
+  maze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libegl1 libgl1
+      - run: git clone -q --depth 1 https://github.com/JavierIH/ratasim ~/ratasim && pip install -q -e ~/ratasim
+      - run: ratasim starter --fw firmware --maze stairs --headless --echo --expect goal --max-s 120
+```
+
+`firmware` is your folder with it. With a robot of your own from `ratasim new` in the repository, the last line is
+`ratasim ./FOLDER --maze stairs --headless ...`. A simulated minute takes about ten seconds.
+
+### What its sensors see
+
 The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model (a sketch's are that
 distance as volts or counts). The time model is the
 one most robots here use (see section 2). Your robot's wheels, track, mass, gears and sensors are other than these:

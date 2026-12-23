@@ -1,6 +1,7 @@
 // The Arduino core's String, on the host's std::string.
 #pragma once
 #include <ctype.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string>
