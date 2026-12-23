@@ -10,7 +10,7 @@
 - the stopwatch's runs and times, and a run's --json result;
 - firmware builds: a source folder changed means a full build (fwlib.make's stamp).
 
-Prints each check and exits 1 if one fails.
+Prints each check and exits 1 if one fails. What needs a submodule that is not downloaded is left out, and said.
 """
 import importlib
 import importlib.util
@@ -28,6 +28,15 @@ sys.path.insert(0, HERE)
 os.environ.setdefault('MUJOCO_GL', 'egl')
 
 FAILS = []
+LEFT_OUT = set()        # the submodules whose robots or mazes were left out
+
+
+def here(robot):
+    """Whether a robot's submodules are downloaded (if not, its checks are left out)."""
+    from ratasim import paths
+    missing = [n for n in robot.needs if paths._empty(n)]
+    LEFT_OUT.update(missing)
+    return not missing
 
 
 def check(name):
@@ -88,7 +97,7 @@ def lists():
 def contract():
     from ratasim import contract as K, registry
     out = []
-    for name in robots():
+    for name in filter(lambda n: here(registry.get(n)), robots()):
         found = K.problems(*K.classes(importlib.import_module(registry.get(name).module + '.robot')))
         out += [f'{name}: {p}' for p in found]
     return out
@@ -105,7 +114,7 @@ def mazes():
         if again.walls != m.walls:
             out.append(f'{name}: its walls differ once written and read again')
     if len(names) < 6:
-        out.append(f'only {len(names)} mazes (external/mazefiles not downloaded?)')
+        LEFT_OUT.add('external/mazefiles')
     return out
 
 
@@ -222,7 +231,7 @@ def follows():
     from ratasim import overrides, registry
     out = []
     for slug, r in registry.robots().items():
-        if importlib.util.find_spec(r.module + '.config'):
+        if here(r) and importlib.util.find_spec(r.module + '.config'):
             moved = overrides.follow(importlib.import_module(r.module + '.config'), {})
             out += [f'{slug}: {n} was {a!r}, now {b!r}' for n, (a, b) in moved.items()]
     return out
@@ -477,7 +486,7 @@ for name in ("config", "model", "robot", "run"):
     env = {**os.environ, 'PYTHONPATH': paths.REPO}
     procs = {slug: subprocess.Popen([sys.executable, '-c', code, paths.EXTERNAL, slug, *r.needs], env=env,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-             for slug, r in registry.robots().items() if r.module.startswith('ratasim.')}
+             for slug, r in registry.robots().items() if r.module.startswith('ratasim.') and here(r)}
     errors = {slug: p.communicate()[1] for slug, p in procs.items()}
     return [errors[slug].strip().splitlines()[-1] for slug, p in procs.items() if p.returncode]
 
@@ -504,5 +513,7 @@ def builds():
 
 
 if __name__ == '__main__':
+    if LEFT_OUT:
+        print(f'left out, for want of {" ".join(sorted(LEFT_OUT))}: git submodule update --init')
     print(f'{len(FAILS)} problem(s)' if FAILS else 'all quick checks pass')
     sys.exit(1 if FAILS else 0)

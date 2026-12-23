@@ -41,7 +41,9 @@ By [OPRobots](https://oprobots.org) · [OPRobots/ZoroBot3](https://github.com/OP
   its speed runs at 2-5 end on posts in the simulator.
 - **Model:** its Onshape assembly (the "Full Assembly", exported as one STEP file, 297 parts where its designers
   placed them), tessellated with gmsh (`ratasim/zorobot/cad.py`, `pip install -e .[cad]`). The STEP is not in its
-  repository nor in this one: put it at `ratasim/zorobot/cad/Full_Assembly.step`.
+  repository nor in this one: put it at `ratasim/zorobot/cad/Full_Assembly.step`. Without it the robot is drawn with
+  simple shapes where its firmware's numbers and its photos have its parts; its collisions, and so its runs, are the
+  same.
 - **Physics:** from its makers (OPRobots): 75 g, 350-400 g of suction at 70 % fan (7.5 N at full, quadratic in its
   duty), 8520 coreless motors at 7.4 V of 50 000 rpm free, 0.2 A free and 5 A stall (1.5 Ω). Its yaw inertia 2.9e-5 kg m² (KOGUMA's,
   fitted to its logs, 3.7e-5 at 78 g: its battery, motors and fan closer to its middle). Its tyres single contact points with stiff friction, tire friction 1.1 (assumed); the wheel
