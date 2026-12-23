@@ -5,7 +5,8 @@ import re
 from .. import paths
 from ..config import CAP_MM, CELL_MM, SLOT_D_MM, SLOT_W_MM, WALL_H_MM, WALL_MM   # noqa: F401 (the maze's)
 
-FIRMWARE_SRC = os.path.join(paths.FIRMWARE, 'src')
+RATATRON_DIR = os.environ.get('RATATRON_DIR', paths.RATATRON)     # its repository, or a fork of it
+FIRMWARE_SRC = os.path.join(RATATRON_DIR, 'firmware', 'src')
 SIM_DIR = os.path.dirname(os.path.abspath(__file__))    # its package: its fw/, its assets/
 ASSETS = os.path.join(SIM_DIR, 'assets')
 

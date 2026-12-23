@@ -5,7 +5,6 @@ PACKAGE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(PACKAGE)
 EXTERNAL = os.path.join(REPO, 'external')              # the robots' repositories (submodules)
 RATATRON = os.path.join(EXTERNAL, 'ratatron')          # its firmware, its CAD, its tools (ratatron monitor)
-FIRMWARE = os.path.join(RATATRON, 'firmware')
 ZOROBOT3 = os.path.join(EXTERNAL, 'ZoroBot3')          # its firmware
 MAZEFILES = os.path.join(EXTERNAL, 'mazefiles')       # Peter Harrison's competition mazes (text, built at run time)
 CLASSIC_MAZES = os.path.join(MAZEFILES, 'classic')    # the only ones ratasim loads (16x16, 180 mm cells)
@@ -22,7 +21,8 @@ _RATATRON = ['external/ratatron']
 _ALL = ['external/ratatron', 'external/ZoroBot3', 'external/gamusino', 'external/NezumiBot', 'external/bulebule',
         'external/bulebule/src/mmlib', 'external/bulebule/src/printf', 'external/perenquen',
         'external/aversive4dspic', 'external/fujin', 'external/mazerunner-core', 'external/ukmarsbot',
-        'external/Miniskybot', 'external/kerise-v1', 'external/KOGUMA.MkIIl']
+        'external/Miniskybot', 'external/kerise-v1', 'external/KOGUMA.MkIIl', 'external/ocelli',
+        'external/ported-micromouse']
 NEEDS = {
     'batch': _RATATRON, 'curves': _RATATRON, 'failures': _RATATRON, 'mapdiff': _RATATRON,
     'demo': _RATATRON, 'ir-info': _RATATRON, 'real-ir': _RATATRON,
@@ -50,8 +50,11 @@ def require(command):
     is well (or after downloading)."""
     import subprocess
     import sys
+    from . import firmware, registry
+    robot = registry.get(command)
+    instead = firmware.replaced(robot) if robot else {}         # another folder in a submodule's place: --fw
     for path in needs(command):
-        if not _empty(path):
+        if not _empty(path) or any(path == sub or path.startswith(sub + '/') for sub in instead):
             continue
         # a path inside a submodule is initialised from that submodule (bulebule/src/mmlib from bulebule)
         top = '/'.join(path.split('/')[:2])

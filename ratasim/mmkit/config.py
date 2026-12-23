@@ -13,7 +13,7 @@ from .. import paths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
-PORTED_DIR = os.path.join(paths.EXTERNAL, 'ported-micromouse')
+PORTED_DIR = os.environ.get('PORTED_DIR', os.path.join(paths.EXTERNAL, 'ported-micromouse'))
 
 # ---- Its wheels and motors (parameters.h: steps, half steps, a 200-step motor on each wheel) --------------------------
 STEPS_PER_METRE = 8248 / 2          # each wheel's half steps a metre (its STEPS_FOR_ONE_METER: both wheels')

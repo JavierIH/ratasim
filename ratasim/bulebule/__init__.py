@@ -4,6 +4,7 @@ ROBOT = dict(
     about='Bulebule in a maze',
     order=60,
     needs=['external/bulebule', 'external/bulebule/src/mmlib', 'external/bulebule/src/printf'],
+    dirs={'BULEBULE_DIR': 'external/bulebule'},
     modes=[('ratasim bulebule', 'exploration: to the centre and back, the path saved in its flash'),
            ('ratasim bulebule --run', 'a run on the saved path, there and back (up to 2 m/s)'),
            ('ratasim bulebule --force-steps N',

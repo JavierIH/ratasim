@@ -126,6 +126,18 @@ ratasim ukmarsbot --maze oshwdem2026 --headless --record ukmarsbot.mp4   # no wi
 The first run builds its firmware and meshes (a few seconds; again only when a source changes). Each robot's modes and
 what it does in the simulator: [docs/robots.md](docs/robots.md).
 
+### Your firmware
+
+```sh
+ratasim zorobot --fw ~/src/ZoroBot3 --run             # a robot of these with your changes: your clone of its repository
+ratasim matrix out --robots zorobot --fw makers,~/src/ZoroBot3   # beside its makers', in several mazes: a table
+ratasim starter --fw ~/src/mybot/firmware --echo      # your own C or C++, on a small HAL, before it has a robot here
+```
+
+A crash of the firmware or a loop that never ends is reported with its function and line. The options and tools (traces,
+your mazes, bench tests against the real robot, your CI): [docs/developers.md](docs/developers.md); your own robot in
+the simulator: [docs/your-robot.md](docs/your-robot.md).
+
 ## Documentation
 
 - [docs/robots.md](docs/robots.md): every robot, how it runs, what was taken from where

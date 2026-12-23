@@ -18,6 +18,7 @@ from .. import paths
 MINISKYBOT_DIR = os.environ.get('MINISKYBOT_DIR', os.path.join(paths.EXTERNAL, 'Miniskybot'))
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')             # its program's library, its meshes
+FW_DIR = os.environ.get('MINISKYBOT_FW_DIR', os.path.join(HERE, 'fw', 'miniskybot'))    # its program: a sketch (.ino)
 STL = {     # its STL files, as its repository ships them (OpenSCAD's ASCII)
     'chassis': os.path.join('parts', 'STL', 'chassis.stl'),
     'battery_holder': os.path.join('parts', 'STL', 'battery_holder.stl'),

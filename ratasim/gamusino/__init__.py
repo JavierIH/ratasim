@@ -4,6 +4,7 @@ ROBOT = dict(
     about='Gamusino in a maze',
     order=30,
     needs=['external/gamusino'],
+    dirs={'GAMUSINO_DIR': 'external/gamusino'},
     modes=[('ratasim gamusino', "its menu's option 6: 1.62 m ahead at 1.6 m/s, a brake, a 180 deg turn on the spot"),
            ('ratasim gamusino --option 0', "its encoders' test (held up: its LEDs as each wheel turns)"),
            ('ratasim gamusino --option 1', "its gyro's test: four 90 deg turns on the spot"),

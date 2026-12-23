@@ -7,6 +7,7 @@ from ..nezumibot import config as N
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
 EXAMPLE = os.path.join(HERE, 'fw', 'example')
+FW_DIR = os.environ.get('STARTER_FW_DIR', EXAMPLE)      # its firmware's files (--fw)
 
 SENSORS = ('FL', 'SL', 'SR', 'FR')              # hal.h's order
 IR_FAR_MM = 300                                 # HAL_IR_FAR_MM

@@ -4,6 +4,7 @@ ROBOT = dict(
     about='ZoroBot3 in a maze',
     order=20,
     needs=['external/ZoroBot3'],
+    dirs={'ZOROBOT3_DIR': 'external/ZoroBot3'},
     modes=[('ratasim zorobot', 'exploration only (complete, time floodfill)'),
            ('ratasim zorobot --run', 'EXPLORE & RUN: exploration, then the speed run (speed 5, haki)'),
            ('ratasim zorobot --run --speed N',

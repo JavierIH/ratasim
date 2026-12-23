@@ -2,7 +2,7 @@
 import ctypes as C
 import os
 
-from .config import SIM_DIR
+from .config import RATATRON_DIR, SIM_DIR
 from ..fwlib import FirmwareLib, make
 
 FW_DIR = os.path.join(SIM_DIR, 'fw')
@@ -12,7 +12,7 @@ STATE_NAMES = {0: 'running', 1: 'reset', 2: 'halted', 3: 'fault', 4: 'hung'}
 def build(practice=False):
     """make the library if a source changed; returns its path."""
     lib = os.path.join(FW_DIR, 'build', 'libratfw_practice.so' if practice else 'libratfw.so')
-    return make(FW_DIR, lib, *(['PRACTICE=1'] if practice else []))
+    return make(FW_DIR, lib, f'RATATRON_DIR={RATATRON_DIR}', *(['PRACTICE=1'] if practice else []))
 
 
 class Firmware(FirmwareLib):

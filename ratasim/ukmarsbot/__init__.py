@@ -6,6 +6,7 @@ ROBOT = dict(
     about='UKMARSBOT in a maze',
     order=90,
     needs=['external/ukmarsbot', 'external/mazerunner-core'],
+    dirs={'MAZERUNNER_DIR': 'external/mazerunner-core', 'UKMARSBOT_DIR': 'external/ukmarsbot'},
     modes=[('ratasim ukmarsbot', 'function 2: its search, to the goal and back, mapping'),
            ('ratasim ukmarsbot --function 3', 'function 3: left wall follower to the goal'),
            ('ratasim ukmarsbot --console', 'then its serial command line (? for help)')],

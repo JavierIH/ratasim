@@ -2,7 +2,7 @@
 // against it, implement it once on your robot's chip (its timers, PWM, ADC, gyro), and the same firmware runs in the
 // simulator, where ratasim implements it (hal_sim.c, on ratasim/chip/core.h):
 //
-//   ratasim starter --fw ~/src/mybot/firmware      # its .c files built with this hal.h, in the simulated robot
+//   ratasim starter --fw ~/src/mybot/firmware      # its .c and .cpp files with this hal.h, in the simulated robot
 //
 // The simulated robot is NezumiBot's body (ratasim/nezumibot: N20 motors on a 2S LiPo, Ø30 mm tyres 70.4 mm apart,
 // 78.37 um of travel per encoder tick, 128 g), with ideal distance sensors where its four Sharp IR are:
@@ -28,6 +28,10 @@ enum { HAL_FL = 0, HAL_SL = 1, HAL_SR = 2, HAL_FR = 3 };
 #define HAL_IR_FAR_MM 300       // nothing in the beam (or farther): this
 #define HAL_DUTY_MAX 1000
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 uint32_t hal_ms(void);                          // milliseconds since it was switched on
 void hal_delay_ms(uint32_t ms);                 // waits ms milliseconds
 void hal_on_tick(void (*handler)(void));        // handler called every millisecond (an interrupt: keep it short)
@@ -39,4 +43,7 @@ float hal_gyro_dps(void);                       // its turn rate, deg/s, positiv
 int hal_button(void);                           // 1 while its button is pressed
 void hal_led(int on);
 int hal_printf(const char *fmt, ...);           // its serial port (printf is this one in the simulator)
+#ifdef __cplusplus
+}
+#endif
 #endif

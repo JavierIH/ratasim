@@ -3,7 +3,8 @@
 #   make              competition goal (16x16 centre), with the development tools (CAL)
 #   make PRACTICE=1   the 4x3 practice goal
 
-FW       ?= ../../../external/ratatron/firmware/src
+RATATRON_DIR ?= $(abspath ../../../external/ratatron)
+FW       := $(RATATRON_DIR)/firmware/src
 APP      := main motion control path search maze commands storage params crc32 telemetry calib gpio infrared
 SIM      := sim_chip.c sim_drivers.c
 PRACTICE ?= 0

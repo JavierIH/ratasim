@@ -4,6 +4,7 @@ ROBOT = dict(
     about='Fujin in a maze',
     order=70,
     needs=['external/fujin'],
+    dirs={'FUJIN_DIR': 'external/fujin'},
     modes=[('ratasim fujin', 'search, slow: 0.3 m/s, no fan; to the goal and back'),
            ('ratasim fujin --mode medium', 'search, medium speeds, fan on'),
            ('ratasim fujin --mode fast', 'search, fast speeds, fan on'),

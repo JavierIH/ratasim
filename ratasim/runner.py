@@ -245,7 +245,7 @@ def unmet(expect, clock, touches, stopped):
 
 def result(title, a, simulated_s, wall_s, clock, touches, pose, stopped):
     """A run as data (--json): times in seconds, poses as (x mm, y mm, heading deg); touches (ms, geom, pose)."""
-    from . import overrides
+    from . import firmware, overrides
     return {
         'robot': title,
         'maze': getattr(a, 'maze', None),
@@ -258,6 +258,7 @@ def result(title, a, simulated_s, wall_s, clock, touches, pose, stopped):
         'touches': [{'at_s': t / 1000, 'geom': g, 'pose': p} for t, g, p in touches],
         'end_pose': [round(v, 1) for v in pose],
         'firmware_stopped': stopped,
+        'firmware': firmware.USED,        # None: its makers'
         'set': {k: v if isinstance(v, (int, float, str, bool)) else repr(v) for k, v in overrides.APPLIED.items()},
     }
 

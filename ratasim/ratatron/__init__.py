@@ -4,6 +4,7 @@ ROBOT = dict(
     about='Ratatron in a maze',
     order=10,
     needs=['external/ratatron'],
+    dirs={'RATATRON_DIR': 'external/ratatron'},
     modes=[('ratasim ratatron', 'mode 1: the search, to the goal and back, mapping (saved in its flash)'),
            ('ratasim ratatron --race 1', 'race 2.1: left wall follower'),
            ('ratasim ratatron --race 2', 'race 2.2: right wall follower'),

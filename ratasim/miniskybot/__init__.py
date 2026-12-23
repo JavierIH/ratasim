@@ -6,6 +6,7 @@ ROBOT = dict(
     about='Miniskybot 2 in a maze',
     order=100,
     needs=['external/Miniskybot'],
+    dirs={'MINISKYBOT_FW_DIR': '', 'MINISKYBOT_DIR': 'external/Miniskybot'},
     modes=[('ratasim miniskybot', 'its only program: straight on to a wall, turns by time to an open way')],
     check=dict(args=[], short_s=10, reference_s=25, started='it says: go'),
 )

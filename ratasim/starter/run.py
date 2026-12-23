@@ -18,10 +18,9 @@ from .robot import StarterRobot   # noqa: E402
 
 def main(argv=None):
     p = parser('ratasim starter', __doc__)
-    p.add_argument('--fw', metavar='DIR', help='its firmware: the .c files in DIR (default: the example)')
     add_common_args(p, max_s=60)
     a = p.parse_args(argv)
-    robot = StarterRobot(Maze.load(maze_path(a.maze)), seed=a.seed, fw=a.fw)
+    robot = StarterRobot(Maze.load(maze_path(a.maze)), seed=a.seed)
     led = lambda: (0.1, 0.9, 0.2) if robot.fw.led() else (0.15, 0.15, 0.15)
     run = Runner(robot, a, 'Starter (your firmware on hal.h)', led=led, max_s=60)
     run.start(S.start())

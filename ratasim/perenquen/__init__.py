@@ -4,6 +4,7 @@ ROBOT = dict(
     about='Perenquen in a maze',
     order=50,
     needs=['external/perenquen', 'external/aversive4dspic'],
+    dirs={'PERENQUEN_DIR': 'external/perenquen', 'AVERSIVE_DIR': 'external/aversive4dspic'},
     modes=[('ratasim perenquen', 'right wall follower, gain 30, its boot speed (400: 0.78 m/s)'),
            ('ratasim perenquen --side left', 'left wall follower'),
            ('ratasim perenquen --speed 1000 --gain 100', 'faster: 1000 = 1.96 m/s (its notes: 1000/100, 1500/200)'),

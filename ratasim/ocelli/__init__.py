@@ -4,6 +4,7 @@ ROBOT = dict(
     about='Ocelli in a classic maze',
     order=140,
     needs=['external/ocelli'],
+    dirs={'OCELLI_DIR': 'external/ocelli'},
     modes=[('ratasim ocelli --mode 1', 'its search to its test goal (2, 5), 0.3 m/s'),
            ('ratasim ocelli --mode 2', 'its search to its test goal (0, 5), 0.3 m/s'),
            ('ratasim ocelli --mode 3', "its search to (7, 7), a cell of the maze's goal, 0.7 m/s (default)"),

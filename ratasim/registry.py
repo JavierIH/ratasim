@@ -8,6 +8,9 @@ A robot's package (ratasim/ROBOT/, or one of your own outside this repository) d
         about='ZoroBot3 in a maze',             # its line in `ratasim help`
         order=20,                               # its place there (smaller first)
         needs=['external/ZoroBot3'],            # the submodules it needs (asked for when missing)
+        dirs={'ZOROBOT3_DIR': 'external/ZoroBot3'},     # environment variables that its config.py reads, each a
+                                                # folder in a submodule's place ('': of no submodule), its firmware's
+                                                # first: --fw sets it (ratasim/firmware.py)
         modes=[('ratasim zorobot --run', 'exploration, then the speed run'), ...],   # `ratasim zorobot --help`
         matrix=[('run5', ['--run', '--speed', '5'], 500, True), ...],   # ratasim matrix: (name, its options,
                                                 # simulated seconds at most, takes --seed)
@@ -32,7 +35,7 @@ import sys
 
 from . import paths
 
-DEFAULTS = dict(maker='', chip='', about='', order=1000, needs=[], modes=[], matrix=[], flash=False, check=None)
+DEFAULTS = dict(maker='', chip='', about='', order=1000, needs=[], dirs={}, modes=[], matrix=[], flash=False, check=None)
 _ROBOTS = None
 
 

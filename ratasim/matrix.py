@@ -6,6 +6,8 @@ For comparing the simulator's changes on more than one maze (a change that helps
                            [--seeds 0,1] [--workers N]
     ratasim matrix OUT_DIR --table          # the table of a matrix run (or still running), from its logs
     ratasim matrix OUT_DIR --args='--start wall'    # these options added to every run (a change to try everywhere)
+    ratasim matrix OUT_DIR --robots zorobot --fw makers,~/src/ZoroBot3     # its firmware from these folders, each in
+                                            # every run ("makers": its submodule's): your change beside theirs
 
 Each run is one robot's command (its ROBOT's matrix, ratasim/registry.py, as its makers start it; ratasim ROBOT
 --help; its plain run if it declares none) with --headless, --maze and --max-s, its log and its result in OUT_DIR/ROBOT__MAZE__RUN[__sSEED].log and
@@ -21,7 +23,7 @@ import re
 import shlex
 import sys
 
-from . import many, registry
+from . import firmware, many, registry
 from .maze import maze_path
 
 MAZES = ['oshwdem2026', 'spiral', 'stairs', 'Portugal-2025-Final', 'alljapan-046-2025-exp-fin']
@@ -71,6 +73,21 @@ def runs_of(robot):
     return registry.get(robot).matrix or [('run', [], 300, many.has_seed(robot))]
 
 
+def firmwares(text):
+    """--fw's folders: {what its runs are called with it ('search@LABEL'): its options}; {'': []} for none."""
+    out = {}
+    for f in filter(None, text.split(',')):
+        path = os.path.abspath(os.path.expanduser(f))
+        if f != 'makers' and not os.path.isdir(path):
+            raise SystemExit(f'ratasim matrix: --fw {f}: no such folder')
+        label = base = '@' + ('makers' if f == 'makers' else os.path.basename(path))
+        n = 2
+        while label in out:                 # two folders of one name
+            label, n = f'{base}-{n}', n + 1
+        out[label] = [] if f == 'makers' else ['--fw', path]
+    return out or {'': []}
+
+
 def run_one(out, job, extra=()):
     robot, maze, name, args, max_s, seed = job
     tag = f'{robot}__{maze}__{name}' + ('' if seed is None else f'__s{seed}')
@@ -118,6 +135,8 @@ def main():
     p.add_argument('--runs', default='', help='only these runs: names, comma separated, or a part of one')
     p.add_argument('--seeds', default='', help='seeds, comma separated (robots that take --seed)')
     p.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    p.add_argument('--fw', default='', metavar='DIR,...', help="its firmware from each of these folders ('makers': its "
+                   'submodule\'s), side by side')
     p.add_argument('--args', default='', help="options added to every run's command (e.g. '--start wall')")
     p.add_argument('--table', action='store_true', help='only print the table of OUT/summary.csv')
     a = p.parse_args()
@@ -139,10 +158,13 @@ def main():
     for robot in robots:
         if not registry.get(robot):
             sys.exit(f'ratasim matrix: no robot {robot!r} (ratasim help: the robots)')
+        if a.fw and not firmware.variable(registry.get(robot)):
+            sys.exit(f'ratasim matrix: {robot} takes no --fw')
     runs = {robot: runs_of(robot) for robot in robots}
-    jobs = [(robot, maze, name, args, max_s, seed if seeded else None)
+    jobs = [(robot, maze, name + label, [*args, *fw], max_s, seed if seeded else None)
             for robot in robots for maze in a.mazes.split(',')
             for name, args, max_s, seeded in runs[robot] if wanted(name, a.runs)
+            for label, fw in firmwares(a.fw).items()
             for seed in (seeds if seeded else [None])]
     jobs = list(dict.fromkeys((j[0], j[1], j[2], tuple(j[3]), j[4], j[5]) for j in jobs))
     jobs.sort(key=lambda j: -j[4])      # the long ones first

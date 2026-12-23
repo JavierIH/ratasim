@@ -4,6 +4,7 @@
 #include "hal.h"
 
 #define CORE_YIELD_CALLS 8
+#define CORE_MAIN main
 #include "core.h"
 
 static void (*tick_handler)(void);
@@ -51,6 +52,23 @@ int hal_printf(const char *fmt, ...) {
   va_end(ap);
   return n;
 }
+
+// What it prints with the C library goes to its serial port too (the Makefile's --wrap).
+int __real_putc(int c, FILE *f);
+int __wrap_vprintf(const char *fmt, va_list ap) { return core_vprintf(fmt, ap); }
+int __wrap_printf(const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int n = core_vprintf(fmt, ap);
+  va_end(ap);
+  return n;
+}
+int __wrap_putchar(int c) {
+  core_tx_put((char)c);
+  return c;
+}
+int __wrap_putc(int c, FILE *f) { return f == stdout ? __wrap_putchar(c) : __real_putc(c, f); }
+int __wrap_puts(const char *s) { return hal_printf("%s\n", s); }
 
 // ---- Simulator API ----
 int ssim_boot(void) { return core_boot(); }

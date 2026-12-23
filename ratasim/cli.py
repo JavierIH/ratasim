@@ -16,13 +16,14 @@
     ratasim help                    this
 
 ratasim ROBOT --help: its modes (explore, race, speeds ...) and its options; no simulation. Every robot also takes
+--fw DIR: its firmware from your folder, a clone of its makers' with your changes (ratasim/firmware.py); and
 --set NAME=VALUE: one of its config.py's numbers changed for the run (ratasim/overrides.py). The robots are those of
 ratasim/registry.py: this repository's and your own (RATASIM_ROBOTS=FOLDER, docs/your-robot.md).
 """
 import runpy
 import sys
 
-from ratasim import paths, registry
+from ratasim import firmware, paths, registry
 
 COMMANDS = {     # the robots' are registry.robots(); batch ... real-ir: Ratatron's studies, its maker's tools
                  # (docs/simulator.md), not listed in the help
@@ -67,6 +68,13 @@ def main(argv=None):
         return 2
     args_command = args[0]
     module, name, args = robot.run if robot else COMMANDS[args[0]], 'ratasim ' + args[0], args[1:]
+    if robot:
+        args, folder = firmware.split(args)
+        if folder is not None:
+            firmware.use(robot, folder)
+        firmware.USED = firmware.folder(robot)
+        if firmware.USED:
+            print(f'its firmware: {firmware.describe(firmware.USED)}')
     message = paths.require(args_command)
     if message:
         print('ratasim: ' + message, file=sys.stderr)

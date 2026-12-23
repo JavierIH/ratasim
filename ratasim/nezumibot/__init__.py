@@ -4,6 +4,7 @@ ROBOT = dict(
     about='NezumiBot in a maze',
     order=40,
     needs=['external/NezumiBot'],
+    dirs={'NEZUMIBOT_DIR': 'external/NezumiBot'},
     modes=[('ratasim nezumibot', 'left wall follower'),
            ('ratasim nezumibot --hand right', 'right wall follower'),
            ('ratasim nezumibot --party', '"party": swaps hands every 3 s after 15 s')],

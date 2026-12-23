@@ -6,7 +6,7 @@ are three ways to bring yours, depending on how close it is to a robot that is a
 
 ## 0. Your firmware on the starter robot
 
-To try your own control code before it has a robot here, use the starter. It is a firmware in C written against
+To try your own control code before it has a robot here, use the starter. It is a firmware in C or C++ written against
 ratasim's minimal HAL, [ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), with these calls:
 
 - `hal_ms`, `hal_delay_ms`, `hal_on_tick` (a handler every millisecond);
@@ -21,7 +21,10 @@ they read in a cell. Implement the same calls on your robot's chip, and one firm
 ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal --echo
 ```
 
-`--fw` builds every `.c` file in that folder, with `hal.h` and its headers on the include path. `main()` is yours.
+`--fw` builds every `.c` and `.cpp` file in that folder and in its `src/`, with `hal.h`, those folders, `include/` and
+`inc/` on the include path. Files elsewhere, or flags they need, go in a `ratasim.mk` in the folder (the top of
+[ratasim/starter/fw/Makefile](../ratasim/starter/fw/Makefile) says how), so the file for your robot's own chip can stay
+beside them, in a folder that is not built here. `main()` is yours.
 The example, [ratasim/starter/fw/example/main.c](../ratasim/starter/fw/example/main.c), is a left wall follower in about
 100 lines. It goes cell by cell, holds its heading by its gyro, centres itself between the side walls and squares up
 on front walls. It reaches the goal of `stairs`, and in the other mazes it follows walls for minutes without a
@@ -42,14 +45,16 @@ on to section 2.
 ## 1. Your firmware on a robot that is here
 
 If your robot is one of these, or a fork of one (its firmware changed, the robot the same), point the simulator at
-your firmware's folder. [developers.md](developers.md#your-own-firmware) has the variable for each robot:
+your clone of its makers' repository with `--fw`, and set it beside theirs with `ratasim matrix`
+([developers.md](developers.md#your-own-firmware)):
 
 ```sh
-ZOROBOT3_DIR=~/src/my-zorobot ratasim zorobot --maze apec2026 --run
+ratasim zorobot --fw ~/src/my-zorobot --maze apec2026 --run
+ratasim matrix out --robots zorobot --fw makers,~/src/my-zorobot
 ```
 
-Your firmware is built the same way as its makers' (`ratasim/ROBOT/fw/Makefile`, its sources unchanged), and it
-is built again in full whenever the folder changes. What the simulator needs from it:
+Your firmware is built the same way as its makers' (`ratasim/ROBOT/fw/Makefile`, its sources unchanged). What the
+simulator needs from it:
 
 - The same file layout as its makers' repository. The Makefile picks its sources by their paths.
 - The same functions where the simulated chip wraps or replaces them. Each robot's `fw/` folder has its chip file
@@ -86,6 +91,7 @@ live in your robot's own repository: ratasim finds it there (below), with no for
       name='YourBot', maker='you', chip='STM32F411 · 4 IR · gyro',    # the HUD
       about='YourBot in a maze',                                       # its line in `ratasim help`
       modes=[('ratasim yourbot', 'its search'), ('ratasim yourbot --run', 'search, then a speed run')],
+      dirs={'YOURBOT_DIR': ''},                                        # config.py reads its firmware's folder there: --fw
       matrix=[('search', [], 300, True)],                              # ratasim matrix's runs
       check=dict(args=[], short_s=10, reference_s=30, started='started'),   # tests/robots.py, tests/reference.py
   )

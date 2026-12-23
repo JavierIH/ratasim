@@ -8,6 +8,7 @@ FirmwareLib and declares its chip's functions (their argtypes and restype) on .l
 """
 import atexit
 import ctypes as C
+import hashlib
 import os
 import re
 import shutil
@@ -15,10 +16,15 @@ import signal
 import subprocess
 import tempfile
 
+from . import paths
 from .made import alone
 
 
 PACKAGE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _inside(path, folder):
+    return os.path.abspath(path).startswith(os.path.join(folder, ''))
 
 
 _COPIES = []
@@ -43,10 +49,18 @@ def make(fw_dir, lib, *variables, jobs=None):
     together (ratasim matrix) would otherwise each relink it, and one copy it while another's linker is writing it;
     and one with another firmware (a fork's, --fw) may make it again before this one's first boot."""
     build = os.path.dirname(lib) or '.'
-    # Its sources' folders (its variables NAME_DIR=... and SKETCH=..., e.g. a fork of its makers' firmware): when
-    # they are not the last build's, all of it is made again (make -B); make alone would keep objects newer than the
-    # other sources.
+    # Its sources' folders: its variables NAME_DIR=... and SKETCH=...
     dirs = '\n'.join(v for v in variables if v.split('=', 1)[0].endswith('_DIR') or v.startswith('SKETCH='))
+    # A fork's (a folder outside this repository: --fw) has a build folder of its own, so that it and its makers' are
+    # each built once however many times one is run after the other (their Makefiles build in BUILD).
+    outside = [v for v in dirs.split('\n') if v and not _inside(v.split('=', 1)[1], paths.REPO)]
+    if outside and _inside(fw_dir, PACKAGE):
+        build = os.path.join(build, 'fw-' + hashlib.sha256(dirs.encode()).hexdigest()[:10])
+        lib = os.path.join(build, os.path.basename(lib))
+        variables += (f'BUILD={build}',)
+        os.makedirs(build, exist_ok=True)
+    # When its folders are not the last build's here, all of it is made again (make -B); make alone would keep objects
+    # newer than the other sources.
     stamp = os.path.join(build, '.' + os.path.basename(lib) + '.dirs')
     with alone(build, '.make.lock'):
         try:
@@ -87,8 +101,11 @@ def trace(lib, pcs, most=6):
     size = os.path.getsize(lib) + (1 << 24)     # and its zeroed variables after it
     # An address in a trace is where its call returns: the call is just before it.
     own = [hex(pc - base - 1) for pc in pcs if base <= pc < base + size]
+    if not own:         # (addr2line with none would read them from the terminal)
+        return []
     try:
-        out = subprocess.run(['addr2line', '-e', lib, '-f', '-C', '-i', *own], capture_output=True, text=True).stdout
+        out = subprocess.run(['addr2line', '-e', lib, '-f', '-C', '-i', *own], capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL).stdout
     except OSError:
         return []
     lines = out.splitlines()

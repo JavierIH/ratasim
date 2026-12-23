@@ -16,7 +16,7 @@ from .. import paths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
-OCELLI_DIR = os.path.join(paths.EXTERNAL, 'ocelli')
+OCELLI_DIR = os.environ.get('OCELLI_DIR', os.path.join(paths.EXTERNAL, 'ocelli'))
 KICAD_PCB = os.path.join(OCELLI_DIR, 'circuit_diagram', 'ocelli', 'ocelli.kicad_pcb')
 FW_SRC = os.path.join(OCELLI_DIR, 'program', 'mouse_program', 'Core')
 ORIGIN_KICAD = (144.0, 100.45)

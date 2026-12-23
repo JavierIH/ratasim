@@ -22,12 +22,9 @@ from .config import N
 FW_DIR = os.path.join(S.HERE, 'fw')
 
 
-def build(fw=None):
-    """Its library: the .c files in fw (by default the example) with the HAL."""
-    fw = os.path.abspath(os.path.expanduser(fw or S.EXAMPLE))
-    if not os.path.isdir(fw):
-        raise SystemExit(f'ratasim starter: --fw {fw}: not a folder')
-    return make(FW_DIR, os.path.join(S.BUILD, 'libstarterfw.so'), f'STARTER_FW_DIR={fw}')
+def build():
+    """Its library: its firmware's files (config.FW_DIR: --fw, or the example) with the HAL."""
+    return make(FW_DIR, os.path.join(S.BUILD, 'libstarterfw.so'), f'STARTER_FW_DIR={os.path.abspath(S.FW_DIR)}')
 
 
 class StarterFirmware(FirmwareLib):
@@ -68,7 +65,7 @@ class StarterRobot(MazeBody):
     IR_AXIS = 1
     START_Z_M = -N.GROUND_Z_MM * MM + 0.0002
 
-    def __init__(self, maze, seed=0, fw=None, battery_v=N.BATTERY_V):
+    def __init__(self, maze, seed=0, battery_v=N.BATTERY_V):
         self.maze = maze
         self.model = mujoco.MjModel.from_xml_string(model.scene_xml(maze))
         self.data = mujoco.MjData(self.model)
@@ -91,7 +88,7 @@ class StarterRobot(MazeBody):
         self.hand = Hand(self.model, self.data)
         self.lifted = None
         self.button_until = 0
-        self.fw = StarterFirmware(build(fw))
+        self.fw = StarterFirmware(build())
         self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ----------------------------------------------------------------------------------------

@@ -26,27 +26,40 @@ docker run --rm -it -v "$PWD":/ratasim -u "$(id -u):$(id -g)" ratasim ukmarsbot 
 
 ## Your own firmware
 
-Every robot builds its makers' firmware from its submodule, or from a folder you give it: your fork, with your
-changes, built for the simulated chip as theirs is. A change to a robot's firmware is then tried in any maze, traced
-(`--trace`), and its turns measured (`ratasim turns`) before it goes onto the robot.
-
-| Robot | Its firmware's folder |
-|---|---|
-| ZoroBot3 | `ZOROBOT3_DIR` |
-| KOGUMA-CHAN Mk3 | `KOGUMA_DIR` |
-| Fujin | `FUJIN_DIR` |
-| KERISE v1 | `KERISE_DIR` |
-| Bulebule | `BULEBULE_DIR` |
-| NezumiBot | `NEZUMIBOT_DIR` |
-| Perenquén | `PERENQUEN_DIR` (its library: `AVERSIVE_DIR`) |
-| UKMARSBOT | `MAZERUNNER_DIR` |
+Every robot builds its makers' firmware from its submodule, or, with `--fw`, from a folder you give it: a clone of
+their repository with your changes, built for the simulated chip as theirs is. A change to a robot's firmware is then
+tried in any maze, traced (`--trace`), and its turns measured (`ratasim turns`) before it goes onto the robot.
 
 ```sh
-ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run
+ratasim zorobot --fw ~/src/ZoroBot3 --maze apec2026 --run
+ratasim matrix out --robots zorobot --fw makers,~/src/ZoroBot3 --seeds 0,1,2     # theirs and yours, side by side
 ```
 
-When the folder is not the last build's, its firmware is made again in full. The other robots build theirs from a
-fixed folder.
+`ratasim matrix --fw` runs each folder's firmware (`makers`: the submodule's) in every maze and with every seed, in
+parallel, and its table puts them one under the other: whether the change is better, and not in one maze only.
+
+`--fw` does the same as an environment variable, `ratasim ROBOT --help` says which, for the tools that take no `--fw`
+(`ratasim bench`) or for a second folder:
+
+| Robot | Variable | What is in the folder |
+|---|---|---|
+| Ratatron | `RATATRON_DIR` | a clone of ratatron |
+| ZoroBot3 | `ZOROBOT3_DIR` | of ZoroBot3 |
+| KOGUMA-CHAN Mk3 | `KOGUMA_DIR` | of KOGUMA.MkIIl |
+| Fujin | `FUJIN_DIR` | of fujin |
+| KERISE v1 | `KERISE_DIR` | of micromouse-kerise-v1 |
+| UKMARSBOT | `MAZERUNNER_DIR` | of mazerunner-core (its boards: `UKMARSBOT_DIR`, of ukmarsbot) |
+| Gamusino | `GAMUSINO_DIR` | of gamusino |
+| Bulebule | `BULEBULE_DIR` | of bulebule, its submodules `src/mmlib` and `src/printf` too |
+| NezumiBot | `NEZUMIBOT_DIR` | of NezumiBot |
+| Perenquén | `PERENQUEN_DIR` | of perenquen (its library: `AVERSIVE_DIR`, of aversive4dspic) |
+| Ocelli | `OCELLI_DIR` | of micromouse_ocelli |
+| MMkit | `PORTED_DIR` | of ported-micromouse |
+| Miniskybot | `MINISKYBOT_FW_DIR` | an Arduino sketch (`.ino`) for its Skymega (its 3D parts: `MINISKYBOT_DIR`) |
+| Starter | `STARTER_FW_DIR` | your own `.c` and `.cpp` files (below) |
+
+Each folder has a build folder of its own: going from one to the other builds nothing again. Futura takes none: its
+firmware is its kit's project with its lecture's controller sample ([robots.md](robots.md#futura)).
 
 A crash of the firmware or a loop of its that never waits ends the run, exit code 1, and says where: `firmware fault: a
 bad pointer, in flood (maze.c:88), called from next_move (search.c:41), main (main.c:120)`. For a debugger, `gdb --args
@@ -55,12 +68,12 @@ then `break FUNCTION`).
 
 A firmware of your own, with no robot here to fork, runs on the starter robot. Write it against a small HAL
 ([ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a button, a
-LED, printf, a millisecond tick), and implement that HAL once on your robot. The same C files then run in the
+LED, printf, a millisecond tick), and implement that HAL once on your robot. The same C or C++ files then run in the
 simulator, in NezumiBot's body, with no simulated chip to write:
 
 ```sh
 ratasim starter                                   # its example: a left wall follower (ratasim/starter/fw/example)
-ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal   # your .c files
+ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal   # your .c and .cpp files
 ```
 
 How a run works and what is not modelled: [how-it-works.md](how-it-works.md). Bringing a robot
@@ -130,7 +143,7 @@ the goal, touches, whether its firmware stopped), to see how far a run is from f
 in 19 s with its battery at 7.4 V, in 51 s at 6 V, and not in two minutes at 4.5 V: its duties are open-loop
 (`ratasim sweep out starter --vary BATTERY_V=4.5,6,7.4 --maze stairs`).
 Both run from any folder, with your own mazes and firmware (`ratasim matrix out --robots starter --mazes mine.txt
---args='--fw firmware'`).
+--fw firmware`; `ratasim sweep out starter ... -- --fw firmware`).
 
 ## The window and its HUD
 

@@ -2,7 +2,7 @@
 its own (modes in its package's ROBOT, ratasim/registry.py): (command, what it runs), one line each, as its run.py
 takes them.
 """
-from . import registry
+from . import firmware, registry
 
 
 def text(robot):
@@ -14,4 +14,9 @@ def text(robot):
     width = max(len(c) for c, _ in rows) + 3
     lines = [f'{robot}: its modes (with --maze NAME, --headless, --record OUT.mp4 ... below)', '']
     lines += ['    ' + c.ljust(width) + what for c, what in rows]
+    lines += ['', 'every robot also takes:']
+    if firmware.variable(r):
+        what = 'your .c and .cpp files' if robot == 'starter' else "a clone of its makers' repository, with your changes"
+        lines += [f'    --fw DIR           its firmware from DIR: {what} (or {firmware.variable(r)}=DIR)']
+    lines += ["    --set NAME=VALUE   one of its config.py's numbers changed for the run (repeatable)"]
     return '\n'.join(lines) + '\n'

@@ -4,6 +4,7 @@ ROBOT = dict(
     about='the MMkit (steppers) running PORTed in a classic maze',
     order=150,
     needs=['external/ported-micromouse'],
+    dirs={'PORTED_DIR': 'external/ported-micromouse'},
     modes=[('ratasim mmkit',
             'its selector at RUN: its search to the goal and back, then its two runs (in-place, smooth turns)'),
            ('ratasim mmkit --search-only', 'its selector at SEARCH: its search to the goal and back only'),

@@ -65,6 +65,10 @@ def lists():
                 out.append(f'{slug}: its matrix run {run!r} is not (name, options, seconds, seeded)')
         if r.check and not {'args', 'short_s'} <= set(r.check):
             out.append(f'{slug}: its check has no args or short_s')
+        config = importlib.util.find_spec(r.module + '.config')
+        for name in r.dirs:         # --fw's variable, and the others
+            if not config or f"environ.get('{name}'" not in open(config.origin, encoding='utf-8').read():
+                out.append(f'{slug}: its config.py does not read {name}, of its dirs')
         if importlib.util.find_spec(r.run) is None:
             out.append(f'{slug}: no runner {r.run}')
     for slug in R.ROBOTS:
@@ -317,9 +321,16 @@ def ratasim(*args, cwd=None, **env):
     """`ratasim ARGS` run from a folder: (its exit code, what it printed)."""
     import subprocess
     env = dict(os.environ, PYTHONPATH=os.path.dirname(HERE), **env)
-    r = subprocess.run([sys.executable, '-m', 'ratasim', *args], capture_output=True, text=True, cwd=cwd, env=env,
-                       timeout=300)
-    return r.returncode, r.stdout + r.stderr
+    keyboard, _ = pipe = os.pipe()      # nobody types on it: what reads it waits for ever, as at a terminal
+    try:
+        r = subprocess.run([sys.executable, '-m', 'ratasim', *args], capture_output=True, text=True, cwd=cwd,
+                           env=env, timeout=100, stdin=keyboard)
+        return r.returncode, r.stdout + r.stderr
+    except subprocess.TimeoutExpired:
+        return None, 'it hung'
+    finally:
+        for fd in pipe:
+            os.close(fd)
 
 
 BROKEN = {      # a firmware's main.c, its exit code, what is said of it
@@ -331,6 +342,10 @@ BROKEN = {      # a firmware's main.c, its exit code, what is said of it
     'in its interrupt': ('int *p;\nvoid tick(void) { if (hal_ms() > 50) *p = 1; }\n'
                          'int main(void) { hal_on_tick(tick); while (1) hal_delay_ms(9); }', 1,
                          r'firmware fault: a bad pointer, in tick \(main\.c:3\)'),
+    'its stack overwritten': ('#include <string.h>\n__attribute__((noinline)) '
+                              'void fill(char *b, int n) { memset(b, 65, n); }\n'
+                              '__attribute__((noinline)) int f(int n) { char b[8]; fill(b, n); return b[3]; }\n'
+                              'int main(void) { hal_delay_ms(50); return f(200) + 1; }', 1, 'firmware fault: '),
     'a loop that never waits': ('volatile int n;\nint main(void) { hal_delay_ms(50); hal_printf("no end"); '
                                 'while (n >= 0) n = 1; }', 1,
                                 r'no end\n.*firmware hung: it runs without waiting .*, in main \(main\.c:3\)'),
@@ -357,6 +372,25 @@ def broken():
     return out
 
 
+@check('a firmware in C++, with src/, include/ and a ratasim.mk (the starter)')
+def cpp():
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        for name, text in {
+                'src/main.cpp': '#include <cstdio>\n#include "hal.h"\n#include "pid.hpp"\nstatic Pid pid(2);\n'
+                                'int main() { printf("pid %d\\n", pid.step(OFFSET)); puts("puts"); }\n',
+                'include/pid.hpp': 'struct Pid { explicit Pid(int k) : k(k) {} int step(int e); int k; };\n',
+                'lib/pid.cc': '#include "pid.hpp"\nint Pid::step(int e) { return k * e; }\n',
+                'ratasim.mk': 'SRC += $(STARTER_FW_DIR)/lib/pid.cc\nCPPFLAGS += -DOFFSET=21\n'}.items():
+            os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+            with open(os.path.join(d, name), 'w') as f:
+                f.write(text)
+        got, text = ratasim('starter', '--fw', d, '--headless', '--echo', '--max-s', '1')
+        if got or 'pid 42\n' not in text or '| puts\n' not in text:
+            out.append(f'exit {got}: {text.strip().splitlines()[-4:]}')
+    return out
+
+
 @check("ratasim matrix and sweep: from another folder, its maze and its firmware there (the starter)")
 def many():
     import csv
@@ -366,10 +400,10 @@ def many():
     with tempfile.TemporaryDirectory() as d:
         shutil.copytree(os.path.join(os.path.dirname(starter.__file__), 'fw', 'example'), os.path.join(d, 'fw'))
         shutil.copy(maze.maze_path('stairs'), os.path.join(d, 'mine.txt'))
-        got, text = ratasim('matrix', 'm', '--robots', 'starter', '--mazes', 'mine.txt', '--args=--fw fw --max-s 3',
-                            cwd=d)
+        got, text = ratasim('matrix', 'm', '--robots', 'starter', '--mazes', 'mine.txt', '--fw', 'makers,fw',
+                            '--args=--max-s 3', cwd=d)
         rows = list(csv.DictReader(open(os.path.join(d, 'm', 'summary.csv')))) if got == 0 else []
-        if len(rows) != 1 or rows[0]['error'] or float(rows[0]['end_s']) != 3:
+        if [(r['run'], r['error'], r['end_s']) for r in rows] != [('fw@fw', '', '3.0'), ('fw@makers', '', '3.0')]:
             out.append(f'matrix: exit {got}, {rows or text.strip().splitlines()[-1:]}')
         got, text = ratasim('sweep', 's', 'starter', '--vary', 'BATTERY_V=7,8', '--seeds', '2', '--maze', 'mine.txt',
                             '--max-s', '2', '--', '--fw', 'fw', cwd=d)

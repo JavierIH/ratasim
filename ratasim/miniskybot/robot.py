@@ -32,7 +32,7 @@ SERVO_FRAME_MS = 20
 
 def build():
     """Its program as a library (fw/Makefile)."""
-    return make(FW_DIR, LIB)
+    return make(FW_DIR, LIB, f'MINISKYBOT_FW_DIR={S.FW_DIR}')
 
 
 class MFirmware(FirmwareLib):

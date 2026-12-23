@@ -4,6 +4,7 @@ ROBOT = dict(
     about='KOGUMA-CHAN Mk3 in a classic maze',
     order=130,
     needs=['external/KOGUMA.MkIIl'],
+    dirs={'KOGUMA_DIR': 'external/KOGUMA.MkIIl'},
     modes=[('ratasim koguma --number 1', 'slalom search, 500 mm/s, no fan, to the goal and back (default)'),
            ('ratasim koguma --number 2', 'slalom search, back with its pseudo full search'),
            ('ratasim koguma --number 3', 'slalom search, to the goal only'),

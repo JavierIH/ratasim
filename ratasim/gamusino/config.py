@@ -7,8 +7,9 @@ from .. import paths
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
+GAMUSINO_DIR = os.environ.get('GAMUSINO_DIR', os.path.join(paths.EXTERNAL, 'gamusino'))
 # Its model: the Blender export in its repository (the submodule external/gamusino)
-CAD_GLB = os.environ.get('GAMUSINO_GLB', os.path.join(paths.EXTERNAL, 'gamusino', 'gamusino_3d', 'gamusino.glb'))
+CAD_GLB = os.environ.get('GAMUSINO_GLB', os.path.join(GAMUSINO_DIR, 'gamusino_3d', 'gamusino.glb'))
 CAD_MESHES = os.path.join(BUILD, 'cad')
 
 # ---- Assumed physics (nothing measured) --------------------------------------------------------------------------
@@ -17,7 +18,7 @@ COM_MM = (0.0, 2.0, 4.0)
 TIRE_FRICTION = 1.0
 
 # ---- Its firmware (external/gamusino/src/gamusino/gamusino.ino, an Arduino sketch for its ESP32-WROOM-32) ---------
-SKETCH = os.path.join(paths.EXTERNAL, 'gamusino', 'src', 'gamusino', 'gamusino.ino')
+SKETCH = os.path.join(GAMUSINO_DIR, 'src', 'gamusino', 'gamusino.ino')
 # The library its maker installs for its gyro (CAMBIOS.md: "STM32duino LSM6DSR"), BSD-3: downloaded at build time,
 # pinned at a commit (its version 2.3.0).
 LSM6DSR_COMMIT = '1cffb2e7676ba72360dad2ecea4f74ff7939b353'
