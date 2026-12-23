@@ -8,10 +8,10 @@ the centre line at x 1423 px.
 """
 import math
 import os
-import urllib.request
 
 import numpy as np
 
+from ..made import fetch
 from . import config as B
 
 LAYOUT_URL = ('https://raw.githubusercontent.com/Bulebots/20180216-bulebule-making-of-presentation/master/'
@@ -31,8 +31,7 @@ def layout(build=B.BUILD):
     from PIL import Image
     path = os.path.join(build, 'pcb_layout.jpg')
     if not os.path.exists(path):
-        os.makedirs(build, exist_ok=True)
-        urllib.request.urlretrieve(LAYOUT_URL, path)
+        fetch(LAYOUT_URL, path)
     im = Image.open(path).convert('RGB')
     return np.asarray(im.crop((int(im.width * 0.505), 0, im.width, im.height)))
 

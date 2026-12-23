@@ -19,6 +19,7 @@ import struct
 import numpy as np
 
 from ..futura.pcb import _triangulate
+from ..made import alone
 from ..miniskybot.cad import write_obj
 from . import config as K
 
@@ -632,6 +633,7 @@ def build():
     return entries
 
 
+@alone(K.BUILD)
 def meshes():
     manifest = os.path.join(OUT, 'manifest.json')
     if not os.path.exists(manifest) or os.path.getmtime(manifest) < max(os.path.getmtime(p) for p in _sources()):

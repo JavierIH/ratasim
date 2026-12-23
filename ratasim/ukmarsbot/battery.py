@@ -23,6 +23,7 @@ import math
 import os
 import sys
 
+from ..made import alone
 from . import config as U
 
 # The standard's sizes (mm)
@@ -253,6 +254,7 @@ def build(out=MESHES):
     return out
 
 
+@alone(U.BUILD)
 def ensure(out=MESHES):
     """The battery's meshes and label, made first if missing or older than this file or config.py."""
     f = os.path.join(out, 'battery_label.png')

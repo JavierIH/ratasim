@@ -19,6 +19,7 @@ import zipfile
 
 import numpy as np
 
+from ..made import alone, whole
 from . import config as S
 
 URL = 'https://raw.githubusercontent.com/Obijuan/obijuan-designs/master/Skymega-board/'
@@ -39,6 +40,7 @@ SKIP = ('PLACA',)               # a green square standing for the board in its 3
 EDGE = (0.07, 0.20, 0.50, 1)    # its board's edge
 
 
+@alone(S.BUILD)
 def download():
     """Its two zips in DIR (once; SKYMEGA_DOWNLOADS: a directory where they already are), checked, unzipped."""
     os.makedirs(DIR, exist_ok=True)
@@ -52,9 +54,8 @@ def download():
             else:
                 req = urllib.request.Request(URL + name, headers={'User-Agent': 'ratasim'})
                 data = urllib.request.urlopen(req, timeout=60).read()
-            with open(path + '.part', 'wb') as f:
+            with whole(path) as f:
                 f.write(data)
-            os.replace(path + '.part', path)
         with open(path, 'rb') as f:
             if hashlib.sha256(f.read()).hexdigest() != sha:
                 os.unlink(path)

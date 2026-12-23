@@ -7,11 +7,12 @@ library loaded twice from one path is loaded once, its variables as the last boo
 FirmwareLib and declares its chip's functions (their argtypes and restype) on .lib.
 """
 import ctypes as C
-import fcntl
 import os
 import shutil
 import subprocess
 import tempfile
+
+from .made import alone
 
 
 PACKAGE = os.path.dirname(os.path.abspath(__file__))
@@ -23,14 +24,12 @@ def make(fw_dir, lib, *variables, jobs=None):
     returns lib, the library's path. One make at a time per build folder (a lock file in lib's): runs started together
     (ratasim matrix) would otherwise each relink it, and one copy it while another's linker is writing it."""
     build = os.path.dirname(lib) or '.'
-    os.makedirs(build, exist_ok=True)
     # Its sources' folders (its variables NAME_DIR=... and SKETCH=..., e.g. a fork of its makers' firmware): when
     # they are not the last build's, all of it is made again (make -B); make alone would keep objects newer than the
     # other sources.
     dirs = '\n'.join(v for v in variables if v.split('=', 1)[0].endswith('_DIR') or v.startswith('SKETCH='))
     stamp = os.path.join(build, '.' + os.path.basename(lib) + '.dirs')
-    with open(os.path.join(build, '.make.lock'), 'w') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with alone(build, '.make.lock'):
         try:
             with open(stamp) as f:
                 again = f.read() != dirs

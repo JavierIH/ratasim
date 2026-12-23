@@ -20,6 +20,7 @@ import sys
 
 import numpy as np
 
+from ..made import alone
 from . import board as B
 from . import config as F
 
@@ -202,6 +203,7 @@ def build(step=F.CAD_STEP, out=F.CAD_MESHES):
     return out
 
 
+@alone(F.BUILD)
 def ensure(step=F.CAD_STEP, out=F.CAD_MESHES):
     """The meshes' directory, built first if they are missing or older than the STEP, this file (its colours, its
     caps) or board.py (its textures)."""

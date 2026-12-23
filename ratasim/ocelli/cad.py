@@ -16,6 +16,7 @@ import sys
 
 import numpy as np
 
+from ..made import alone
 from . import config as O
 
 MESHES = os.path.join(O.BUILD, 'meshes')
@@ -120,6 +121,7 @@ def build(out=MESHES):
     return out
 
 
+@alone(O.BUILD)
 def ensure(out=MESHES):
     """The meshes' directory, made first if missing or older than this file, config.py or its board."""
     m = os.path.join(out, 'manifest.json')

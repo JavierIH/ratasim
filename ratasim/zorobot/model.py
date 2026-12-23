@@ -5,6 +5,7 @@ import os
 
 from .. import config as RC
 from ..hand import hand_xml
+from ..made import alone
 from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
 from . import cad
 from . import config as Z
@@ -14,7 +15,8 @@ TIRE_SCALE = Z.WHEEL_RADIUS_MM / Z.TIRE_CAD_RADIUS_MM
 
 
 def _meshes():
-    return json.load(open(os.path.join(cad.ensure(Z.CAD_STEP, Z.CAD_MESHES), 'manifest.json')))
+    with alone(Z.BUILD):
+        return json.load(open(os.path.join(cad.ensure(Z.CAD_STEP, Z.CAD_MESHES), 'manifest.json')))
 
 
 def _visual(entry, pos=(0, 0, 0)):

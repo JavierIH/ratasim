@@ -22,6 +22,7 @@ import struct
 
 import numpy as np
 
+from ..made import alone
 from . import config as S
 from . import skymega
 
@@ -320,6 +321,7 @@ def skymega_parts():
         return [(n, p, tuple(c)) for n, p, c in json.load(f)]
 
 
+@alone(S.BUILD)
 def build(out=MESHES):
     """Its meshes in out: {name: path}."""
     path = {k: os.path.join(out, f'{k}.obj') for k in names()}

@@ -21,6 +21,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
+from ..made import alone, whole
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')             # its downloads, its sources unzipped, its firmware library, meshes
 
@@ -80,11 +82,11 @@ def _get(url, path):
                 raise
             print(f'{os.path.basename(path)}: {e}; again in {5 * 2 ** attempt} s', flush=True)
             time.sleep(5 * 2 ** attempt)
-    with open(path + '.part', 'wb') as f:
+    with whole(path) as f:
         f.write(data)
-    os.replace(path + '.part', path)
 
 
+@alone(BUILD)
 def download():
     """Its files in BUILD (once; FUTURA_DOWNLOADS: a directory where they already are, or are kept), checked, unzipped: its
     firmware's sources to PROJECT, its STL files to PRINTS, its Gerber files to GERBERS; its controller sample
@@ -95,13 +97,12 @@ def download():
         path = os.path.join(BUILD, name)
         if not os.path.exists(path):
             if local and os.path.exists(os.path.join(local, name)):
-                with open(os.path.join(local, name), 'rb') as src, open(path, 'wb') as dst:
+                with open(os.path.join(local, name), 'rb') as src, whole(path) as dst:
                     dst.write(src.read())
             else:
                 _get(url, path)
                 if local and _sha256(path) == sha:            # kept there for the next time (the CI's cache)
-                    os.makedirs(local, exist_ok=True)
-                    with open(path, 'rb') as src, open(os.path.join(local, name), 'wb') as dst:
+                    with open(path, 'rb') as src, whole(os.path.join(local, name)) as dst:
                         dst.write(src.read())
         if _sha256(path) != sha:
             os.unlink(path)
@@ -126,10 +127,8 @@ def download():
             raise RuntimeError(f'controller-sample.c: {old!r} not found once')
         text = text.replace(old, new)
     if not os.path.exists(SAMPLE) or open(SAMPLE).read() != text:     # rewritten only when its mends change
-        os.makedirs(os.path.dirname(SAMPLE), exist_ok=True)
-        with open(SAMPLE + '.part', 'w') as f:
+        with whole(SAMPLE, 'w') as f:
             f.write(text)
-        os.replace(SAMPLE + '.part', SAMPLE)
 
 
 # ---- From its firmware (user_Libraries) --------------------------------------------------------------------------

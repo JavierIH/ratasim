@@ -23,11 +23,11 @@ import math
 import os
 import re
 import sys
-import urllib.request
 import xml.etree.ElementTree as ET
 
 import numpy as np
 
+from ..made import alone, fetch, whole
 from . import config as U
 from . import pcb
 from .kicad import ORIGIN, Board, find, one
@@ -108,10 +108,9 @@ def source(path, board_path):
         rel = re.sub(r'^\$\{KICAD\d*_3DMODEL_DIR\}/', '', path)
         rel = re.sub(r'\.wrl$', '.step', rel)
         local = os.path.join(PARTS, rel.replace('/', '__'))
-        if not os.path.exists(local):
-            os.makedirs(PARTS, exist_ok=True)
-            urllib.request.urlretrieve(KICAD + rel, local + '.part')
-            os.replace(local + '.part', local)
+        with alone(U.BUILD):            # (Ocelli's parts come from here too)
+            if not os.path.exists(local):
+                fetch(KICAD + rel, local)
         return local
     here = os.path.dirname(board_path)
     return os.path.normpath(os.path.join(here, path.replace('${KIPRJMOD}/', '')))
@@ -215,15 +214,16 @@ def _step(path):
     return [(rgb, np.concatenate(t)) for rgb, t in by_colour.items()]
 
 
+@alone(U.BUILD)
 def tessellation(path):
     """[(rgb 0-255, triangles (n, 3, 3) in the model's units)] of a model, cached (made again when this file is
     newer: its colours)."""
     npz = os.path.join(PARTS, os.path.basename(path) + '.npz')
     if not (os.path.exists(npz) and os.path.getmtime(npz) >= max(os.path.getmtime(path), os.path.getmtime(__file__))):
-        os.makedirs(PARTS, exist_ok=True)
         groups = _x3d(path) if path.lower().endswith('.x3d') else _step(path)
-        np.savez_compressed(npz, rgb=np.array([c for c, _ in groups]),
-                            **{f't{i}': t for i, (_, t) in enumerate(groups)})
+        with whole(npz) as f:
+            np.savez_compressed(f, rgb=np.array([c for c, _ in groups]),
+                                **{f't{i}': t for i, (_, t) in enumerate(groups)})
     z = np.load(npz)
     return [(tuple(int(v) for v in z['rgb'][i]), z[f't{i}']) for i in range(len(z['rgb']))]
 
@@ -307,6 +307,7 @@ def build(out=MESHES):
     return out
 
 
+@alone(U.BUILD)
 def ensure(out=MESHES):
     """The meshes' directory, made first if they are missing or older than this file, pcb.py, config.py or the
     boards."""

@@ -17,6 +17,7 @@ import struct
 import numpy as np
 
 from ..hand import hand_xml
+from ..made import alone
 from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
 from .. import config as C
 from . import config as F
@@ -58,6 +59,7 @@ def _write_stl(path, tris):
     os.replace(path + '.part', path)
 
 
+@alone(F.BUILD)
 def meshes():
     """Its meshes in MESHES (made again when pcb.py or config.py is newer): its board's faces and their textures
     (pcb.py), its wheel (centred, its axis x) and its skate (centred, on z = 0)."""

@@ -27,6 +27,7 @@ import sys
 
 import numpy as np
 
+from ..made import alone
 from . import config as K
 
 TYRE = ('コンポーネント1', 'Component1')
@@ -495,6 +496,7 @@ def build(step=K.CAD_STEP, out=K.CAD_MESHES):
     return out
 
 
+@alone(K.BUILD)
 def ensure(step=K.CAD_STEP, out=K.CAD_MESHES):
     """The meshes' directory, built first if they are missing or older than the STEP, the KiCad board or the code."""
     from . import pcb

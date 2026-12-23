@@ -12,8 +12,8 @@ face seen from below: mirrored, its left on the right.
 textures(out) writes board_top.png and board_bottom.png over FRAME, both seen from above (u = x, v = y)."""
 import hashlib
 import os
-import urllib.request
 
+from ..made import alone, fetch
 from . import config as F
 
 URL = 'https://raiju.team/images/fujin/'
@@ -37,17 +37,13 @@ def _sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+@alone(F.BUILD)
 def download():
     """Its photos in PHOTOS_DIR (once), checked."""
-    os.makedirs(PHOTOS_DIR, exist_ok=True)
     for name, sha, _ in PHOTOS.values():
         path = os.path.join(PHOTOS_DIR, name)
         if not os.path.exists(path):
-            req = urllib.request.Request(URL + name, headers={'User-Agent': 'ratasim'})     # Python's refused
-            data = urllib.request.urlopen(req, timeout=60).read()
-            with open(path + '.part', 'wb') as f:
-                f.write(data)
-            os.replace(path + '.part', path)
+            fetch(URL + name, path)
         if _sha256(path) != sha:
             os.unlink(path)
             raise SystemExit(f'Fujin: {name} is not the photo pinned in ratasim/fujin/board.py (SHA-256 {sha})')

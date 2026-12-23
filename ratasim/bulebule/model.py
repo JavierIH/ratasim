@@ -14,6 +14,7 @@ import numpy as np
 
 from .. import config as RC
 from ..hand import hand_xml
+from ..made import alone
 from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
 from . import config as B, parts, pcb
 
@@ -324,9 +325,12 @@ def _write_stl(path, tris):
         fh.write(b'\0' * 80 + struct.pack('<I', len(tris)) + rec.tobytes())
 
 
+@alone(B.BUILD)
 def _manifest():
+    """Its meshes, made first if they are missing or older than this file, parts.py, pcb.py or config.py."""
     m = os.path.join(OUT, 'manifest.json')
-    if not os.path.exists(m):
+    if not os.path.exists(m) or os.path.getmtime(m) < max(os.path.getmtime(f.__file__) for f in (parts, pcb, B)) or \
+            os.path.getmtime(m) < os.path.getmtime(__file__):
         build()
     return json.load(open(m))
 

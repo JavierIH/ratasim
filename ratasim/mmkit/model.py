@@ -14,6 +14,7 @@ import re
 
 from .. import config as RC
 from ..hand import hand_xml
+from ..made import alone
 from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, torus_mesh_xml, wire_xml
 from . import config as M
 
@@ -199,6 +200,7 @@ def _quad_obj(path, corners, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
         f.write('f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n')
 
 
+@alone(M.BUILD)
 def ensure_art(out=ART):
     """Its board's top face (board_top.obj, UVs on board_top.png) and its label (label.obj, label.png), made if
     missing or older than this file."""

@@ -3,10 +3,10 @@ the designs that use them), downloaded and tessellated at build time (gmsh, `pip
 z = 0 is the board's surface, so through-hole parts sit on it with their legs through the board.
 """
 import os
-import urllib.request
 
 import numpy as np
 
+from ..made import fetch, whole
 from . import config as B
 
 KICAD = 'https://gitlab.com/kicad/libraries/kicad-packages3D/-/raw/master/'
@@ -76,15 +76,15 @@ def load(name):
     """[(rgb, triangles (n, 3, 3) mm)] of a part, centred in x and y, z = 0 on the board."""
     npz = os.path.join(CACHE, name + '.z0.npz')
     if not os.path.exists(npz):
-        os.makedirs(CACHE, exist_ok=True)
         step = os.path.join(CACHE, name + '.step')
         if not os.path.exists(step):
-            urllib.request.urlretrieve(KICAD + PARTS[name], step)
+            fetch(KICAD + PARTS[name], step)
         groups = tessellate(step)
         allv = np.concatenate([t.reshape(-1, 3) for _, t in groups])
         lo, hi = allv.min(axis=0), allv.max(axis=0)
         shift = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0])
-        np.savez_compressed(npz, rgb=np.array([c for c, _ in groups]),
-                            **{f't{i}': t - shift for i, (_, t) in enumerate(groups)})
+        with whole(npz) as f:
+            np.savez_compressed(f, rgb=np.array([c for c, _ in groups]),
+                                **{f't{i}': t - shift for i, (_, t) in enumerate(groups)})
     z = np.load(npz)
     return [(tuple(int(v) for v in z['rgb'][i]), z[f't{i}']) for i in range(len(z['rgb']))]

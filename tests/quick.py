@@ -241,6 +241,45 @@ def fitting():
         f.robot.fw.close()
 
 
+@check('files made once: one process makes them, the others wait; a file cut short is not left')
+def made():
+    import subprocess
+    from ratasim.made import alone, whole
+    out = []
+    with tempfile.TemporaryDirectory() as d:
+        code = ('import os, sys, time\n'
+                'from ratasim.made import alone, whole\n'
+                'd = sys.argv[1]\n'
+                '@alone(d)\n'
+                'def ensure():\n'
+                '    if not os.path.exists(d + "/mesh"):\n'
+                '        with whole(d + "/mesh", "w") as f:\n'
+                '            f.write("half"); f.flush(); time.sleep(0.2); f.write(" and half")\n'
+                '        open(d + "/log", "a").write("made\\n")\n'
+                '    return open(d + "/mesh").read()\n'
+                'sys.exit(ensure() != "half and half")\n')
+        env = dict(os.environ, PYTHONPATH=os.path.dirname(HERE))
+        runs = [subprocess.Popen([sys.executable, '-c', code, d], env=env) for _ in range(4)]
+        if any([p.wait() for p in runs]):
+            out.append('a run read a file not whole')
+        n = len(open(os.path.join(d, 'log')).readlines())
+        if n != 1:
+            out.append(f'made {n} times')
+        with alone(d), alone(d):        # its own folder's again, from inside: no wait for itself
+            pass
+        path = os.path.join(d, 'cut')
+        try:
+            with whole(path) as f:
+                f.write(b'half')
+                raise KeyboardInterrupt
+        except KeyboardInterrupt:
+            pass
+        left = [n for n in os.listdir(d) if n.startswith('cut')]
+        if left:
+            out.append(f'a write cut short left {left}')
+    return out
+
+
 @check('firmware builds: another source folder, a full build')
 def builds():
     from ratasim.fwlib import make

@@ -9,7 +9,6 @@ it runs below the speed its maker measured for that duty (both inputs equal: no 
 import ctypes as C
 import math
 import os
-import urllib.request
 
 import mujoco
 import numpy as np
@@ -18,6 +17,7 @@ from .. import config as RC
 from ..model import MM, WALL_GROUP
 from ..fwlib import FirmwareLib, make
 from ..body import MazeBody
+from ..made import alone, fetch
 from . import config as G
 from . import model
 
@@ -28,12 +28,10 @@ LIB = os.path.join(G.BUILD, 'libgamusinofw.so')
 def build():
     """Its sketch as a library; the LSM6DSR library downloaded first (once)."""
     lsm = os.path.join(G.BUILD, 'LSM6DSR')
-    os.makedirs(lsm, exist_ok=True)
-    for name in G.LSM6DSR_FILES:
-        path = os.path.join(lsm, name)
-        if not os.path.exists(path):
-            urllib.request.urlretrieve(G.LSM6DSR_URL + name, path + '.part')
-            os.replace(path + '.part', path)
+    with alone(G.BUILD):
+        for name in G.LSM6DSR_FILES:
+            if not os.path.exists(os.path.join(lsm, name)):
+                fetch(G.LSM6DSR_URL + name, os.path.join(lsm, name))
     return make(FW_DIR, LIB, f'SKETCH={G.SKETCH}', f'LSM6DSR_DIR={lsm}')
 
 
