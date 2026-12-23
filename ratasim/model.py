@@ -9,6 +9,13 @@ def _f(*v):
     return ' '.join(f'{x:.6g}' for x in v)
 
 
+def inertia(xx, yy, zz):
+    """A body's diaginertia with this turning inertia zz: MuJoCo refuses one over xx + yy (no solid has it), as a
+    measured or a --set one can be; then xx and yy are scaled up to a flat plate's, whose zz is their sum."""
+    k = max(1.0, zz * (1 + 1e-5) / (xx + yy))
+    return xx * k, yy * k, zz
+
+
 def maze_xml(maze):
     cell, t, h, cap = C.CELL_MM * MM, C.WALL_MM * MM, C.WALL_H_MM * MM, C.CAP_MM * MM
     n = maze.size

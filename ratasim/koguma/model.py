@@ -9,7 +9,7 @@ import re
 
 from .. import config as RC
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
 from . import cad
 from . import config as K
 
@@ -81,7 +81,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     xml = f'''
     <body name="robot" pos="{_f(start_xy[0] * RC.CELL_MM * MM, start_xy[1] * RC.CELL_MM * MM, r * MM)}">
       <freejoint name="robot"/>
-      <inertial pos="{_f(*(v * MM for v in K.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(5.5e-5, 2.5e-5, K.YAW_INERTIA - 4e-6)}"/>
+      <inertial pos="{_f(*(v * MM for v in K.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(*inertia(5.5e-5, 2.5e-5, K.YAW_INERTIA - 4e-6))}"/>
       {hull}{skids}
       {chassis}{sites}{wheels}
     </body>'''

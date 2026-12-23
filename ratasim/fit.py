@@ -9,23 +9,21 @@ REAL.csv: the real robot's log of the same test, with a t_ms column (ms since th
 has rows, up to the end of the bench's test, and minimises their RMS difference (Nelder-Mead, each value kept
 positive). It prints the best values as --set options, and the RMS difference before and after.
 
-The motor's values (MOTOR_KE or MOTOR_KT, MOTOR_R_OHM, GEAR, GEAR_EFFICIENCY, MOTOR_FRICTION_NM) are changed in its
-motor (ratasim/motor.py); any other config.py value, the robot made again with it. A value that a fit moves far, or
-that two fits find differently, is not settled by that test: fit it to another (step in the air and on the floor,
-spin), and check the result in mazes.
+A value is one of its config.py's, by its name there (as --set takes it: ratasim/overrides.py), and what its config.py
+computes from it follows. A value that a fit moves far, or that two fits find differently, is not settled by that
+test: fit it to another (step in the air and on the floor, spin), and check the result in mazes.
 """
 import argparse
+import ast
 import csv
+import importlib
 import io
 import math
 import sys
 
 import numpy as np
 
-from . import bench, registry
-
-MOTOR_ATTR = {'MOTOR_KE': 'ke', 'MOTOR_KT': 'ke', 'MOTOR_R_OHM': 'r_ohm', 'GEAR': 'gear',
-              'GEAR_EFFICIENCY': 'efficiency', 'MOTOR_FRICTION_NM': 'friction_nm'}
+from . import bench, overrides, registry
 
 
 def read_log(path, column):
@@ -76,33 +74,49 @@ def nelder_mead(f, x0, evals, step=0.15):
     return simplex[i], values[i]
 
 
+def motor_made(motor):
+    """Where a robot's MOTOR was made: (its robot module, the code after MOTOR =, the config names it reads)."""
+    for m in list(sys.modules.values()):
+        if getattr(m, 'MOTOR', None) is motor and getattr(m, '__file__', None):
+            with open(m.__file__, encoding='utf-8') as f:
+                for node in ast.parse(f.read()).body:
+                    if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'MOTOR'
+                                                            for t in node.targets):
+                        reads = {n.attr for n in ast.walk(node.value) if isinstance(n, ast.Attribute)}
+                        return m, compile(ast.Expression(node.value), m.__file__, 'eval'), reads
+    raise SystemExit('ratasim fit: where its MOTOR is made was not found (its robot.py\'s MOTOR = ...)')
+
+
 class Fit:
     def __init__(self, slug, test, column, duty, ms, air, params):
         self.slug, self.test, self.column, self.duty, self.ms, self.air = slug, test, column, duty, ms, air
         self.robot, self.module, self.config = bench.make(slug)
         self.params = params
-        self.start = []
-        for p in params:
-            if p in MOTOR_ATTR:
-                self.start.append(getattr(self.module.MOTOR, MOTOR_ATTR[p]))
-            elif hasattr(self.config, p):
-                self.start.append(float(getattr(self.config, p)))
-            else:
-                raise SystemExit(f'ratasim fit: {self.config.__name__} has no {p}')
-            if self.start[-1] <= 0:
-                raise SystemExit(f'ratasim fit: {p} is {self.start[-1]}: only positive values are fitted')
-        self.remake = any(p not in MOTOR_ATTR for p in params)
+        self.where = [overrides.find(registry.get(slug).module, p) for p in params]
+        self.start = [getattr(m, n) for m, n in self.where]
+        for p, v in zip(params, self.start):
+            if not isinstance(v, (int, float)) or v <= 0:
+                raise SystemExit(f'ratasim fit: {p} is {v!r}: only positive numbers are fitted')
+
+    def set(self, values):
+        """These values in its config.py, its motor made again with them and, if they are more than its motor's,
+        its robot too."""
+        new = {}
+        for (m, n), v in zip(self.where, values):
+            new.setdefault(m, {})[n] = float(v)
+        changed = {n for _, n in self.where}
+        for m, those in new.items():
+            changed |= set(overrides.follow(m, those))
+        maker, code, reads = motor_made(self.module.MOTOR)
+        vars(self.module.MOTOR).update(vars(eval(code, vars(maker))))       # noqa: S307: its own module's code
+        if not changed <= reads:
+            self.robot.fw.close()
+            importlib.reload(self.module)
+            self.robot, _, _ = bench.make(self.slug)
 
     def run(self, values):
         """The bench's test with these values: (t_ms, column)."""
-        for p, v in zip(self.params, values):
-            if p in MOTOR_ATTR:
-                setattr(self.module.MOTOR, MOTOR_ATTR[p], v)
-            else:
-                setattr(self.config, p, v)
-        if self.remake:
-            self.robot.fw.close()
-            self.robot, _, _ = bench.make(self.slug)
+        self.set(values)
         out = io.StringIO()
         u = self.duty
         bench.drive(self.robot, self.module, self.config, (u, u) if self.test == 'step' else (-u, u), self.ms,
@@ -114,7 +128,9 @@ class Fit:
 
     def rms(self, values, t_real, v_real):
         t, v = self.run(values)
-        keep = t_real <= t[-1]
+        keep = (t_real >= 0) & (t_real <= t[-1])
+        if not keep.any():
+            raise SystemExit(f'ratasim fit: the log has no rows from 0 to {t[-1]:.0f} ms (its t_ms: since the duty was set)')
         return math.sqrt(float(np.mean((np.interp(t_real[keep], t, v) - v_real[keep]) ** 2)))
 
 
@@ -131,7 +147,6 @@ def main(argv=None):
     p.add_argument('--ms', type=int, default=1000)
     p.add_argument('--air', action='store_true')
     p.add_argument('--evals', type=int, default=60, help='bench runs, at most')
-    from . import overrides
     args, sets = overrides.split(sys.argv[1:] if argv is None else list(argv))
     a = p.parse_args(args)
     if registry.get(a.robot):

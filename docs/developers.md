@@ -101,8 +101,10 @@ program), and `:press`, `:cover`, `:lift`, `:put-down`, `:wait MS` and `:quit` a
 firmware reads no serial port says so. Ratatron's console is its own ([simulator.md](simulator.md)).
 
 `--set NAME=VALUE` (repeatable) changes one of its `config.py`'s numbers for that run, without editing the file:
-`ratasim zorobot --set MOTOR_R_OHM=3.1 --set TIRE_FRICTION=0.9`. A dotted name reaches another module
-(`--set robot.IR_SIGMA_DEG=2.0`). Each value is printed at the start and goes into the `--json` result
+`ratasim zorobot --set MOTOR_R_OHM=3.1 --set TIRE_FRICTION=0.9`. What its `config.py` computes from the number follows
+(UKMARSBOT's motor resistance from its mass). A dotted name reaches another module (`--set robot.IR_SIGMA_DEG=2.0`),
+and a name that does not exist is refused with the nearest ones. Each value is printed at the start, with what it moved,
+and goes into the `--json` result
 ([ratasim/overrides.py](../ratasim/overrides.py)).
 
 `--trace OUT.npz` records its run every 10 ms with no window: its pose and joints, each motor's torque, each wheel's
@@ -111,7 +113,7 @@ and outputs (every robot: duties, steps or servo pulses, encoder counts, sensor 
 turns it into a table to plot or to set beside your robot's own log.
 
 `ratasim bench ROBOT step|spin|ir` puts a robot's motors and sensors on a bench, with no maze and no firmware: both
-motors at a duty (`--duty`, `--air`), spinning in place, or facing a wall from 10 to 300 mm. Its output is CSV, to
+motors at a duty on an open floor (`--duty`, `--air`), spinning in place, or facing a wall from 10 to 300 mm. Its output is CSV, to
 set beside the same tests on the real robot ([ratasim/bench.py](../ratasim/bench.py)). `ratasim fit ROBOT step
 REAL.csv --params MOTOR_R_OHM,GEAR_EFFICIENCY` fits unmeasured values to the real robot's log of the same test and
 prints them as `--set` options ([ratasim/fit.py](../ratasim/fit.py)).

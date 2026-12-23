@@ -13,7 +13,7 @@ import os
 
 from .. import config as C
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml
 from . import battery, cad
 from . import config as U
 from . import pcb
@@ -157,7 +157,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     return f'''
     <body name="{p}robot" pos="{_f(start_xy[0] * C.CELL_MM * MM, start_xy[1] * C.CELL_MM * MM, 0.0005)}">
       <freejoint name="{p}robot"/>
-      <inertial pos="{_f(*(v * MM for v in U.COM_MM))}" mass="{mass:.4f}" diaginertia="{_f(1.25e-4, 1.0e-4, izz)}"/>
+      <inertial pos="{_f(*(v * MM for v in U.COM_MM))}" mass="{mass:.4f}" diaginertia="{_f(*inertia(1.25e-4, 1.0e-4, izz))}"/>
       <geom name="{p}hull" class="khull" type="mesh" mesh="k_hull"/>
       {skids}{_chassis()}{sites}{wheels}
     </body>'''

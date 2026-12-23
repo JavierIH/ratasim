@@ -15,7 +15,7 @@ import re
 from .. import config as RC
 from ..hand import hand_xml
 from ..made import alone
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, torus_mesh_xml, wire_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml, torus_mesh_xml, wire_xml
 from . import config as M
 
 ART = os.path.join(M.BUILD, 'art')        # its board's texture and face, its label (made by ensure_art)
@@ -401,7 +401,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     xml = f'''
     <body name="robot" pos="{_f(start_xy[0] * RC.CELL_MM * MM, start_xy[1] * RC.CELL_MM * MM, 0.0002)}">
       <freejoint name="robot"/>
-      <inertial pos="{_f(*(v * MM for v in M.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(*M.INERTIA)}"/>
+      <inertial pos="{_f(*(v * MM for v in M.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(*inertia(*M.INERTIA))}"/>
       <geom name="hull" class="mkhull" type="mesh" mesh="mk_hull"/>{skids}
       {parts_xml()}{sites}{wheels_xml()}
     </body>'''

@@ -182,7 +182,7 @@ def sets():
         overrides.apply('ratasim.nezumibot', found)
         if (N.BATTERY_V, N.GEAR_EFFICIENCY) != (8.0, 0.5) or not isinstance(N.BATTERY_V, float):
             out.append(f'not set: {N.BATTERY_V!r} {N.GEAR_EFFICIENCY!r}')
-        for bad in ('NO_SUCH=1', 'BATTERY_V=high', 'BATTERY_V'):
+        for bad in ('NO_SUCH=1', 'BATTERY_V=high', 'BATTERY_V', 'config.NO_SUCH=1', 'nomodule.X=1'):
             try:
                 overrides.apply('ratasim.nezumibot', [bad])
                 out.append(f'{bad}: not refused')
@@ -191,6 +191,34 @@ def sets():
     finally:
         N.BATTERY_V, N.GEAR_EFFICIENCY = was
         overrides.APPLIED.clear()
+    # In a process of its own (its modules not imported yet): a config value set after one of another module, which
+    # is made from the config; what a config computes from a value follows; the starter's body's numbers by name.
+    import subprocess
+    code = '''
+from ratasim import overrides
+overrides.apply('ratasim.zorobot', ['robot.IR_FAR_MM=300', 'MOTOR_KE=0.002'])
+from ratasim.zorobot import config, robot
+assert robot.IR_FAR_MM == 300 and robot.MOTOR.ke == 0.002, vars(robot.MOTOR)
+assert robot.MOTOR.friction_nm == config.MOTOR_FRICTION_NM and abs(config.MOTOR_FRICTION_NM - 0.0004) < 1e-9, 'its friction'
+overrides.apply('ratasim.starter', ['BATTERY_V=8'])
+from ratasim.nezumibot import config
+assert config.BATTERY_V == 8.0, config.BATTERY_V
+'''
+    r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                       env=dict(os.environ, PYTHONPATH=os.path.dirname(HERE)))
+    if r.returncode:
+        out.append((r.stderr.strip().splitlines() or ['?'])[-1])
+    return out
+
+
+@check('every config.py run again as it is comes out as it was (--set does it)')
+def follows():
+    from ratasim import overrides, registry
+    out = []
+    for slug, r in registry.robots().items():
+        if importlib.util.find_spec(r.module + '.config'):
+            moved = overrides.follow(importlib.import_module(r.module + '.config'), {})
+            out += [f'{slug}: {n} was {a!r}, now {b!r}' for n, (a, b) in moved.items()]
     return out
 
 
@@ -229,7 +257,7 @@ def fitting():
     import numpy as np
     from ratasim import bench, fit as F
     f = F.Fit('starter', 'step', 'speed_mm_s', 0.5, 300, False, ['MOTOR_R_OHM'])
-    was = f.module.MOTOR.r_ohm
+    was = f.start[0]
     try:
         f.module.MOTOR.r_ohm = was * 1.3
         out = io.StringIO()
@@ -237,12 +265,11 @@ def fitting():
         rows = list(C.DictReader(io.StringIO(out.getvalue())))
         t = np.array([float(r['t_ms']) for r in rows])
         v = np.array([float(r['speed_mm_s']) for r in rows])
-        f.module.MOTOR.r_ohm = was
         best, _ = F.nelder_mead(lambda x: f.rms(np.exp(x), t, v), np.log([was]), 20)
         found = float(np.exp(best[0]))
         return [] if abs(found / (was * 1.3) - 1) < 0.03 else [f'found {found:.3g} ohm, not {was * 1.3:.3g}']
     finally:
-        f.module.MOTOR.r_ohm = was
+        f.set([was])
         f.robot.fw.close()
 
 

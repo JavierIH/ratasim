@@ -5,7 +5,7 @@ skids under its board's nose and tail."""
 import re
 
 from ..hand import hand_xml
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia
 from . import cad
 from . import config as K
 
@@ -141,7 +141,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix='', cell_mm=K.CELL_MM):
     xml = f'''
     <body name="robot" pos="{_f(start_xy[0] * cell_mm * MM, start_xy[1] * cell_mm * MM, 0)}">
       <freejoint name="robot"/>
-      <inertial pos="{_f(*(v * MM for v in K.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(1.5e-5, 1.2e-5, K.YAW_INERTIA)}"/>
+      <inertial pos="{_f(*(v * MM for v in K.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(*inertia(1.5e-5, 1.2e-5, K.YAW_INERTIA))}"/>
       {hull}{skids}
       {body}{sites}{wheels}
     </body>'''

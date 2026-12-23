@@ -15,7 +15,7 @@ import numpy as np
 from .. import config as RC
 from ..hand import hand_xml
 from ..made import alone
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml
 from . import config as B, parts, pcb
 
 OUT = os.path.join(B.BUILD, 'cad')
@@ -389,7 +389,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     return f'''
     <body name="{p}robot" pos="{_f(start_xy[0] * RC.CELL_MM * MM, start_xy[1] * RC.CELL_MM * MM, 0)}">
       <freejoint name="{p}robot"/>
-      <inertial pos="{_f(*(v * MM for v in B.COM))}" mass="{m:.4f}" diaginertia="{_f(9e-5, 6e-5, B.INERTIA_Z)}"/>
+      <inertial pos="{_f(*(v * MM for v in B.COM))}" mass="{m:.4f}" diaginertia="{_f(*inertia(9e-5, 6e-5, B.INERTIA_Z))}"/>
       <geom name="{p}hull" class="bhull" type="mesh" mesh="b_hull"/>
       {chassis}{sites}{wheels}
     </body>'''

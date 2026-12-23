@@ -13,7 +13,7 @@ from .. import config as RC
 from ..hand import hand_xml
 import math
 
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, wire_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml, wire_xml
 from . import cad
 from . import config as O
 
@@ -218,7 +218,7 @@ def robot_xml(start_xy=(0.5, 0.5), prefix=''):
     xml = f'''
     <body name="robot" pos="{_f(start_xy[0] * RC.CELL_MM * MM, start_xy[1] * RC.CELL_MM * MM, 0.0002)}">
       <freejoint name="robot"/>
-      <inertial pos="{_f(*(v * MM for v in O.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(*O.INERTIA)}"/>
+      <inertial pos="{_f(*(v * MM for v in O.COM_MM))}" mass="{m:.4f}" diaginertia="{_f(*inertia(*O.INERTIA))}"/>
       <geom name="hull" class="ochull" type="mesh" mesh="oc_hull"/>{skids}
       {visual}{parts_xml()}{sites}{wheels_xml()}
     </body>'''

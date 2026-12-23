@@ -6,7 +6,7 @@ import os
 from .. import config as RC
 from ..hand import hand_xml
 from ..made import alone
-from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
+from ..model import MM, ROBOT_GROUP, WALL_GROUP, _f, inertia, maze_xml, tyre_pairs_xml as shared_tyre_pairs_xml
 from . import cad
 from . import config as Z
 
@@ -53,7 +53,7 @@ def robot_xml(start_xy=(0.5, 0.5)):
     return f'''
     <body name="robot" pos="{_f(start_xy[0] * RC.CELL_MM * MM, start_xy[1] * RC.CELL_MM * MM, Z.AXLE_HEIGHT_MM * MM)}">
       <freejoint name="robot"/>
-      <inertial pos="{_f(*(v * MM for v in Z.COM_MM))}" mass="{i:.4f}" diaginertia="{_f(6.4e-5 * i / 0.077, 4.1e-5 * i / 0.077, Z.YAW_INERTIA - wheels_yaw)}"/>
+      <inertial pos="{_f(*(v * MM for v in Z.COM_MM))}" mass="{i:.4f}" diaginertia="{_f(*inertia(6.4e-5 * i / 0.077, 4.1e-5 * i / 0.077, Z.YAW_INERTIA - wheels_yaw))}"/>
       {hull}{skids}
       {chassis}{sites}{wheels}
     </body>'''
