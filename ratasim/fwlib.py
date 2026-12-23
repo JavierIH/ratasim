@@ -8,6 +8,7 @@ FirmwareLib and declares its chip's functions (their argtypes and restype) on .l
 """
 import atexit
 import ctypes as C
+import glob
 import hashlib
 import os
 import re
@@ -42,6 +43,16 @@ def _copy(lib):
     return path
 
 
+def _forget(build):
+    """The forks' build folders in it whose sources' folders are no longer there: deleted."""
+    with alone(build, '.forks.lock'):
+        for stamp in glob.glob(os.path.join(build, 'fw-*', '.*.dirs')):
+            with open(stamp) as f:
+                folders = [v.split('=', 1)[1] for v in f.read().split('\n') if '=' in v]
+            if not all(map(os.path.exists, folders)):
+                shutil.rmtree(os.path.dirname(stamp), ignore_errors=True)
+
+
 def make(fw_dir, lib, *variables, jobs=None):
     """Its library made (make -s -C fw_dir, only what a changed source needs), with make's variables ('NAME=value')
     and RATASIM, this package's folder (its shared parts, as ratasim/opencm3/, for a robot outside it);
@@ -55,6 +66,7 @@ def make(fw_dir, lib, *variables, jobs=None):
     # each built once however many times one is run after the other (their Makefiles build in BUILD).
     outside = [v for v in dirs.split('\n') if v and not _inside(v.split('=', 1)[1], paths.REPO)]
     if outside and _inside(fw_dir, PACKAGE):
+        _forget(build)
         build = os.path.join(build, 'fw-' + hashlib.sha256(dirs.encode()).hexdigest()[:10])
         lib = os.path.join(build, os.path.basename(lib))
         variables += (f'BUILD={build}',)
