@@ -5,8 +5,10 @@ a copy of that contest's maze layout; as its makers start it, its default seed),
 53b5392). These are the simulator's times, not a contest's: none of these runs took place at OSHWDEM or at any other
 event, and they say nothing of how the real robots did there. ZoroBot3 measured again the same day with its firmware
 back at 1056343 (2026-03; with its makers' latest, 8b71701, its best was 7.81 s, at speed 1). Fujin measured again on
-2026-12-06, its IR spot drawn smooth across a wall's end and its chip's clock fixed (62ac79b, bfdc397). For each
-robot that reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
+2026-12-06, its IR spot drawn smooth across a wall's end and its chip's clock fixed (62ac79b, bfdc397). On 2026-12-23
+(3d99430) each robot's best mode was run again, or, for Ratatron, Fujin and Bulebule, its full check (`tests/robots.py
+--full`): the same times, but NezumiBot's and the MMkit's, whose models had changed since (its tyres' grip, f4f9799;
+its dimensions, measured on its photo, fe7beb9): theirs are the new ones. For each robot that reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
 
 The time is the stopwatch's (`ratasim/stopwatch.py`): from the robot leaving the start cell to it entering a goal
 cell, as a contest's timer takes it. A speed run's time is that run's alone, after its own search (its search's time
@@ -23,9 +25,9 @@ between runs is not one).
 | 5 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
 | 6 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
 | 7 | Perenquén | its wall following, the left wall (`--side left`) | **65.0 s** ² | | grazes 2 walls and a post |
-| 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **110.0 s** | | grazes a post (its second time there; its first 110.15 s, 2 posts) |
+| 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **104.50 s** | | grazes 2 posts (its second time there; its first 105.44 s, 3 posts) |
 | 9 | UKMARSBOT | function 2: its search | **125.26 s** | 125.3 s | grazes 2 walls |
-| 10 | MMkit | its search (selector SEL1 high) | **258.45 s** | 258.5 s | clean ³ |
+| 10 | MMkit | its search (selector SEL1 high) | **256.82 s** | 256.8 s | grazes a wall ³ |
 
 ¹ After its search, each of its runs faster than the one before: 41.37, 34.56, 31.10, 29.61 and 29.16 s; the next
 one cut by the time limit (below), at 481 s simulated.
@@ -35,8 +37,8 @@ through the goal. 65.0 s is its fifth time from its start cell to the goal, at 4
 reaches the goal is 156.4 s after it first left its start cell (75.0 s from its third time through it), the second
 85.5 s.
 
-³ Its runs after its search not reached within the time limit: it reaches the goal at 262 s simulated, after about
-7 min, and its way back is cut. On 2026-12-03 its runs lost themselves (their firmware does not steer by the walls).
+³ Its run after its search leaves the start cell at 387 s simulated and ends against walls at (3, 11): its firmware
+does not steer by the walls in it.
 
 ⁴ Bulebule measured again on 2026-12-17: its motors as its docs name them (2026-12-05), its tyres fitted to its speed
 run, its IR walls by their incidence (task 18, docs/robots.md). Its exploration at 0.40 N and up, which reached the
@@ -67,12 +69,12 @@ goal before (57.25 s at 0.40 N), hits a wall since its motors' change.
 | Bulebule | its exploration at 0.25 N (its boot's), 0.30, 0.35 N (`--force-steps 3` to `5`) ⁴ | 73.39 s, 69.25 s, 65.85 s |
 | | at 0.40, 0.45, 0.50 N (`--force-steps 6` to `8`) ⁴ | do not reach it: a wall |
 | | its run on the path it saved (`--run`) at 0.25 N / 0.30, 0.35 N ⁴ | 15.59 s / do not reach it: a post |
-| NezumiBot | its wall following, left / right | 110.15 s, 110.0 s / 157.0 s (260.2 s from its first start), 152.3 s; grazing |
+| NezumiBot | its wall following, left / right | 105.44 s, 104.50 s / 138.0 s (209.8 s from its first start); grazing |
 | | `--party` (swapping hands) | does not reach it |
 | UKMARSBOT | function 2, its search / function 3, its left wall follower | 125.26 s / 137.92 s (clean) |
 | Perenquén | its wall following, left / right | 156.4 s, then 85.5 s, 65.0 s ² / 338.9 s from its first start (81.1 s from its last); grazing |
 | | `--speed 1000 --gain 100`, `--speed 1500 --gain 200`, either side | do not reach it: against a wall |
-| MMkit | its search, then its run with turns on the spot and its smooth run | its search 258.45 s ³ |
+| MMkit | its search, then its run with turns on the spot and its smooth run | its search 256.82 s ³ |
 | Ocelli | mode 3, 4, 5 (its search to (7, 7) at 0.7, 1.0, 1.2 m/s) | do not reach it: a post or a wall within 15 to 19 s |
 | | mode 1, 2 (its searches to its test goals, (2, 5) and (0, 5)) | not the maze's goal |
 | Gamusino, Futura, Miniskybot | their sketches: moves and demos, no maze solving | |
