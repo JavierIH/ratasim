@@ -27,6 +27,7 @@ The rays are cast by ratasim/rays/rays.c (Hits), made with make the first time, 
 """
 import ctypes as C
 import functools
+import glob
 import math
 import os
 import weakref
@@ -35,11 +36,9 @@ import mujoco
 import numpy as np
 
 from .fwlib import make
-from .model import MM, WALL_GROUP
+from .model import WALL_GROUP
 
 FAR_MM = 1000.0     # a ray that hits nothing
-EDGE_MM = 15.0      # two neighbouring rays' lengths this far apart (and 10 % of the nearer): an edge between them
-EDGE_STEPS = 8      # an edge's angle found to its rays' spacing / 2 ** EDGE_STEPS
 
 
 def sigma_from_half_angle(deg):
@@ -54,11 +53,6 @@ def in_plane(rot, angle):
     return np.array([r[k] * c + r[k + 1] * s for k in (0, 3, 6)])
 
 
-def _edge(mm0, mm1):
-    """Two neighbouring rays' lengths: is there an edge between them (a wall's end, a post's side)?"""
-    return abs(mm0 - mm1) >= max(EDGE_MM, 0.1 * min(mm0, mm1))
-
-
 class Beam:
     """A sensor's spot as rays across its axis: offsets (deg) and Gaussian weights; fine (deg), its spot drawn again
     with rays this far apart where two of its rays straddle an edge (above)."""
@@ -70,15 +64,16 @@ class Beam:
         self.offsets = tuple(offsets)
         self.weights = [math.exp(-0.5 * (a / sigma_deg) ** 2) for a in offsets]
         self.weight = sum(self.weights)
-        self.fine = None
+        self.fine = ()
         if fine:        # its fine rays over the same span, each its interval's share of the Gaussian
             lo, hi = min(offsets), max(offsets)
             n = max(1, int(round((hi - lo) / fine)))
             step = (hi - lo) / n
             angles = tuple(lo + step * k for k in range(n + 1))
             bounds = [a - step / 2 for a in angles] + [hi + step / 2]
-            shares = [self._cdf(bounds[k + 1]) - self._cdf(bounds[k]) for k in range(n + 1)]
-            self.fine = (angles, bounds, shares, sum(shares))
+            upto = [self._cdf(b) for b in bounds]       # the Gaussian up to each interval's end
+            shares = [b - a for a, b in zip(upto, upto[1:])]
+            self.fine, self.fine_weights, self.fine_weight, self.upto = angles, shares, sum(shares), upto[1:]
 
     def _cdf(self, deg):
         return 0.5 * (1.0 + math.erf(deg / (self.sigma * math.sqrt(2.0))))
@@ -88,29 +83,12 @@ class Beam:
         axis in that site's frame (deg from +x, counter-clockwise); cal_cos the cosine its calibration's wall had (1:
         square to it); cosine False: a face at a slant returns as much; shift, its origin moved (m, in the world)."""
         axis = math.radians(axis_deg)
-        lengths, cosines = hits.fan(site, self.offsets, axis, shift)
-        if self.fine and any(_edge(a, b) for a, b in zip(lengths, lengths[1:])):
-            return self._fine_light(hits, site, axis, counts_at, cal_cos, cosine, shift)
-        total = 0.0
-        for w, mm, cos in zip(self.weights, lengths, cosines):
-            total += w * counts_at(mm) * (cos / cal_cos if cosine else 1.0)
-        return total / self.weight
-
-    def _fine_light(self, hits, site, axis, counts_at, cal_cos, cosine, shift):
-        """Its light drawn with its fine rays, each edge between two of them found and its spot split there."""
-        angles, bounds, shares, weight = self.fine
-        lengths, cosines = hits.fan(site, angles, axis, shift)
+        lengths, cosines, edges = hits.spot(site, self.offsets, self.fine, axis, shift)
+        weights, weight = (self.weights, self.weight) if edges is None else (self.fine_weights, self.fine_weight)
         light = [counts_at(mm) * (cos / cal_cos if cosine else 1.0) for mm, cos in zip(lengths, cosines)]
-        total = sum(s * v for s, v in zip(shares, light))
-        for i, (mm0, mm1) in enumerate(zip(lengths, lengths[1:])):
-            if not _edge(mm0, mm1):
-                continue
-            edge = hits.edge(site, angles[i], angles[i + 1], (mm0 + mm1) / 2, mm0 < mm1, axis, shift)
-            m = bounds[i + 1]                       # where ray i's interval ends and ray i+1's begins
-            if edge >= m:       # ray i+1's interval from m to the edge lies on ray i's side
-                total += (self._cdf(edge) - self._cdf(m)) * (light[i] - light[i + 1])
-            else:               # ray i's from the edge to m on ray i+1's
-                total += (self._cdf(m) - self._cdf(edge)) * (light[i + 1] - light[i])
+        total = sum([w * v for w, v in zip(weights, light)])
+        for i, edge in edges or ():         # the spot split there, not halfway between the two rays
+            total += (self._cdf(edge) - self.upto[i]) * (light[i] - light[i + 1])
         return total / weight
 
 
@@ -119,86 +97,87 @@ def _library():
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rays')
     lib = C.CDLL(make(folder, os.path.join(os.path.dirname(folder), 'build', 'librays.so')))
     p, f, i = C.c_void_p, C.c_double, C.c_int
-    lib.rays_new.argtypes, lib.rays_new.restype = [i, p, p, f, i, p, p, p], p
+    lib.rays_new.argtypes, lib.rays_new.restype = [i, p, p, f, p], p
     lib.rays_free.argtypes, lib.rays_free.restype = [p], None
-    lib.rays_cast.argtypes = [p, p, p, p, p]
+    lib.rays_cast.argtypes, lib.rays_cast.restype = [p, p, p, f, p], f
     lib.rays_fan.argtypes = [p, p, p, f, p, i, f, p, p]
-    lib.rays_edge.argtypes, lib.rays_edge.restype = [p, p, p, f, f, f, f, i, f, i], f
+    lib.rays_spot.argtypes = [p, p, p, f, p, i, p, i, f, p, p, p]
     return lib
+
+
+@functools.cache
+def _ray_geom():
+    """MuJoCo's mju_rayGeom, for rays.c to call."""
+    lib, = glob.glob(os.path.join(os.path.dirname(mujoco.__file__), 'libmujoco.so*'))
+    return C.cast(C.CDLL(lib).mju_rayGeom, C.c_void_p).value
+
+
+class _Movers(C.Structure):
+    """rays.c's movers."""
+    _fields_ = [('n', C.c_int), *((k, C.c_void_p) for k in ('geom', 'type', 'size', 'reach', 'pos', 'rot', 'ray'))]
 
 
 class Hits:
     """Rays from a robot's sensors to the maze's walls and posts and to a hand over them (WALL_GROUP), its own body
     left out: each one's length (mm; far_mm: it reaches nothing) and the cosine between it and the face it meets.
-    MuJoCo's mj_ray says the same, bit for bit, in twenty times the time; the rays that may meet something that moves
-    (the hand) are its."""
+    MuJoCo's mj_ray says the same, bit for bit, in twenty times the time."""
     SQUARE_M = 0.06         # rays.c's grid
+    SHAPES = [getattr(mujoco.mjtGeom, f'mjGEOM_{k}') for k in ('PLANE', 'SPHERE', 'CAPSULE', 'ELLIPSOID', 'CYLINDER', 'BOX')]
 
     def __init__(self, model, data, body, far_mm=FAR_MM):
-        self.model, self.data, self.body, self.far = model, data, body, far_mm
-        self.group = np.zeros(6, np.uint8)
-        self.group[WALL_GROUP] = 1
-        self.geom, self.normal = np.zeros(1, np.int32), np.zeros(3)     # mj_ray's
+        self.data, self.far = data, far_mm
         seen = (model.geom_group == WALL_GROUP) & (model.geom_bodyid != body)
         upright = np.all(model.geom_quat == (1.0, 0.0, 0.0, 0.0), axis=1)
         walls = seen & (model.geom_bodyid == 0) & (model.geom_type == mujoco.mjtGeom.mjGEOM_BOX) & upright
-        pos, half = (np.ascontiguousarray(a[walls]) for a in (model.geom_pos, model.geom_size))
         moving = np.flatnonzero(seen & ~walls).astype(np.int32)
-        reach = np.ascontiguousarray(model.geom_rbound[moving])
-        self.lib = _library()
-        self.rays = self.lib.rays_new(len(pos), pos.ctypes.data, half.ctypes.data, self.SQUARE_M, len(moving),
-                                      moving.ctypes.data, reach.ctypes.data, data.geom_xpos.ctypes.data)
-        weakref.finalize(self, self.lib.rays_free, self.rays)
+        if not np.isin(model.geom_type[moving], self.SHAPES).all():
+            raise ValueError(f'a mesh in geom group {WALL_GROUP}, the one the IR sensors see: give it a simple shape '
+                             'there (box, cylinder, capsule...), and the mesh another group')
+        pos, half = (np.ascontiguousarray(a[walls]) for a in (model.geom_pos, model.geom_size))
+        arrays = (moving, model.geom_type, model.geom_size, model.geom_rbound, data.geom_xpos, data.geom_xmat)
+        self._kept = model, arrays      # (rays.c reads them)
+        lib = _library()
+        self.rays = lib.rays_new(len(pos), pos.ctypes.data, half.ctypes.data, self.SQUARE_M,
+                                 C.byref(_Movers(len(moving), *(a.ctypes.data for a in arrays), _ray_geom())))
+        weakref.finalize(self, lib.rays_free, self.rays)
+        self._cast, self._fan, self._spot = lib.rays_cast, lib.rays_fan, lib.rays_spot
         self._site_pos, self._site_rot = data.site_xpos.ctypes.data, data.site_xmat.ctypes.data
         self._origin = (C.c_double * 3)()
-        self._out = {}      # by a fan's angles: them, its lengths and its cosines as C arrays
+        self._arrays = {}       # by a spot's angles: them, its lengths, its cosines and its edges as C arrays
 
     def __call__(self, origin, direction):
         """One ray, from anywhere (m, in the world): its length (mm) and its cosine."""
         o, v = ((C.c_double * 3)(*a) for a in (origin, direction))
-        length, cos = C.c_double(), C.c_double()
-        if self.lib.rays_cast(self.rays, o, v, C.byref(length), C.byref(cos)):
-            return self._ask(origin, direction)
-        return (length.value / MM, cos.value) if length.value >= 0 else (self.far, 1.0)
+        cos = C.c_double()
+        return self._cast(self.rays, o, v, self.far, C.byref(cos)), cos.value
 
-    def _ask(self, origin, direction):
-        """MuJoCo's answer."""
-        v = direction
-        d = mujoco.mj_ray(self.model, self.data, origin, v, self.group, 1, self.body, self.geom, self.normal)
-        if d < 0:
-            return self.far, 1.0
-        n = self.normal
-        return d / MM, abs(n[0] * v[0] + n[1] * v[1] + n[2] * v[2])
+    def _of(self, degs, fine=()):
+        if (degs, fine) not in self._arrays:
+            room = C.c_double * max(len(degs), len(fine))
+            self._arrays[degs, fine] = room(*degs), room(*fine), room(), room(), room()
+        return self._arrays[degs, fine]
 
     def _from(self, site, shift):
-        """A site's position (moved by shift) and its frame, as addresses."""
+        """A site's position (moved by shift) and its frame, for rays.c."""
         if shift is None:
             return self._site_pos + 24 * site, self._site_rot + 72 * site
         self._origin[:] = [a + b for a, b in zip(self.data.site_xpos[site].tolist(), shift)]
-        return C.addressof(self._origin), self._site_rot + 72 * site
-
-    def _ask_at(self, site, angle, shift):
-        origin = self.data.site_xpos[site]
-        return self._ask(origin if shift is None else origin + shift, in_plane(self.data.site_xmat[site], angle))
+        return self._origin, self._site_rot + 72 * site
 
     def fan(self, site, degs, axis=0.0, shift=None):
         """Rays from a site of its model (its number) in its x-y plane, at these angles (a tuple, deg from its +x,
-        counter-clockwise) from axis (rad), shift moving their origin: their lengths (mm) and their cosines."""
-        n = len(degs)
-        if degs not in self._out:
-            self._out[degs] = (C.c_double * n)(*degs), (C.c_double * n)(), (C.c_double * n)()
-        angles, mm, cos = self._out[degs]
-        if self.lib.rays_fan(self.rays, *self._from(site, shift), axis, angles, n, self.far, mm, cos):
-            return tuple(zip(*(self._ask_at(site, axis + math.radians(d), shift) for d in degs)))
+        counter-clockwise) from axis (rad), shift moving their origin (m, in the world): their lengths (mm) and their
+        cosines."""
+        angles, _, mm, cos, _ = self._of(degs)
+        self._fan(self.rays, *self._from(site, shift), axis, angles, len(degs), self.far, mm, cos)
         return mm[:], cos[:]
 
-    def edge(self, site, lo, hi, cut, near_first, axis=0.0, shift=None):
-        """The angle (deg) between lo and hi, two of a fan's, where its rays' lengths pass cut (mm): under it at lo if
-        near_first."""
-        edge = self.lib.rays_edge(self.rays, *self._from(site, shift), axis, lo, hi, cut, near_first, self.far, EDGE_STEPS)
-        if edge == edge:
-            return edge
-        for _ in range(EDGE_STEPS):         # (NaN: a hand in the way)
-            mid = (lo + hi) / 2
-            lo, hi = (mid, hi) if (self._ask_at(site, axis + math.radians(mid), shift)[0] < cut) == near_first else (lo, mid)
-        return (lo + hi) / 2
+    def spot(self, site, degs, fine=(), axis=0.0, shift=None):
+        """A fan's lengths and cosines, and None; or, if two of its rays straddle an edge (a wall's end, a post's
+        side: their lengths are far apart), those of the fan of the fine angles instead, and its edges: [(i, the angle
+        in deg of the one between its ray i and the next)]."""
+        n, m = len(degs), len(fine)
+        angles, finer, mm, cos, edge = self._of(degs, fine)
+        if self._spot(self.rays, *self._from(site, shift), axis, angles, n, finer, m, self.far, mm, cos, edge):
+            return mm[:m], cos[:m], [(i, a) for i, a in enumerate(edge[:m]) if a == a]
+        return mm[:n], cos[:n], None

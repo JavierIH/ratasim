@@ -5,7 +5,7 @@
  * squares of a grid they are in, and a ray only looks at those of the squares it crosses. The arithmetic for a box is
  * mj_ray's own: the lengths are the same, bit for bit (tests/quick.py checks it).
  *
- * What moves (a hand over the sensors) is not in the grid: a ray that may touch it is left to MuJoCo (ASK).
+ * What moves (a hand over the sensors) is not in the grid: MuJoCo's own function for one geom (mju_rayGeom) looks at it.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -14,23 +14,32 @@
 #define MINVAL 1e-15        /* mjMINVAL: a direction smaller than this along an axis never reaches that axis' faces */
 #define SLACK 1e-6          /* m: a box is also in the squares it nearly touches */
 
-enum { NOTHING = -1, ASK = -2 };
+#define EDGE_MM 15.0        /* two neighbouring rays' lengths this far apart ... */
+#define EDGE_SHARE 0.1      /* ... and this share of the nearer: an edge between them (a wall's end, a post's side) */
+#define EDGE_STEPS 8        /* its angle, found to their spacing / 2^EDGE_STEPS */
 
 typedef struct { double pos[3], half[3]; } box;
 
+/* The geoms that move: their numbers, and MuJoCo's own arrays by geom (its model's, its data's: where they are now). */
 typedef struct {
-    int n, nx, ny, moving;
+    int n;
+    const int *geom, *type;
+    const double *size, *reach, *pos, *rot;     /* reach: their bounding spheres' radii */
+    double (*ray)(const double *pos, const double *rot, const double *size, const double *from, const double *dir,
+                  int type, double *normal);    /* mju_rayGeom */
+} movers;
+
+typedef struct {
+    int n, nx, ny;
     double x0, y0, square;
     box *boxes;             /* in their geoms' order: of two at the same length, the first counts, as in mj_ray */
     int *first, *list;      /* the square k's boxes: list[first[k]] to list[first[k + 1] - 1] */
-    int *mover;             /* the geoms that move ... */
-    const double *xpos;     /* ... every geom's position now (MuJoCo's own array) ... */
-    double *reach;          /* ... and their bounding spheres' radii */
+    movers moving;
 } rays;
 
 void rays_free(rays *r) {
     if (r) {
-        free(r->boxes); free(r->first); free(r->list); free(r->mover); free(r->reach); free(r);
+        free(r->boxes); free(r->first); free(r->list); free(r);
     }
 }
 
@@ -39,10 +48,8 @@ static int square_of(double v, double origin, double square, int n) {
     return i < 0 ? 0 : i >= n ? n - 1 : i;
 }
 
-/* n boxes (their centres and half sizes, along the world's axes), in a grid of squares this wide (m); and the moving
- * geoms, by number, with their bounding radii. */
-rays *rays_new(int n, const double *pos, const double *half, double square, int moving, const int *mover,
-               const double *reach, const double *xpos) {
+/* n boxes (their centres and half sizes, along the world's axes), in a grid of squares this wide (m), and what moves. */
+rays *rays_new(int n, const double *pos, const double *half, double square, const movers *moving) {
     rays *r = calloc(1, sizeof *r);
     double x1 = -INFINITY, y1 = -INFINITY;
     r->n = n;
@@ -80,16 +87,11 @@ rays *rays_new(int n, const double *pos, const double *half, double square, int 
             r->list = malloc((r->first[r->nx * r->ny + 1] + 1) * sizeof(int));
         }
     }
-    r->moving = moving;
-    r->xpos = xpos;
-    r->mover = malloc((moving + 1) * sizeof(int));
-    r->reach = malloc((moving + 1) * sizeof(double));
-    memcpy(r->mover, mover, moving * sizeof(int));
-    memcpy(r->reach, reach, moving * sizeof(double));
+    r->moving = *moving;
     return r;
 }
 
-typedef struct { double len; int box, axis; } hit;
+typedef struct { double len, cosine; int box; } hit;    /* len < 0: nothing; its cosine with the face it meets */
 
 /* A box against the ray, if it may be nearer than what is reached so far: mj_ray's arithmetic (its ray_box). */
 static void try_box(const rays *r, int i, const double *o, const double *v, const double *inv, hit *best) {
@@ -105,7 +107,7 @@ static void try_box(const rays *r, int i, const double *o, const double *v, cons
             return;
         }
     }
-    if (enter > leave + SLACK || (best->box >= 0 && enter > best->len + SLACK))
+    if (enter > leave + SLACK || (best->len >= 0 && enter > best->len + SLACK))
         return;
     double len = -1;
     int axis = 0;
@@ -122,12 +124,33 @@ static void try_box(const rays *r, int i, const double *o, const double *v, cons
             }
         }
     }
-    if (len >= 0 && (best->box < 0 || len < best->len || (len == best->len && i < best->box)))
-        *best = (hit){len, i, axis};
+    if (len >= 0 && (best->len < 0 || len < best->len || (len == best->len && i < best->box)))
+        *best = (hit){len, fabs(v[axis]), i};
+}
+
+static double dot(const double *a, const double *b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/* What moves, if it may be nearer than what is reached so far. */
+static void try_movers(const movers *m, const double *o, const double *v, hit *best) {
+    double vv = dot(v, v), speed = sqrt(vv);
+    for (int i = 0; i < m->n; i++) {
+        int g = m->geom[i];
+        const double *c = m->pos + 3 * g;
+        double d[3] = {c[0] - o[0], c[1] - o[1], c[2] - o[2]}, normal[3];
+        double along = dot(d, v) / speed, reach = m->reach[g] + SLACK;
+        if (dot(d, d) - along * along > reach * reach || along < -reach ||      /* its sphere is out of the ray's way */
+            (best->len >= 0 && along - reach > best->len * speed))
+            continue;
+        double len = m->ray(c, m->rot + 9 * g, m->size + 3 * g, o, v, m->type[g], normal);
+        if (len >= 0 && (best->len < 0 || len < best->len))
+            *best = (hit){len, fabs(dot(normal, v)), 0};
+    }
 }
 
 static hit cast(const rays *r, const double *o, const double *v) {
-    hit best = {-1, NOTHING, 0};
+    hit best = {-1, 1, 0};
     double inv[3];
     for (int k = 0; k < 3; k++)
         inv[k] = fabs(v[k]) > MINVAL ? 1 / v[k] : 0;
@@ -144,7 +167,7 @@ static hit cast(const rays *r, const double *o, const double *v) {
             int k = j * r->nx + i;
             for (int m = r->first[k]; m < r->first[k + 1]; m++)
                 try_box(r, r->list[m], o, v, inv, &best);
-            if (best.box >= 0 && best.len <= fmin(tx, ty))
+            if (best.len >= 0 && best.len <= fmin(tx, ty))
                 break;
             if (tx < ty) {
                 i += di;
@@ -155,61 +178,62 @@ static hit cast(const rays *r, const double *o, const double *v) {
             }
         }
     }
-    for (int m = 0; m < r->moving; m++) {
-        const double *c = r->xpos + 3 * r->mover[m];
-        double d[3] = {c[0] - o[0], c[1] - o[1], c[2] - o[2]}, vv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-        double along = (d[0] * v[0] + d[1] * v[1] + d[2] * v[2]) / vv, reach = r->reach[m] + SLACK;
-        double off = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] - along * along * vv;
-        if (off <= reach * reach && along * sqrt(vv) >= -reach && (best.box < 0 || along * sqrt(vv) - reach <= best.len * sqrt(vv)))
-            best.box = ASK;
-    }
+    try_movers(&r->moving, o, v, &best);
     return best;
 }
 
-/* One ray: its length (m; -1 nothing) and the cosine between it and the face it meets. ASK: only MuJoCo can say. */
-int rays_cast(const rays *r, const double *o, const double *v, double *len, double *cosine) {
+/* One ray: its length (mm; far: nothing) and the cosine between it and the face it meets. */
+double rays_cast(const rays *r, const double *o, const double *v, double far, double *cosine) {
     hit h = cast(r, o, v);
-    *len = h.len;
-    *cosine = h.box >= 0 ? fabs(v[h.axis]) : 1;
-    return h.box == ASK ? ASK : 0;
+    *cosine = h.cosine;
+    return h.len >= 0 ? h.len / 0.001 : far;
 }
 
-static hit cast_at(const rays *r, const double *o, const double *rot, double angle, double *v) {
-    double c = cos(angle), s = sin(angle);
+/* The same at an angle (rad from its +x) in the x-y plane of a sensor's frame. */
+static double cast_at(const rays *r, const double *o, const double *rot, double angle, double far, double *cosine) {
+    double c = cos(angle), s = sin(angle), v[3];
     for (int k = 0; k < 3; k++)
         v[k] = rot[3 * k] * c + rot[3 * k + 1] * s;
-    return cast(r, o, v);
+    return rays_cast(r, o, v, far, cosine);
 }
 
-/* A fan of rays in a sensor's plane: from o, its frame's rot, at axis + deg[i] (axis in rad from its +x). Their
- * lengths (mm; far: nothing) and cosines. ASK (nothing said then): MuJoCo's. */
-int rays_fan(const rays *r, const double *o, const double *rot, double axis, const double *deg, int n, double far,
-             double *mm, double *cosine) {
-    double v[3];
-    for (int i = 0; i < n; i++) {
-        hit h = cast_at(r, o, rot, axis + deg[i] * (M_PI / 180), v);
-        if (h.box == ASK)
-            return ASK;
-        mm[i] = h.box >= 0 ? h.len / 0.001 : far;
-        cosine[i] = h.box >= 0 ? fabs(v[h.axis]) : 1;
-    }
-    return 0;
+/* A fan of n rays in a sensor's plane: from o, its frame's rot, at axis + deg[i] (axis in rad from its +x): their
+ * lengths and cosines. */
+void rays_fan(const rays *r, const double *o, const double *rot, double axis, const double *deg, int n, double far,
+              double *mm, double *cosine) {
+    for (int i = 0; i < n; i++)
+        mm[i] = cast_at(r, o, rot, axis + deg[i] * (M_PI / 180), far, &cosine[i]);
 }
 
-/* Where between two angles (deg, as rays_fan's) a ray's length goes past cut (mm): by bisection. near_first: it is
- * under it at lo. NAN: MuJoCo's. */
-double rays_edge(const rays *r, const double *o, const double *rot, double axis, double lo, double hi, double cut,
-                 int near_first, double far, int steps) {
-    double v[3];
-    for (int i = 0; i < steps; i++) {
-        double mid = (lo + hi) / 2;
-        hit h = cast_at(r, o, rot, axis + mid * (M_PI / 180), v);
-        if (h.box == ASK)
-            return NAN;
-        if (((h.box >= 0 ? h.len / 0.001 : far) < cut) == near_first)
-            lo = mid;
-        else
-            hi = mid;
+static int far_apart(double a, double b) {
+    return fabs(a - b) >= fmax(EDGE_MM, EDGE_SHARE * fmin(a, b));
+}
+
+/* The same; but if an edge is between two of them, the fan at the fine angles instead (m of them; 0: never), and the
+ * angle (deg) of the edge between its ray i and the next, by bisection (NAN: none there): 1. mm, cosine, edge: room for
+ * the larger of n and m. */
+int rays_spot(const rays *r, const double *o, const double *rot, double axis, const double *deg, int n,
+              const double *fine, int m, double far, double *mm, double *cosine, double *edge) {
+    int straddled = 0;
+    rays_fan(r, o, rot, axis, deg, n, far, mm, cosine);
+    for (int i = 0; m && i + 1 < n; i++)
+        straddled |= far_apart(mm[i], mm[i + 1]);
+    if (!straddled)
+        return 0;
+    rays_fan(r, o, rot, axis, fine, m, far, mm, cosine);
+    for (int i = 0; i < m; i++) {
+        edge[i] = NAN;
+        if (i + 1 == m || !far_apart(mm[i], mm[i + 1]))
+            continue;
+        double lo = fine[i], hi = fine[i + 1], cut = (mm[i] + mm[i + 1]) / 2, any;
+        for (int k = 0; k < EDGE_STEPS; k++) {
+            double mid = (lo + hi) / 2;
+            if ((cast_at(r, o, rot, axis + mid * (M_PI / 180), far, &any) < cut) == (mm[i] < mm[i + 1]))
+                lo = mid;
+            else
+                hi = mid;
+        }
+        edge[i] = (lo + hi) / 2;
     }
-    return (lo + hi) / 2;
+    return 1;
 }

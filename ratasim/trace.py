@@ -13,8 +13,9 @@ and its joints (their qpos: the scenes that put several runs together, ratasim/s
 import math
 import sys
 
-import mujoco
 import numpy as np
+
+from .ir import Hits
 
 SIZES = {0: 7, 1: 4, 2: 1, 3: 1}        # a free joint's qpos, a ball's, a slide's, a hinge's
 
@@ -35,10 +36,7 @@ class Tracer:
         self.irs = list(getattr(robot, 'IR_SENSORS', {})) if hasattr(robot, 'sensor_ray') else []
         self.ctrl, self.wheels, self.gyro, self.ir, self.fw = [], [], [], [], []
         self.fw_names = None
-        self._group = np.zeros(6, np.uint8)
-        from .model import WALL_GROUP
-        self._group[WALL_GROUP] = 1
-        self._geom = np.zeros(1, np.int32)
+        self.hits = Hits(m, robot.data, robot.body, math.nan)
         self.next_ms = -1
         self.status, self.clock = '', None
 
@@ -55,7 +53,7 @@ class Tracer:
         self.ctrl.append(d.ctrl.copy())
         self.wheels.append([d.qvel[a] for _, a in self.hinges])
         self.gyro.append(math.degrees(d.cvel[self.r.body][2]))
-        self.ir.append([self._ray(n) for n in self.irs])
+        self.ir.append([self.hits(*self.r.sensor_ray(n))[0] for n in self.irs])
         if hasattr(self.r, 'signals'):
             sig = {}
             for k, v in self.r.signals().items():      # a pair or list (an IR's lit and dark): one column each
@@ -66,11 +64,6 @@ class Tracer:
             if self.fw_names is None:
                 self.fw_names = list(sig)
             self.fw.append([float(sig.get(k, np.nan)) for k in self.fw_names])
-
-    def _ray(self, name):
-        origin, direction = self.r.sensor_ray(name)
-        dist = mujoco.mj_ray(self.r.model, self.r.data, origin, direction, self._group, 1, self.r.body, self._geom)
-        return dist * 1000.0 if dist >= 0 else np.nan
 
     def heard(self, line):      # a view's calls it has nothing to show for
         pass

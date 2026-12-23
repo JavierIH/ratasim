@@ -29,6 +29,7 @@ os.environ.setdefault('MUJOCO_GL', 'egl')
 import mujoco   # noqa: E402
 
 from . import contract, registry   # noqa: E402
+from .ir import Hits   # noqa: E402
 from .maze import Maze   # noqa: E402
 from .model import MM, WALL_GROUP   # noqa: E402
 
@@ -130,7 +131,6 @@ def reading(robot):
 
 def ir(robot, out):
     """Facing the north wall, its foremost sensor from 10 mm to 300 mm off its face, in 5 mm steps."""
-    import numpy as np
     m, d = robot.model, robot.data
     face = 16 * 180 - 6        # the outer wall's face (mm): 12 mm walls
     put_down(robot, (8, 15))
@@ -139,19 +139,13 @@ def ir(robot, out):
     mujoco.mj_forward(m, d)
     names = list(robot.IR_SENSORS)
     ahead = max(robot.sensor_ray(n)[0][1] for n in names) / MM - d.qpos[a + 1] / MM   # its sensors ahead of its axle
-    group = np.zeros(6, np.uint8)
-    group[WALL_GROUP] = 1
-    geom = np.zeros(1, np.int32)
+    hits = Hits(m, d, robot.body, math.nan)
     rows, pairs = [], set()
     for gap in range(10, 305, 5):
         d.qpos[a + 1] = (face - gap - ahead) * MM
         d.qvel[:] = 0
         mujoco.mj_forward(m, d)
-        axis = []
-        for n in names:
-            o, v = robot.sensor_ray(n)
-            dist = mujoco.mj_ray(m, d, o, v, group, 1, robot.body, geom)
-            axis.append(dist / MM if dist >= 0 else float('nan'))
+        axis = [hits(*robot.sensor_ray(n))[0] for n in names]
         got = reading(robot)
         pairs |= {n for n, v in got.items() if isinstance(v, (tuple, list))}
         rows.append((gap, gap + ahead, axis, got))

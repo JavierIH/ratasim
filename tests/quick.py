@@ -150,23 +150,31 @@ def rays():
     import mujoco
     import numpy as np
     from ratasim.hand import Hand
-    from ratasim.ir import Hits, in_plane
+    from ratasim.ir import FAR_MM, Hits, in_plane
     from ratasim.maze import Maze
+    from ratasim.model import MM, WALL_GROUP
     from ratasim.starter import model
     m = mujoco.MjModel.from_xml_string(model.scene_xml(Maze.generate(seed=1)))
     d = mujoco.MjData(m)
     mujoco.mj_forward(m, d)
-    hits = Hits(m, d, m.body('robot').id)
+    body = m.body('robot').id
+    hits = Hits(m, d, body)
     hand = Hand(m, d)
     site = m.site('ir_FL').id
     rng = random.Random(1)
+    group, geom, n = np.zeros(6, np.uint8), np.zeros(1, np.int32), np.zeros(3)
+    group[WALL_GROUP] = 1
+
+    def his(o, v):
+        dist = mujoco.mj_ray(m, d, o, v, group, 1, body, geom, n)
+        return (dist / MM, abs(n[0] * v[0] + n[1] * v[1] + n[2] * v[2])) if dist >= 0 else (FAR_MM, 1.0)
     out = []
     for i in range(4000):
         a, up = rng.choice((rng.uniform(-4, 4), rng.randrange(8) * math.pi / 4)), rng.gauss(0, 0.05)
         o = np.array([rng.uniform(-0.05, 2.93), rng.uniform(-0.05, 2.93), rng.uniform(0.002, 0.06)])
         v = np.array([math.cos(a) * math.cos(up), math.sin(a) * math.cos(up), math.sin(up)])
-        if hits(o, v) != hits._ask(o, v):
-            out.append(f'a ray from {o} to {v}: {hits(o, v)}, MuJoCo {hits._ask(o, v)}')
+        if hits(o, v) != his(o, v):
+            out.append(f'a ray from {o} to {v}: {hits(o, v)}, MuJoCo {his(o, v)}')
     degs = tuple(range(-60, 61, 3))
     for i in range(400):
         d.qpos[:2] = rng.uniform(0.02, 2.86), rng.uniform(0.02, 2.86)
@@ -176,8 +184,8 @@ def rays():
         elif i % 4 == 1:
             hand.away()
         mujoco.mj_kinematics(m, d)
-        ours, his = hits.fan(site, degs, 1.5), [hits._ask_at(site, 1.5 + math.radians(a), None) for a in degs]
-        if list(zip(*ours)) != his:
+        o, rot = d.site_xpos[site], d.site_xmat[site]
+        if list(zip(*hits.fan(site, degs, 1.5))) != [his(o, in_plane(rot, 1.5 + math.radians(a))) for a in degs]:
             out.append(f'a fan from {d.site_xpos[site]}: not MuJoCo\'s')
     return out[:5]
 
