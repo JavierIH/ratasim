@@ -623,7 +623,7 @@ By [turmandreams](https://github.com/turmandreams) · [turmandreams/gamusino](ht
   panel's mini boards cut off the main board. Collisions: a box over the PCB, the tyres, the two ball casters.
 - **Firmware:** its sketch, `external/gamusino/src/gamusino/gamusino.ino`, unchanged, for its ESP32-WROOM-32 under a
   simulated Arduino core (`ratasim/gamusino/fw/`, arduino-esp32 2.x, the one its maker builds with): turned into
-  C++ as the Arduino IDE does (`gen_ino.py`: its functions' prototypes), its `setup()` and `loop()` in a coroutine,
+  C++ as the Arduino IDE does (`ratasim/arduino/ino.py`: its functions' prototypes), its `setup()` and `loop()` in a coroutine,
   on a simulated clock that moves when it waits and by what its calls cost on the chip (reading the clock, a pass of
   `loop()`, each SPI byte at its bus clock, the NeoPixels' bits, an ADC conversion). Its peripherals: pins, the LEDC
   PWM channels (its motors' H-bridge, its suction motor), the ADC (its four wall sensors), SPI to its LSM6DSR (a register file: its angular rates and accelerations latched at its

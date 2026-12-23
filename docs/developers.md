@@ -59,7 +59,7 @@ parallel, and its table puts them one under the other: whether the change is bet
 | Ocelli | `OCELLI_DIR` | of micromouse_ocelli |
 | MMkit | `PORTED_DIR` | of ported-micromouse |
 | Miniskybot | `MINISKYBOT_FW_DIR` | an Arduino sketch (`.ino`) for its Skymega (its 3D parts: `MINISKYBOT_DIR`) |
-| Starter | `STARTER_FW_DIR` | your own `.c` and `.cpp` files (below) |
+| Starter | `STARTER_FW_DIR` | your own `.c` and `.cpp` files, or an Arduino sketch (below) |
 
 Each folder has a build folder of its own: going from one to the other builds nothing again. Futura takes none: its
 firmware is its kit's project with its lecture's controller sample ([robots.md](robots.md#futura)).
@@ -71,14 +71,16 @@ then `break FUNCTION`).
 
 A firmware of your own, with no robot here to fork, runs on the starter robot. Write it against a small HAL
 ([ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a fan, the
-battery's voltage, a button, a LED, a serial port, a millisecond tick), and implement that HAL once on your robot. The same C or C++ files then run in the
-simulator with no simulated chip to write, in a ready-made robot, or in yours: `ratasim new` makes you a copy of it
-with its numbers to change.
+battery's voltage, a button, a LED, a serial port, a millisecond tick), and implement that HAL once on your robot. The
+same C or C++ files then run in the simulator with no simulated chip to write, in a ready-made robot, or in yours:
+`ratasim new` makes you a copy of it with its numbers to change. An Arduino sketch runs there as it is, with one file
+that says what is on each pin ([your-robot.md](your-robot.md#an-arduino-sketch-as-it-is)).
 
 ```sh
 ratasim starter                                   # its example: a left wall follower (ratasim/starter/fw/example)
 ratasim starter --fw solver                       # the other: search, way back and race (ratasim/starter/fw/solver)
 ratasim starter --fw ~/src/mybot/firmware --maze stairs --expect goal   # your .c and .cpp files
+ratasim starter --fw sketch                       # an Arduino sketch, its pins in a wiring.h (ratasim/starter/fw/sketch)
 ratasim new ~/src/mybot                           # a robot of your own, and ratasim ~/src/mybot to run it
 ```
 

@@ -3,6 +3,7 @@
 // its own arduino/board.h, its chip's registers from its arduino/avr/io.h, and the chip behind them is its chip file
 // (uchip.cpp, mchip.cpp). As on the chip, min() and max() are macros (the firmwares mix ints and floats in them).
 #pragma once
+#include "WString.h"     // before min() and max(): it includes C++'s own
 #include <math.h>
 #include <ctype.h>
 #include <stdint.h>
@@ -87,14 +88,6 @@ class __FlashStringHelper;
 #define fdev_setup_stream(stream, p, g, f) ((void)(stream), (void)(p))
 
 class Print;
-// WString.h, Printable.h: what the MMkit's NullSerial names (it prints nothing)
-class String {
- public:
-  String(const char *s = "") : s_(s) {}
-  const char *c_str() const { return s_; }
- private:
-  const char *s_;
-};
 class Printable {
  public:
   virtual size_t printTo(Print &p) const = 0;
@@ -110,6 +103,7 @@ class Print {
     return n;
   }
   size_t print(const char *s) { return write(s); }
+  size_t print(const String &s) { return write(s.c_str()); }
   size_t print(char c) { return write((uint8_t)c); }
   size_t print(unsigned char v, int base = DEC) { return print((unsigned long)v, base); }
   size_t print(int v, int base = DEC) { return print((long)v, base); }
@@ -135,6 +129,43 @@ class Stream : public Print {
   virtual int available(void) = 0;
   virtual int read(void) = 0;
   virtual int peek(void) = 0;
+  void setTimeout(unsigned long ms) { timeout_ = ms; }
+  size_t readBytes(char *b, size_t n) {
+    size_t i = 0;
+    for (int c; i < n && (c = timed(&Stream::read)) >= 0; i++) b[i] = (char)c;
+    return i;
+  }
+  String readStringUntil(char end) {
+    String s;
+    for (int c; (c = timed(&Stream::read)) >= 0 && c != end;) s += (char)c;
+    return s;
+  }
+  String readString(void) {
+    String s;
+    for (int c; (c = timed(&Stream::read)) >= 0;) s += (char)c;
+    return s;
+  }
+  long parseInt(void) { return number().toInt(); }
+  float parseFloat(void) { return number().toFloat(); }
+
+ private:
+  // The next character, waited for up to the timeout; -1: none came
+  int timed(int (Stream::*next)(void)) {
+    const unsigned long start = millis();
+    do {
+      const int c = (this->*next)();
+      if (c >= 0) return c;
+    } while (millis() - start < timeout_);
+    return -1;
+  }
+  String number(void) {
+    String s;
+    int c;
+    while ((c = timed(&Stream::peek)) >= 0 && c != '-' && !isdigit(c)) read();
+    while ((c = timed(&Stream::peek)) >= 0 && (isdigit(c) || c == '.' || (c == '-' && s.isEmpty()))) s += (char)read();
+    return s;
+  }
+  unsigned long timeout_ = 1000;
 };
 
 class HardwareSerial : public Stream {

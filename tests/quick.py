@@ -454,6 +454,57 @@ def cpp():
     return out
 
 
+SKETCH = {      # an Arduino sketch in two tabs, on a 32-bit board: timers, pin changes and what its pins read
+    'mini.ino': '''#include <TimerOne.h>
+volatile int ticks = 0, edges = 0, ms = 0;
+ISR(PCINT2_vect) { edges++; }
+void tick() { ticks++; }
+void setup() {
+  Serial.begin(115200);
+  const int wall = digitalRead(12);
+  PCICR |= _BV(PCIE2);
+  PCMSK2 |= _BV(PCINT18);
+  TCCR2A = _BV(WGM21), TCCR2B = _BV(CS22), OCR2A = 249, TIMSK2 = _BV(OCIE2A);     // 1 kHz
+  Timer1.initialize(500);
+  Timer1.attachInterrupt(tick);
+  analogReadResolution(12);
+  digitalWrite(8, HIGH);
+  analogWrite(5, 128);
+  delay(200);
+  cli();
+  report(String("int ") + (int)sizeof(int) + " ticks " + ticks + " ms " + ms);
+  report(String("edges ") + (edges > 100) + " battery " + analogRead(A6) + " wall " + wall);
+}
+void loop() {}
+''',
+    'report.ino': 'ISR(TIMER2_COMPA_vect) { ms++; }\nvoid report(String s) { Serial.println(s); }\n',
+    'wiring.h': 'board(3.3, 12);\nmotor_dir(LEFT, 5, 8);\nencoder(LEFT, 2, 4);\n'
+                'digital_ir(SL, 12, 100);\nbattery(A6, 0.25);\n'}
+
+
+@check('an Arduino sketch: the example at the goal, and one with tabs, timers and pin changes (the starter)')
+def sketch():
+    out = []
+    got, text = ratasim('starter', '--fw', 'sketch', '--headless', '--echo', '--max-s', '25', '--maze', 'stairs',
+                        '--expect', 'clean')
+    if got:
+        out.append(f'the example: exit {got}: {text[-400:]}')
+    with tempfile.TemporaryDirectory() as d:
+        for name, text in SKETCH.items():
+            with open(os.path.join(d, name), 'w') as f:
+                f.write(text)
+        got, text = ratasim('starter', '--fw', d, '--headless', '--echo', '--max-s', '1')
+        said = re.search(r'int 4 ticks (\d+) ms (\d+)\n.*edges 1 battery (\d+) wall 0', text)
+        if got or not said or [abs(int(n) - want) > off for n, want, off in
+                               zip(said.groups(), (400, 200, 2296), (1, 1, 40))] != [False] * 3:
+            out.append(f'its timers and pins: exit {got}: {text[-600:]}')
+        os.remove(os.path.join(d, 'wiring.h'))
+        got, text = ratasim('starter', '--fw', d, '--headless')
+        if not got or 'a sketch needs a wiring.h' not in text:
+            out.append(f'without its wiring.h: exit {got}: {text[-300:]}')
+    return out
+
+
 @check('the example that solves the maze: searched, back at the start, raced, no touch (the starter)')
 def solver():
     got, text = ratasim('starter', '--fw', 'solver', '--headless', '--echo', '--max-s', '20', '--maze', 'stairs',
@@ -463,7 +514,7 @@ def solver():
     if len(times) != 2 or 'at the start (0, 0)' not in text:
         out.append(f'not its search and its first race at the goal: {text[-600:]}')
     got, text = ratasim('starter', '--fw', 'nobody', '--headless')
-    if not got or 'example, solver' not in text:
+    if not got or 'example, sketch, solver' not in text:
         out.append(f'--fw nobody: exit {got}: {text[-200:]}')
     return out
 

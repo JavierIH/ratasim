@@ -8,8 +8,9 @@ the shortest is `ratasim new ~/src/mybot`: a robot that runs, in a folder of you
 
 ## 0. Your firmware on the starter robot
 
-To try your own control code before it has a robot here, use the starter. It is a firmware in C or C++ written against
-ratasim's minimal HAL, [ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), with these calls:
+To try your own control code before it has a robot here, use the starter. It takes an Arduino sketch
+([below](#an-arduino-sketch-as-it-is)), or a firmware in C or C++ written against ratasim's minimal HAL,
+[ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), with these calls:
 
 - `hal_ms`, `hal_delay_ms`, `hal_on_tick` (a handler every millisecond);
 - `hal_motors` (duty, -1000..1000) and `hal_encoder` (ticks);
@@ -43,6 +44,42 @@ There are two examples to read, or to start from:
 
 `ratasim matrix out --robots starter --fw solver,~/src/mybot/firmware` sets yours beside one of them in several mazes.
 
+### An Arduino sketch, as it is
+
+`--fw` also takes a sketch: a folder with its `.ino` (and its other tabs), or a PlatformIO project (`src/`, `lib/`).
+Beside it goes one more file, `wiring.h`, that says what is on each pin. The sketch does not include it, and nothing
+else changes:
+
+```cpp
+motor(LEFT, 5, 7, 8);       // PWM, forward, backward
+motor(RIGHT, 6, 9, 10);
+encoder(LEFT, 2, 4);        // if the robot runs away, one of them counts back: swap its two pins
+encoder(RIGHT, 3, 11);
+sharp(FL, A0);              // or reflective(...), digital_ir(...), ultrasonic(...)
+mpu6050();
+button(12);
+```
+
+`ratasim starter --fw sketch` runs [the example](../ratasim/starter/fw/sketch/sketch.ino), a left wall follower with a
+TB6612, encoders on interrupts, four Sharps and an MPU-6050. Copy
+[its wiring.h](../ratasim/starter/fw/sketch/wiring.h), which lists every device there is, and put your pins in it.
+
+What runs is an Arduino core on the starter's HAL ([wired.cpp](../ratasim/starter/fw/arduino/wired.cpp)): the pins,
+`analogRead`, `analogWrite`, `Serial`, `Wire` (the MPU-6050), `EEPROM` (blank at each start), `attachInterrupt`,
+`pulseIn`, `String`, the TimerOne and MsTimer2 libraries, the ESP32's `ledc` calls, and of an ATmega328P's registers its
+ports, timers 1 and 2 as interrupts, pin changes and the ADC. Interrupts come in the middle of the code, each encoder
+edge at its time. Other libraries go in the project's `lib/`, if they do not write to other registers.
+
+What is different from the board:
+
+- Each call takes about what it takes on a 16 MHz AVR (an `analogRead` 112 us, a pin 4 us, I2C and serial by their
+  speeds), but computation takes no time: a loop that is too slow for its robot is not too slow here.
+- An `int` has 16 bits, as an Uno's, unless `wiring.h` has a `board(3.3, 12)`. What is computed between ints has 32, so
+  a product that overflows on the robot does not here.
+- PWM written by registers (`OCR1A = ...` on a pin) does not reach the motors: `analogWrite` does.
+
+### When it breaks
+
 If your firmware breaks (a bad pointer, a division by zero, its stack run over) or stays in a loop that never waits,
 the run ends with exit code 1 and says where, with no debugger:
 
@@ -51,7 +88,8 @@ the run ends with exit code 1 and says where, with no debugger:
 [   4.31] firmware hung: it runs without waiting (a loop that polls nothing: no time passes for it), in main (main.c:57)
 ```
 
-The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model. The time model is the
+The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model (a sketch's are that
+distance as volts or counts). The time model is the
 one most robots here use (see section 2). Your robot's wheels, track, mass, gears and sensors are other than these:
 try one with `--set` (`ratasim starter --set WHEEL_RADIUS_MM=12`), and put them all in a copy of the starter that is
 yours, with `ratasim new` (section 2).

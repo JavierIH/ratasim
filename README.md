@@ -95,9 +95,9 @@ what time: [simulated-times.md](docs/simulated-times.md).
 
 ## Getting started
 
-Linux (the firmware runs in a `ucontext` coroutine; on Windows, WSL2), Python 3.11 or later (MuJoCo's own minimum), a C compiler
-and `make`, `ffmpeg` for videos, Tk for the HUD's window, and the X and GL libraries MuJoCo and gmsh load even without a
-screen. Fujin's firmware is C++23: g++ 13 or clang++ 15 or later.
+Linux (the firmware runs in a `ucontext` coroutine; on Windows, WSL2), Python 3.11 or later (MuJoCo's own minimum), a C
+compiler and `make`, `ffmpeg` for videos, Tk for the HUD's window, and the X and GL libraries MuJoCo and gmsh load even
+without a screen. Fujin's firmware is C++23: g++ 13 or clang++ 15 or later.
 
 ```sh
 sudo apt install git python3-venv python3-tk build-essential ffmpeg \
@@ -134,6 +134,7 @@ ratasim zorobot --fw ~/src/ZoroBot3 --run             # a robot of these with yo
 ratasim matrix out --robots zorobot --fw makers,~/src/ZoroBot3   # beside its makers', in several mazes: a table
 ratasim starter --fw solver                           # a firmware to start from: it searches the maze, then races
 ratasim starter --fw ~/src/mybot/firmware --echo      # your own C or C++, on a small HAL, in a ready-made robot
+ratasim starter --fw ~/Arduino/mybot --echo           # an Arduino sketch as it is, and a wiring.h: what is on each pin
 ratasim new ~/src/mybot                               # a robot of your own: a copy that runs, its numbers to change
 ratasim ~/src/mybot                                   # and there it goes
 ratasim starter --headless --trace run.npz && ratasim plot run.npz --open   # a run drawn: its way, its speed, its signals

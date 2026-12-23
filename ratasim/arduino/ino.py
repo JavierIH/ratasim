@@ -1,7 +1,8 @@
 """A sketch (.ino) to C++, as the Arduino IDE does before compiling it: Arduino.h first, a prototype for each of its
-functions (it calls some before defining them), then the sketch, its lines numbered as in the .ino.
+functions (it calls some before defining them), then the sketch, its lines numbered as in the .ino; its other tabs
+(more .ino files) after it.
 
-    python3 gen_ino.py SKETCH.ino OUT.cpp
+    python3 ino.py SKETCH.ino [TAB.ino ...] OUT.cpp
 """
 import re
 import sys
@@ -33,21 +34,24 @@ def prototypes(src):
     return out
 
 
-def main(src_path, out_path):
-    src = open(src_path, encoding='utf-8').read()
-    protos = prototypes(src)
-    with open(out_path, 'w', encoding='utf-8') as f:
+def main(*tabs, out):
+    texts = [open(t, encoding='utf-8').read() for t in tabs]
+    protos = [p for t in texts for p in prototypes(t)]
+    src = texts[0]
+    with open(out, 'w', encoding='utf-8') as f:
         f.write('#include <Arduino.h>\n')
         # its prototypes after its own #includes and types: at the first function, as the IDE puts them
         first = min((m.start() for m in DEF.finditer(src) if m.group(2) not in KEYWORDS), default=0)
         head_lines = src[:first].count('\n')
         lines = src.split('\n')
-        f.write(f'#line 1 "{src_path}"\n')
+        f.write(f'#line 1 "{tabs[0]}"\n')
         f.write('\n'.join(lines[:head_lines]) + '\n')
         f.write('\n'.join(protos) + '\n')
-        f.write(f'#line {head_lines + 1} "{src_path}"\n')
+        f.write(f'#line {head_lines + 1} "{tabs[0]}"\n')
         f.write('\n'.join(lines[head_lines:]))
+        for path, text in zip(tabs[1:], texts[1:]):
+            f.write(f'\n#line 1 "{path}"\n{text}')
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:-1], out=sys.argv[-1])

@@ -24,6 +24,7 @@
 //               full, write waits, as on the chip); what the simulator types, read back
 
 #include "Arduino.h"
+#include "print.h"
 #include "util/atomic.h"
 #define CORE_STACK_BYTES (1024 * 1024)
 #define CORE_TX_BYTES (1 << 17)
@@ -352,33 +353,6 @@ int HardwareSerial::read(void) {
   rx_head = (rx_head + 1) % sizeof(rx), rx_len--;
   return c;
 }
-static size_t print_number(Print &p, unsigned long v, int base, bool negative) {
-  char b[72], *s = b + sizeof(b) - 1;
-  *s = 0;
-  if (base < 2) base = 10;
-  do {
-    const int d = (int)(v % base);
-    *--s = (char)(d < 10 ? '0' + d : 'A' + d - 10);
-    v /= base;
-  } while (v);
-  if (negative) *--s = '-';
-  return p.write(s);
-}
-size_t Print::print(long v, int base) {
-  if (base == 10 && v < 0) return print_number(*this, (unsigned long)(-v), 10, true);
-  if (base != 10) v = (long)(uint32_t)v;
-  return print_number(*this, (unsigned long)v, base, false);
-}
-size_t Print::print(unsigned long v, int base) { return print_number(*this, v, base, false); }
-size_t Print::print(double v, int digits) {
-  if (isnan(v)) return write("nan");
-  if (isinf(v)) return write("inf");
-  if (v > 4294967040.0 || v < -4294967040.0) return write("ovf");
-  char b[64];
-  snprintf(b, sizeof(b), "%.*f", digits, v);
-  return write(b);
-}
-
 // ---- Simulator API ----------------------------------------------------------------------------------------------
 extern "C" {
 int msim_boot(void) {

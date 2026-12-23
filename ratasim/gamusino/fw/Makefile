@@ -1,5 +1,5 @@
 # Gamusino's sketch (the submodule external/gamusino, or GAMUSINO_DIR: src/gamusino/gamusino.ino) as a shared library
-# for the simulator: turned into C++ as the Arduino IDE does (gen_ino.py), built for arduino-esp32 2.x (ESP32) on the
+# for the simulator: turned into C++ as the Arduino IDE does (ratasim/arduino/ino.py), built for arduino-esp32 2.x (ESP32) on the
 # simulated core of arduino/ and gchip.cpp, with the library its maker installs for its gyro, STM32duino LSM6DSR
 # (LSM6DSR_DIR: its src/, downloaded at build time by gamusino/robot.py), unchanged.
 # -Bsymbolic: its globals are its own (the robots' libraries share names).
@@ -18,9 +18,9 @@ CFLAGS       := -std=gnu11 -O2 -g -fPIC -w $(DEFS) $(INC)
 .PHONY: all clean
 all: $(LIB)
 
-$(GEN)/sketch.cpp: $(SKETCH) gen_ino.py
+$(GEN)/sketch.cpp: $(SKETCH) $(RATASIM)/arduino/ino.py
 	@mkdir -p $(GEN)
-	python3 gen_ino.py $(SKETCH) $@
+	python3 $(RATASIM)/arduino/ino.py $(SKETCH) $@
 
 $(GEN)/lsm6dsr_reg.o: $(LSM6DSR_DIR)/lsm6dsr_reg.c
 	@mkdir -p $(GEN)

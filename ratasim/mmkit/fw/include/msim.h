@@ -12,6 +12,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __cplusplus
+#include <string>         // ratasim/arduino/WString.h's
+#endif
 
 void msim_pass(void);
 

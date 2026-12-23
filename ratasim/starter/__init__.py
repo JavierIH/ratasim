@@ -7,7 +7,8 @@ ROBOT = dict(
     dirs={'STARTER_FW_DIR': ''},
     modes=[('ratasim starter', 'its example firmware, a left wall follower (fw/example)'),
            ('ratasim starter --fw solver', 'its other example: it searches the maze, comes back and races (fw/solver)'),
-           ('ratasim starter --fw DIR', 'your firmware: the .c and .cpp files in DIR, written against fw/hal.h')],
+           ('ratasim starter --fw DIR', 'your firmware: the .c and .cpp files in DIR, written against fw/hal.h'),
+           ('ratasim starter --fw sketch', "an Arduino sketch (fw/sketch); yours, with its wiring.h: --fw DIR")],
     matrix=[('fw', [], 240, True)],
     check=dict(args=['--echo'], short_s=15, reference_s=30, started='| go'),
 )

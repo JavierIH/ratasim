@@ -15,10 +15,15 @@ static float gyro;
 static char rx[1024];     // sent to its serial port, not read yet
 static uint32_t rx_head, rx_len;
 
+int hal_own_clock;               // arduino/wired.cpp's: only its waits give back control
+static void poll(void) {
+  if (!hal_own_clock) core_poll();
+}
+
 static int clamp(int v) { return v > HAL_DUTY_MAX ? HAL_DUTY_MAX : v < -HAL_DUTY_MAX ? -HAL_DUTY_MAX : v; }
 
 uint32_t hal_ms(void) {
-  core_poll();
+  poll();
   return core_tick;
 }
 void hal_delay_ms(uint32_t ms) {
@@ -31,28 +36,28 @@ void hal_motors(int left, int right) {
   duty[HAL_RIGHT] = clamp(right);
 }
 int32_t hal_encoder(int side) {
-  core_poll();
+  poll();
   return side == HAL_LEFT || side == HAL_RIGHT ? encoder[side] : 0;
 }
 int hal_ir_mm(int sensor) {
-  core_poll();
+  poll();
   return sensor >= 0 && sensor < HAL_IR_COUNT ? ir[sensor] : HAL_IR_FAR_MM;
 }
 float hal_gyro_dps(void) {
-  core_poll();
+  poll();
   return gyro;
 }
 int hal_battery_mv(void) { return battery_mv; }
 void hal_fan(int d) { fan = d < 0 ? 0 : clamp(d); }
 int hal_getchar(void) {
-  core_poll();
+  poll();
   if (!rx_len) return -1;
   const int c = (uint8_t)rx[rx_head];
   rx_head = (rx_head + 1) % sizeof(rx), rx_len--;
   return c;
 }
 int hal_button(void) {
-  core_poll();
+  poll();
   return button;
 }
 void hal_led(int on) { led = on != 0; }
