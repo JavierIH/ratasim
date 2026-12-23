@@ -28,6 +28,7 @@ INERTIA_KG_M2 = (6e-5, 5e-5, 8e-5)      # its chassis's about it, around x, y an
 GEAR = 42.95                    # motor turns for one of its wheel
 ENCODER_TICKS = 28              # for one of its motor
 BATTERY_V = 7.4                 # a 2S LiPo
+FAN_DOWNFORCE_N = 0.0           # its fan's at full duty (hal_fan), as its duty squared: none. A scale under it says
 # Its distance sensors, in hal.h's order (HAL_FL ...; one more there is one more here): where each is, and where it
 # looks (deg from +x, counter-clockwise: 90 is forward).
 IR_SENSORS = {

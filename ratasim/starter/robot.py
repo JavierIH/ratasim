@@ -31,7 +31,7 @@ def build():
 
 
 class StarterFirmware(FirmwareLib):
-    def __init__(self, lib_path):
+    def __init__(self, lib_path, battery_v=S.BATTERY_V):
         super().__init__(lib_path)
         lib = self.lib
         lib.ssim_step.restype = C.c_uint8
@@ -40,13 +40,14 @@ class StarterFirmware(FirmwareLib):
         lib.ssim_set_ir.argtypes = [C.c_int, C.c_int]
         lib.ssim_set_button.argtypes = [C.c_int]
         lib.ssim_motor.argtypes = [C.c_int]
-        lib.ssim_uart_tx.argtypes = [C.c_char_p, C.c_uint32]
+        lib.ssim_uart_rx.argtypes = lib.ssim_uart_tx.argtypes = [C.c_char_p, C.c_uint32]
         lib.ssim_uart_tx.restype = C.c_uint32
         self._buf = C.create_string_buffer(1 << 16)
         self.state = 0
         if lib.ssim_ir_count() != len(SENSORS):
             raise SystemExit(f'ratasim: hal.h has {lib.ssim_ir_count()} distance sensors (HAL_FL ... HAL_IR_COUNT) and '
                              f'config.py {len(SENSORS)} (IR_SENSORS)')
+        lib.ssim_set_battery(round(battery_v * 1000))
         if not lib.ssim_boot():
             raise RuntimeError('ssim_boot failed')
 
@@ -63,6 +64,13 @@ class StarterFirmware(FirmwareLib):
 
     def led(self):
         return bool(self.lib.ssim_led())
+
+    def fan(self):
+        return self.lib.ssim_fan() / S.DUTY_MAX
+
+    def send(self, text):
+        data = text.encode()
+        self.lib.ssim_uart_rx(data, len(data))
 
     def received(self):
         n = self.lib.ssim_uart_tx(self._buf, len(self._buf))
@@ -97,7 +105,7 @@ class StarterRobot(MazeBody):
         self.hand = Hand(self.model, self.data)
         self.lifted = None
         self.button_until = 0
-        self.fw = StarterFirmware(build())
+        self.fw = StarterFirmware(build(), battery_v)
         self.enc_zero = {s: self.data.qpos[self.wheel_qpos[s]] for s in 'lr'}
 
     # ---- the operator ----------------------------------------------------------------------------------------
@@ -105,6 +113,10 @@ class StarterRobot(MazeBody):
         """Its one button held for ms."""
         self.button_until = self.fw.time_ms() + ms
         self.fw.lib.ssim_set_button(1)
+
+    def send(self, line):
+        """A line typed in a terminal on its serial port."""
+        self.fw.send(line + '\n')
 
     # ---- sensors -----------------------------------------------------------------------------------------------
     def _ray(self, origin, direction):
@@ -151,8 +163,9 @@ class StarterRobot(MazeBody):
         mujoco.mj_comVel(self.model, self.data)
         enc, ir, gyro = self.encoders(), [self.ir_mm(n) for n in SENSORS], self.gyro_dps()
         dl, dr = self.fw.step(enc, ir, gyro)
-        self.fed = dict(duty_l=dl, duty_r=dr, enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,
+        self.fed = dict(duty_l=dl, duty_r=dr, fan=self.fw.fan(), enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,
                         **{f'ir_{n}': v for n, v in zip(SENSORS, ir)})
+        self.data.xfrc_applied[self.body, 2] = -S.FAN_DOWNFORCE_N * self.fw.fan() ** 2
         self.data.ctrl[self.act['l']] = MOTOR.torque(dl, self.battery_v, self.data.qvel[self.wheel_dof['l']])
         self.data.ctrl[self.act['r']] = MOTOR.torque(dr, self.battery_v, self.data.qvel[self.wheel_dof['r']])
         for _ in range(2):

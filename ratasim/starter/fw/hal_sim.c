@@ -8,10 +8,12 @@
 #include "core.h"
 
 static void (*tick_handler)(void);
-static int duty[2], led, button;
+static int duty[2], fan, led, button, battery_mv;
 static int32_t encoder[2];
 static int ir[HAL_IR_COUNT];
 static float gyro;
+static char rx[1024];     // sent to its serial port, not read yet
+static uint32_t rx_head, rx_len;
 
 static int clamp(int v) { return v > HAL_DUTY_MAX ? HAL_DUTY_MAX : v < -HAL_DUTY_MAX ? -HAL_DUTY_MAX : v; }
 
@@ -39,6 +41,15 @@ int hal_ir_mm(int sensor) {
 float hal_gyro_dps(void) {
   core_poll();
   return gyro;
+}
+int hal_battery_mv(void) { return battery_mv; }
+void hal_fan(int d) { fan = d < 0 ? 0 : clamp(d); }
+int hal_getchar(void) {
+  core_poll();
+  if (!rx_len) return -1;
+  const int c = (uint8_t)rx[rx_head];
+  rx_head = (rx_head + 1) % sizeof(rx), rx_len--;
+  return c;
 }
 int hal_button(void) {
   core_poll();
@@ -88,6 +99,11 @@ void ssim_set_inputs(int32_t left, int32_t right, float gyro_dps) {
   gyro = gyro_dps;
 }
 void ssim_set_ir(int sensor, int mm) { ir[sensor] = mm; }
+void ssim_set_battery(int mv) { battery_mv = mv; }
+void ssim_uart_rx(const char *data, uint32_t n) {
+  for (uint32_t i = 0; i < n && rx_len < sizeof(rx); i++, rx_len++) rx[(rx_head + rx_len) % sizeof(rx)] = data[i];
+}
+int ssim_fan(void) { return fan; }
 void ssim_set_button(int pressed) { button = pressed != 0; }
 int ssim_motor(int side) { return side == HAL_LEFT || side == HAL_RIGHT ? duty[side] : 0; }
 int ssim_led(void) { return led; }

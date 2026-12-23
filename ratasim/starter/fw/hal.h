@@ -40,9 +40,13 @@ void hal_motors(int left, int right);           // each motor's duty, -HAL_DUTY_
 int32_t hal_encoder(int side);                  // HAL_LEFT or HAL_RIGHT: ticks since it was switched on, forward +
 int hal_ir_mm(int sensor);                      // HAL_FL ...: the distance to a wall along its beam, mm
 float hal_gyro_dps(void);                       // its turn rate, deg/s, positive to the left
+int hal_battery_mv(void);                       // its battery's voltage, mV
+void hal_fan(int duty);                         // its fan's, 0..HAL_DUTY_MAX (its downforce: ../config.py; none, no fan)
 int hal_button(void);                           // 1 while its button is pressed
 void hal_led(int on);
 int hal_printf(const char *fmt, ...);           // its serial port (printf is this one in the simulator)
+int hal_getchar(void);                          // the next character sent to it there, or -1 (ratasim ... --console: the
+                                                // lines you type, each with its '\n')
 #ifdef __cplusplus
 }
 #endif

@@ -68,8 +68,8 @@ python3 -m ratasim ROBOT --headless ...`: every firmware is built with its symbo
 then `break FUNCTION`).
 
 A firmware of your own, with no robot here to fork, runs on the starter robot. Write it against a small HAL
-([ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a button, a
-LED, printf, a millisecond tick), and implement that HAL once on your robot. The same C or C++ files then run in the
+([ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h): motors, encoders, four distance sensors, a gyro, a fan, the
+battery's voltage, a button, a LED, a serial port, a millisecond tick), and implement that HAL once on your robot. The same C or C++ files then run in the
 simulator with no simulated chip to write, in a ready-made robot, or in yours: `ratasim new` makes you a copy of it
 with its numbers to change.
 

@@ -14,7 +14,8 @@ ratasim's minimal HAL, [ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), 
 - `hal_ms`, `hal_delay_ms`, `hal_on_tick` (a handler every millisecond);
 - `hal_motors` (duty, -1000..1000) and `hal_encoder` (ticks);
 - `hal_ir_mm` (four sensors' distance to a wall), `hal_gyro_dps`;
-- `hal_button`, `hal_led`, `hal_printf`.
+- `hal_fan` (its downforce in `config.py`: the starter has none until you say) and `hal_battery_mv`;
+- `hal_button`, `hal_led`, `hal_printf`, and `hal_getchar` for what you send to it (`--console`).
 
 It runs in a ready-made robot, on two N20 motors, with NezumiBot's dimensions. The top of `hal.h` gives its encoders,
 its sensors' positions and what they read in a cell. Implement the same calls on your robot's chip, and one firmware

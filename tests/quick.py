@@ -429,6 +429,36 @@ def many():
     return out
 
 
+@check('the HAL: its serial port both ways, its battery, its fan (the starter)')
+def hal():
+    code = '''
+import sys
+from ratasim import overrides
+overrides.apply("ratasim.starter", ["FAN_DOWNFORCE_N=2", "BATTERY_V=8.1"])
+from ratasim.maze import Maze
+from ratasim.starter.robot import StarterRobot
+r = StarterRobot(Maze())
+r.put_down()
+def load():     # what the floor holds up, N
+    return sum(r.data.efc_force[c.efc_address] for c in r.data.contact[:r.data.ncon])
+for _ in range(300): r.step()
+assert r.fw.received() == "8100 mV", "its battery"
+was = load()
+r.send("f 1000")
+for _ in range(300): r.step()
+assert r.fw.received() == "(f 1000)", "what it was sent"
+assert abs(load() - was - 2.0) < 0.1, f"its fan: {load() - was:.2f} N, not 2"
+'''
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'main.c'), 'w') as f:
+            f.write('#include "hal.h"\nint main(void) {\n  hal_printf("%d mV", hal_battery_mv());\n  for (;;) {\n'
+                    '    int c = hal_getchar();\n    if (c == 102) hal_printf("("), hal_fan(1000);\n'
+                    '    if (c >= 0) hal_printf(c == 10 ? ")" : "%c", c);\n    hal_delay_ms(1);\n  }\n}\n')
+        r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                           env=dict(os.environ, PYTHONPATH=os.path.dirname(HERE), STARTER_FW_DIR=d))
+    return [(r.stderr.strip().splitlines() or ['?'])[-1]] if r.returncode else []
+
+
 @check('ratasim new: a robot of its own in another folder, its numbers changed, a sensor more (the starter)')
 def new():
     out = []
