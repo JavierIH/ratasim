@@ -353,7 +353,8 @@ def _motors():
 
 
 def _parts():
-    """Its visible parts but its board, wheels and skate."""
+    """Its visible parts but its board, wheels and skate (where its Gerber files put them: meshes() has them)."""
+    meshes()
     out = ''.join(_on_board(x, y, size, rgba) for (x, y), size, rgba in CHIPS)
     out += _passives() + _ir_pairs() + _motors()
     x, y = DISPLAY

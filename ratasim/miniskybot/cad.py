@@ -316,7 +316,8 @@ def names():
 
 
 def skymega_parts():
-    """Its components' meshes (one per colour): [(name, path, (r, g, b, a))], from build()."""
+    """Its components' meshes (one per colour): [(name, path, (r, g, b, a))]; build() makes them."""
+    build()
     with open(PARTS_JSON) as f:
         return [(n, p, tuple(c)) for n, p, c in json.load(f)]
 
