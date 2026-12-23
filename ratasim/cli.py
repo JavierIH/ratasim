@@ -68,7 +68,9 @@ def main(argv=None):
     args = registry.adopt(args)
     robot = registry.get(args[0])
     if args[0] not in COMMANDS and not robot:
-        print(f'ratasim: no command {args[0]!r} (ratasim help: the robots and scenes)', file=sys.stderr)
+        what = f'no robot in {args[0]} (ratasim new makes one in a folder of yours)' if '/' in args[0] else \
+            f'no command {args[0]!r} (ratasim help: the robots and scenes)'
+        print(f'ratasim: {what}', file=sys.stderr)
         return 2
     args_command = args[0]
     module, name, args = robot.run if robot else COMMANDS[args[0]], 'ratasim ' + args[0], args[1:]
