@@ -5,10 +5,10 @@ the same tests on the real robot. The output is CSV, one row a millisecond (step
     ratasim bench ROBOT spin [--duty 0.3] [--ms 1000] [--out spin.csv]           in place: left back, right ahead
     ratasim bench ROBOT ir [--out ir.csv]          facing a wall, 10 to 300 mm off it: each sensor's reading
 
-step and spin: in an empty maze (its outer walls only), each motor driven at the duty for --ms, then at duty 0 for
-half as long (its driver shorting it: braking by its back-EMF), --air held up off the floor. Each row: its wheels'
-speeds (rad/s and mm/s at the tyre), its speed ahead (mm/s), its turn rate (deg/s), each motor's current (A) and
-where it is. ir: its foremost sensor (and its axle) this far from a wall's face ahead (mm), each sensor's distance
+step and spin: on an open floor (a maze's, its walls let through: it runs as far as it takes), each motor driven at
+the duty for --ms, then at duty 0 for half as long (its driver shorting it: braking by its back-EMF), --air held up
+off the floor. Each row: its wheels' speeds (rad/s and mm/s at the tyre), its speed ahead (mm/s), its turn rate
+(deg/s), each motor's current (A) and where it is. ir: its foremost sensor (and its axle) this far from a wall's face ahead (mm), each sensor's distance
 along its axis, and its reading as its robot class gives it to its firmware (ADC counts, light or mm, by robot, with
 its noise; a pair, as its robot class gives it, in two columns), if it has one.
 
@@ -18,6 +18,7 @@ drag, a fan's downforce, KOGUMA's battery sagging under load, UKMARSBOT's sticti
 """
 import argparse
 import importlib
+import importlib.util
 import inspect
 import math
 import os
@@ -29,7 +30,7 @@ import mujoco   # noqa: E402
 
 from . import contract, registry   # noqa: E402
 from .maze import Maze   # noqa: E402
-from .model import MM   # noqa: E402
+from .model import MM, WALL_GROUP   # noqa: E402
 
 
 def make(slug):
@@ -37,6 +38,8 @@ def make(slug):
     r = registry.get(slug)
     if not r:
         raise SystemExit(f'ratasim bench: no robot {slug!r}')
+    if importlib.util.find_spec(r.module + '.robot') is None:
+        raise SystemExit(f'ratasim bench: {slug} has no robot.py: only its model is simulated')
     module = importlib.import_module(r.module + '.robot')
     if not hasattr(module, 'MOTOR'):
         raise SystemExit(f'ratasim bench: {slug}: its motors are not ratasim/motor.py\'s (bench: ' +
@@ -64,11 +67,14 @@ def put_down(robot, cell):
 
 
 def drive(robot, module, config, duties, ms, air, out):
-    """Each motor at its duty for ms, then at 0 for ms / 2: a row each millisecond."""
+    """Each motor at its duty for ms, then at 0 for ms / 2: a row each millisecond. The walls are let through: at half
+    its battery ZoroBot3 is at the far one, 2.6 m off, in 0.8 s, and the rest of its test would be its crash."""
     motor = module.MOTOR
     volts = getattr(config, 'MOTOR_DRIVER_V', None) or robot.battery_v
     r = radius_m(robot, config)
     m, d = robot.model, robot.data
+    walls = m.geom_group == WALL_GROUP
+    m.geom_contype[walls] = m.geom_conaffinity[walls] = 0
     mujoco.mj_resetData(m, d)        # as its model starts: still, every run alike
     mujoco.mj_forward(m, d)
     put_down(robot, (8, 1))
@@ -125,7 +131,6 @@ def reading(robot):
 def ir(robot, out):
     """Facing the north wall, its foremost sensor from 10 mm to 300 mm off its face, in 5 mm steps."""
     import numpy as np
-    from .model import WALL_GROUP
     m, d = robot.model, robot.data
     face = 16 * 180 - 6        # the outer wall's face (mm): 12 mm walls
     put_down(robot, (8, 15))

@@ -212,6 +212,11 @@ def bench():
         rows = ir.getvalue().splitlines()
         if len(rows) < 50 or 'nan' in rows[1]:
             out.append(f'ir: {rows[:2]}')
+        far = io.StringIO()
+        B.drive(robot, module, config, (1.0, 1.0), 3000, False, far)
+        y = float(far.getvalue().splitlines()[-1].split(',')[12])
+        if y < 16 * 180:
+            out.append(f'a long step stopped at y {y:.0f} mm: at a wall')
     finally:
         robot.fw.close()
     return out
