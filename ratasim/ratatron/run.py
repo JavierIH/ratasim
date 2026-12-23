@@ -31,7 +31,7 @@ from .. import paths   # noqa: E402
 from .firmware import STATE_NAMES, build   # noqa: E402
 from .config import start as ratatron_start   # noqa: E402
 from ..maze import Maze, maze_path   # noqa: E402
-from ..recorder import Both, Recorder, no_screen, window   # noqa: E402
+from ..recorder import Both, Recorder, WindowClosed, folders, no_screen, window   # noqa: E402
 from .robot import HEADINGS, Robot   # noqa: E402
 from ..runner import open_port   # noqa: E402
 from ..stopwatch import Stopwatch   # noqa: E402
@@ -44,8 +44,9 @@ KEY_PAGE_UP, KEY_PAGE_DOWN, KEY_END = 266, 267, 269
 class Session:
     def __init__(self, args):
         self.args = args
+        folders(args)
         self.maze = Maze.load(maze_path(args.maze)) if args.maze else Maze.generate(seed=args.seed, loops=args.loops)
-        os.makedirs(os.path.dirname(args.flash), exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(args.flash)), exist_ok=True)
         if args.erase_flash and os.path.exists(args.flash):
             os.remove(args.flash)
         self.robot = Robot(self.maze, build(args.practice), args.flash, seed=args.seed, slip_deg=args.slip)
@@ -53,7 +54,7 @@ class Session:
         self.speed = args.speed
         self.quit = False
         self.pty_fd = None
-        self.log = open(args.log, 'a') if args.log else None
+        self.log = open(args.log, 'a', buffering=1) if args.log else None
         self.idle_since = None
         self.started = False
         self.crashes = 0
@@ -201,6 +202,7 @@ class Session:
             why = r.fw.why()
             self.stopped = f'firmware {STATE_NAMES[state]}' + (f': {why}' if why else '')
             self.output(r.fw.received() + f'\n## {self.stopped}\n')
+            self.quit |= self.args.headless         # nobody there to :reset it
         if r.fw.time_ms() % 10 == 0:
             text = r.fw.received()
             self.output(text)
@@ -233,14 +235,14 @@ class Session:
         """What shows the run (ratasim/recorder.py, every robot's): its video (--record) and the window (not
         --headless), or both at once; --trace: its joints to a file."""
         a, r = self.args, self.robot
-        if a.trace:
-            from ..trace import Tracer
-            return Tracer(r, a.trace)
         parts = []
         if a.record:
             parts.append(Recorder(r, a.record, 'Ratatron', speed=a.record_speed, led=self.leds, camera=a.camera,
                                   hud=not a.no_hud))
-        if not a.headless and no_screen():
+        if a.trace:
+            from ..trace import Tracer
+            parts.append(Tracer(r, a.trace))
+        elif not a.headless and no_screen():
             print('no screen (DISPLAY): running headless', flush=True)
         elif not a.headless:
             self.viewer = window(r, self.speed, not a.no_hud, 'Ratatron', self.leds, key_callback=self.key,
@@ -271,7 +273,7 @@ class Session:
                     ahead = (t - sim0) / 1000.0 / self.speed - (time.monotonic() - wall0)
                     if ahead > 0.01:
                         time.sleep(ahead)
-        except SystemExit:      # the window closed
+        except WindowClosed:
             pass
         finally:
             if view:
@@ -313,7 +315,7 @@ def make_parser():
     p.add_argument('--record-speed', type=float, default=1.0, help='video speed while the robot runs (x real time)')
     p.add_argument('--camera', choices=('follow', 'fixed'), default='follow',
                    help="the video's camera: following the robot, or the whole maze from above, still")
-    p.add_argument('--trace', metavar='NPZ', help='no window, no video: its joints every 10 ms to this file '
+    p.add_argument('--trace', metavar='NPZ', help='no window: its joints every 10 ms to this file '
                    '(ratasim/trace.py)')
     p.add_argument('--save-maze', help='write the maze to this file and go on')
     add_result_args(p)
@@ -360,6 +362,7 @@ def main():
     failed = unmet(args.expect, s.clock, s.touches, s.stopped)
     if failed:
         print(f'expected: {failed}')
+    if failed or (s.stopped and ('fault' in s.stopped or 'hung' in s.stopped)):
         sys.exit(1)
 
 

@@ -82,7 +82,7 @@ class BFirmware(FirmwareLib):
 
     def save_flash(self):
         if self.flash_file:
-            os.makedirs(os.path.dirname(self.flash_file), exist_ok=True)
+            os.makedirs(os.path.dirname(os.path.abspath(self.flash_file)), exist_ok=True)
             open(self.flash_file, 'wb').write(bytes(self.flash()))
 
     def maze_saved(self):

@@ -28,7 +28,7 @@ import sys
 import threading
 import time
 
-from .recorder import add_view_args, make_view, time_limit
+from .recorder import WindowClosed, add_view_args, make_view, time_limit
 from .start import play
 from .stopwatch import Stopwatch
 
@@ -71,13 +71,13 @@ class Runner:
         self.clock = Stopwatch(robot.maze)
         self.rec = make_view(robot, a, title, led=led, clock=self.clock)
         a.max_s = time_limit(a, self.rec, max_s)
-        self.log = open(a.log, 'w') if a.log else None
+        self.log = open(a.log, 'w', buffering=1) if a.log else None
         self.t0 = time.monotonic()
         self.crash_t = -10000
         self.partial = ''
         self.console = Console(self, a.port) if a.console else None
         self.echo = a.echo or a.console
-        self.quit = False
+        self.quit = self.interrupted = False
         self.title = title
         for problem in robot.maze.problems():
             print(f'warning: the maze: {problem}')
@@ -153,12 +153,26 @@ class Runner:
 
     # ---- its run -----------------------------------------------------------------------------------------------
     def run(self, ms, fast=False):
-        """ms of its run: False if its firmware stopped, a hook stopped it, or :quit."""
-        r = self.r
-        if self.stopped:
+        """ms of its run: False if its firmware stopped, a hook stopped it, or --max-s came before; or if its user ended
+        it: :quit, the window closed, Ctrl-C (its end, its trace, its video and its --json as at any other end)."""
+        if self.stopped or self.quit:
             return False
-        end = r.fw.time_ms() + ms
+        try:
+            return self._run(ms, fast)
+        except WindowClosed:
+            print(f'{self.stamp()} its window closed')
+        except KeyboardInterrupt:
+            print(f'\n{self.stamp()} ended here (Ctrl-C)')
+            self.interrupted = True
+        self.quit = True
+        return False
+
+    def _run(self, ms, fast):
+        r = self.r
+        end, last = r.fw.time_ms() + ms, self.a.max_s * 1000
         while r.fw.time_ms() < end:
+            if r.fw.time_ms() >= last:
+                return False
             if self.console and self.console.live:
                 self.console.poll()
                 if self.quit:
@@ -217,6 +231,8 @@ class Runner:
             print(f'expected: {failed}')
         if failed or (self.stopped and self.stopped.startswith(('firmware fault', 'firmware hung'))):
             sys.exit(1)
+        if self.interrupted:
+            sys.exit(130)
 
     def unmet(self):
         """What of --expect it did not do ('' if all, or none expected)."""

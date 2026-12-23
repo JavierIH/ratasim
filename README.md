@@ -111,7 +111,8 @@ pip install -e .[cad]            # with gmsh, to make some robots' meshes from t
 ratasim doctor                   # what is still missing, and how to get it
 ```
 
-ZoroBot3's 3D model is the one file to fetch by hand, and macOS or Windows run it in a container: both in
+ZoroBot3's 3D model is a file to fetch by hand (without it, simple shapes: its run is the same), and macOS or Windows
+run it in a container: both in
 [docs/developers.md](docs/developers.md#installing).
 
 ### Quick start

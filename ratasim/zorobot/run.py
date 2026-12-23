@@ -65,7 +65,7 @@ def main(argv=None):
     print(f'{run.stamp()} started: {run.r.fw.race_started()}')
     if run.rec:
         run.rec.status = 'its speed run' if a.known else 'exploring' + (' then running' if a.run else '')
-    run.until(lambda: run.ended and run.r.fw.time_ms() > 0)
+    run.until(lambda: run.ended)
     run.run(2000, fast=True)
     run.end()
 

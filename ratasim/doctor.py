@@ -64,8 +64,8 @@ def checks():
     yield False, 'the submodules' + (f' ({len(empty)} not downloaded: {", ".join(empty)})' if empty else ''), \
         not empty, 'each command asks for the ones it needs; all: git submodule update --init'
     from .zorobot import config as Z
-    yield False, "ZoroBot3's STEP", os.path.exists(Z.CAD_STEP), \
-        f'its Onshape document, exported as one STEP file to {Z.CAD_STEP} (docs/developers.md: Installing)'
+    yield False, "ZoroBot3's 3D model (without it: drawn with simple shapes, its run the same)", \
+        os.path.exists(Z.CAD_STEP), f'its Onshape document, exported as one STEP file to {Z.CAD_STEP} (docs/developers.md: Installing)'
 
 
 def main(argv=None):

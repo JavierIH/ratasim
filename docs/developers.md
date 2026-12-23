@@ -11,7 +11,8 @@ The submodules are the robots' own repositories (their firmware, PCBs and 3D mod
 more the first time they run, kept in their build folders: Futura's files from its maker's site, Bulebule's and
 UKMARSBOT's parts from KiCad's 3D libraries (and Bulebule's PCB layout), Fujin's board, Miniskybot's SkyMega board,
 Gamusino's IMU driver.
-ZoroBot3's 3D model is the one file to fetch by hand: in [its Onshape
+ZoroBot3's 3D model is the one file to fetch by hand, and only its looks need it (without it the robot is drawn with
+simple shapes, and its run is the same): in [its Onshape
 document](https://cad.onshape.com/documents/c2349433f4c043eb0ce1efdc/w/394e4193cf2128d0e3f2c628/e/d0ea661264a18ad6b8f6ed22),
 export its "Full Assembly" as one STEP file to `ratasim/zorobot/cad/Full_Assembly.step`.
 
@@ -125,10 +126,13 @@ and a name that does not exist is refused with the nearest ones. Each value is p
 and goes into the `--json` result
 ([ratasim/overrides.py](../ratasim/overrides.py)).
 
-`--trace OUT.npz` records its run every 10 ms with no window: its pose and joints, each motor's torque, each wheel's
+A run ends at `--max-s` of simulated time, when its firmware stops, when its window is closed or with Ctrl-C: at each
+of them its trace, its video and its `--json` are written, whole up to there. Their folders are made if they are missing.
+
+`--trace OUT.npz` records its run every 10 ms with no window (with `--record`, its video too): its pose and joints, each motor's torque, each wheel's
 speed, its turn rate, each IR sensor's distance to the wall, and, where its robot gives them, its firmware's inputs
-and outputs (every robot: duties, steps or servo pulses, encoder counts, sensor readings; a pair, as an IR's lit and dark reading, in two columns). `ratasim trace OUT.npz OUT.csv`
-turns it into a table to plot or to set beside your robot's own log.
+and outputs (every robot: duties, steps or servo pulses, encoder counts, sensor readings; a pair, as an IR's lit and
+dark reading, in two columns). `ratasim trace OUT.npz OUT.csv` turns it into a table to plot or to set beside your robot's own log.
 
 `ratasim bench ROBOT step|spin|ir` puts a robot's motors and sensors on a bench, with no maze and no firmware: both
 motors at a duty on an open floor (`--duty`, `--air`), spinning in place, or facing a wall from 10 to 300 mm. Its output is CSV, to

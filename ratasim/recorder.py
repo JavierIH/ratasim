@@ -11,6 +11,10 @@ import time
 import mujoco
 
 
+class WindowClosed(SystemExit):
+    """The window's user closed it: the run ends there (ratasim/runner.py)."""
+
+
 class Recorder:
     """An mp4 (ffmpeg): a camera following the robot, the whole maze in a corner with its trail, the time, a status
     line, its LEDs and the stopwatch (.clock). The robot: .model, .data, .maze, .pose() (mm, deg) and .fw.time_ms().
@@ -48,9 +52,20 @@ class Recorder:
         self.status = ''
         self.clock = None           # a Stopwatch, drawn under the title
         self.title, self.led = title, led
-        self.ff = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
-                                    '-s', f'{width}x{height}', '-r', str(fps), '-i', '-', '-c:v', 'libx264',
-                                    '-pix_fmt', 'yuv420p', '-crf', '22', path], stdin=subprocess.PIPE)
+        self.path = path
+        try:        # in a session of its own: a Ctrl-C ends the run, and the run its video
+            self.ff = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
+                                        '-s', f'{width}x{height}', '-r', str(fps), '-i', '-', '-c:v', 'libx264',
+                                        '-pix_fmt', 'yuv420p', '-crf', '22', path], stdin=subprocess.PIPE,
+                                       start_new_session=True)
+        except FileNotFoundError:
+            raise SystemExit("ratasim: --record needs ffmpeg, which was not found (sudo apt install ffmpeg)")
+
+    def _write(self, frame):
+        try:
+            self.ff.stdin.write(frame)
+        except BrokenPipeError:
+            raise SystemExit(f'ratasim: ffmpeg could not make {self.path} (its error is above)')
 
     def maybe_frame(self, fast=False):
         from PIL import Image, ImageDraw
@@ -73,7 +88,7 @@ class Recorder:
             import numpy as np
             self.hud.status, self.hud.clock, self.hud.speed = self.status, self.clock, speed
             frame = np.concatenate([self.big.render(), self.hud.column(self.h)], axis=1)
-            self.ff.stdin.write(np.ascontiguousarray(frame).tobytes())
+            self._write(np.ascontiguousarray(frame).tobytes())
             return
         frame = Image.fromarray(self.big.render())
         self.trail.append((x, y))
@@ -109,7 +124,7 @@ class Recorder:
                 d.ellipse((x1 - size, 52 - size, x1, 52), fill=tuple(int(255 * v) for v in c), outline=(120, 120, 120))
         if self.clock:
             self.clock.draw(d, 0, 64)
-        self.ff.stdin.write(frame.tobytes())
+        self._write(frame.tobytes())
 
     def heard(self, line):
         if self.hud:
@@ -120,7 +135,10 @@ class Recorder:
             self.hud.say(text)
 
     def close(self):
-        self.ff.stdin.close()
+        try:
+            self.ff.stdin.close()
+        except BrokenPipeError:
+            pass
         self.ff.wait()
 
 
@@ -165,7 +183,7 @@ class Viewer(Paced):
 
     def maybe_frame(self, fast=False):
         if not self.v.is_running():
-            raise SystemExit('window closed')
+            raise WindowClosed('window closed')
         now, t = time.monotonic(), self.r.fw.time_ms()
         if now - self.last > 1 / 60:
             if self.follow:
@@ -291,7 +309,7 @@ class Window(Paced):
 
     def maybe_frame(self, fast=False):
         if self.closed:
-            raise SystemExit('window closed')
+            raise WindowClosed('window closed')
         now, t = time.monotonic(), self.r.fw.time_ms()
         self._show()
         if not self.busy and now - self.last > 1 / self.FPS:
@@ -357,8 +375,8 @@ class Window(Paced):
 
 
 class Both:
-    """The video and the window at once (--record without --headless): Both(Recorder(...), Viewer(...)). Same calls
-    as Recorder."""
+    """The video and the window at once (--record without --headless), or the video and the trace: Both(Recorder(...),
+    Viewer(...)). Same calls as Recorder."""
 
     def __init__(self, *parts):
         self.parts = list(parts)
@@ -392,7 +410,8 @@ def add_view_args(p):
     p.add_argument('--camera', choices=('follow', 'fixed'), default='follow',
                    help="the video's camera: following the robot, or the whole maze from above, still")
     p.add_argument('--no-hud', action='store_true', help='no HUD beside the run (window and video), as before it')
-    p.add_argument('--trace', metavar='NPZ', help='no window: its joints every 10 ms to this file (ratasim/trace.py)')
+    p.add_argument('--trace', metavar='NPZ', help='no window: its pose, joints, motors and sensors every 10 ms to this '
+                   'file (ratasim trace: as a table)')
     from .start import add_start_arg
     add_start_arg(p)
 
@@ -401,13 +420,28 @@ def no_screen():
     return sys.platform.startswith('linux') and not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
 
 
+def folders(a):
+    """The folders of the files a run leaves at its end (--record, --trace, --json, --log) made at its start: a run is
+    not lost for a folder that was not there."""
+    for name in ('record', 'trace', 'json', 'log'):
+        path = getattr(a, name, None)
+        if path and os.path.dirname(path):
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+            except OSError as e:
+                raise SystemExit(f'ratasim: --{name} {path}: {e.strerror}')
+
+
 def make_view(robot, a, title, led=None, clock=None):
     """What shows the run: a video and MuJoCo's window (--record; no window with --headless), else (--headless, or no screen) nothing.
-    clock: a Stopwatch it shows. --trace: its run to a file (ratasim/trace.py), no window and no video."""
+    clock: a Stopwatch it shows. --trace: its run to a file (ratasim/trace.py), no window; with --record, its video too."""
     hud = not getattr(a, 'no_hud', False)
+    folders(a)
     if a.trace:
         from .trace import Tracer
         view = Tracer(robot, a.trace)
+        if a.record:
+            view = Both(Recorder(robot, a.record, title, speed=a.record_speed, led=led, camera=a.camera, hud=hud), view)
     elif a.record and (a.headless or no_screen()):
         view = Recorder(robot, a.record, title, speed=a.record_speed, led=led, camera=a.camera, hud=hud)
     elif a.record:

@@ -20,6 +20,7 @@ ratasim ROBOT --help: its modes (explore, race, speeds ...) and its options; no 
 --set NAME=VALUE: one of its config.py's numbers changed for the run (ratasim/overrides.py). The robots are those of
 ratasim/registry.py: this repository's and your own (RATASIM_ROBOTS=FOLDER, docs/your-robot.md).
 """
+import os
 import runpy
 import sys
 
@@ -89,5 +90,13 @@ def main(argv=None):
         args, sets = overrides.split(args)
         overrides.apply(robot.module, sets)
     sys.argv = [name] + args
-    runpy.run_module(module, run_name='__main__')     # sys.argv[0] stays the command's name (argparse prog)
+    try:
+        runpy.run_module(module, run_name='__main__')     # sys.argv[0] stays the command's name (argparse prog)
+        sys.stdout.flush()
+    except BrokenPipeError:         # what read it has gone (| head)
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
+    except KeyboardInterrupt:       # a tool's (a run ends by itself: ratasim/runner.py)
+        print('\nratasim: stopped (Ctrl-C)', file=sys.stderr)
+        return 130
     return 0
