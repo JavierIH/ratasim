@@ -35,6 +35,7 @@ class StarterFirmware(FirmwareLib):
         lib.ssim_step.restype = C.c_uint8
         lib.ssim_time_ms.restype = C.c_uint32
         lib.ssim_set_inputs.argtypes = [C.c_int32, C.c_int32, C.c_float]
+        lib.ssim_set_wheels.argtypes = [C.c_double, C.c_double]
         lib.ssim_set_ir.argtypes = [C.c_int, C.c_int]
         lib.ssim_set_button.argtypes = [C.c_int]
         lib.ssim_motor.argtypes = [C.c_int]
@@ -127,6 +128,7 @@ class StarterRobot(MazeBody):
         self._look(t)
         mujoco.mj_comVel(self.model, self.data)
         enc, ir, gyro = self.encoders(), [self.ir_mm(n) for n in SENSORS], self.gyro_dps()
+        self.fw.lib.ssim_set_wheels(*(self.data.qpos[self.wheel_qpos[s]] / (2 * math.pi) for s in 'lr'))
         dl, dr = self.fw.step(enc, ir, gyro)
         self.fed = dict(duty_l=dl, duty_r=dr, fan=self.fw.fan(), enc_l=enc[0], enc_r=enc[1], gyro_dps=gyro,
                         **{f'ir_{n}': v for n, v in zip(SENSORS, ir)})

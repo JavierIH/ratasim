@@ -1,6 +1,6 @@
-"""--fw DIR (every robot): its firmware from another folder: a clone of its makers' repository with your changes, or, for
-the starter, your own .c, .cpp or .ino files, or one of its examples by its name (--fw solver). Built for the simulated chip
-as theirs is.
+"""--fw DIR (every robot): its firmware from another folder: a clone of its makers' repository with your changes, or,
+for the starter, your own .c, .cpp or .ino files or your STM32Cube project, or one of its examples by its name (--fw
+solver). Built for the simulated chip as theirs is.
 
     ratasim zorobot --fw ~/src/ZoroBot3 --maze apec2026 --run
     ZOROBOT3_DIR=~/src/ZoroBot3 ratasim zorobot --maze apec2026 --run       # the same
@@ -46,7 +46,7 @@ def examples(robot):
         return {}
     fw = os.path.join(os.path.dirname(sys.modules[robot.module].__file__), 'fw')
     return {f: os.path.join(fw, f) for f in sorted(os.listdir(fw))
-            if any(os.path.isfile(os.path.join(fw, f, main)) for main in ('main.c', f + '.ino'))}
+            if any(os.path.isfile(os.path.join(fw, f, main)) for main in ('main.c', f + '.ino', 'Core/Src/main.c'))}
 
 
 def find(robot, folder):

@@ -16,6 +16,7 @@ static char rx[1024];     // sent to its serial port, not read yet
 static uint32_t rx_head, rx_len;
 
 int hal_own_clock;               // arduino/wired.cpp's: only its waits give back control
+double hal_wheel_turns[2];       // its wheels' turns since it was switched on: cube/cube.cpp's encoders
 static void poll(void) {
   if (!hal_own_clock) core_poll();
 }
@@ -103,6 +104,9 @@ uint32_t ssim_time_ms(void) { return core_tick; }
 void ssim_set_inputs(int32_t left, int32_t right, float gyro_dps) {
   encoder[HAL_LEFT] = left, encoder[HAL_RIGHT] = right;
   gyro = gyro_dps;
+}
+void ssim_set_wheels(double left, double right) {
+  hal_wheel_turns[HAL_LEFT] = left, hal_wheel_turns[HAL_RIGHT] = right;
 }
 void ssim_set_ir(int sensor, int mm) { ir[sensor] = mm; }
 void ssim_set_battery(int mv) { battery_mv = mv; }
