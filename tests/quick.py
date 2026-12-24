@@ -547,6 +547,78 @@ def sketch():
     return out
 
 
+CUBE_MAIN = r'''#include "main.h"
+#include <stdio.h>
+#include <string.h>
+UART_HandleTypeDef huart2;
+TIM_HandleTypeDef htim1, htim3;
+static volatile int ticks, edges, left;
+void Error_Handler(void) { while (1) {} }
+void SysTick_Handler(void) { HAL_IncTick(); }
+void TIM3_IRQHandler(void) { HAL_TIM_IRQHandler(&htim3); }
+void EXTI0_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_0); }
+void EXTI1_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_1); }
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *h) { ticks += h->Instance == TIM3; }
+void HAL_GPIO_EXTI_Callback(uint16_t pin) {
+  const int a = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0), b = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_1);
+  left += (pin == GPIO_PIN_0 ? a != b : a == b) ? 1 : -1, edges++;
+}
+int main(void) {
+  HAL_Init();
+  huart2.Instance = USART2, huart2.Init.BaudRate = 115200;
+  HAL_UART_Init(&huart2);
+  GPIO_InitTypeDef pins = {.Pin = GPIO_PIN_0 | GPIO_PIN_1, .Mode = GPIO_MODE_IT_RISING_FALLING};
+  HAL_GPIO_Init(GPIOB, &pins);
+  HAL_NVIC_EnableIRQ(EXTI0_IRQn), HAL_NVIC_EnableIRQ(EXTI1_IRQn), HAL_NVIC_EnableIRQ(TIM3_IRQn);
+  htim3.Instance = TIM3, htim3.Init.Prescaler = 15, htim3.Init.Period = 499;            // 16 MHz: 2 kHz
+  HAL_TIM_Base_Init(&htim3), HAL_TIM_Base_Start_IT(&htim3);
+  htim1.Instance = TIM1, htim1.Init.Period = 999;
+  HAL_TIM_PWM_Init(&htim1);
+  TIM_OC_InitTypeDef pwm = {.OCMode = TIM_OCMODE_PWM1, .Pulse = 300};
+  HAL_TIM_PWM_ConfigChannel(&htim1, &pwm, TIM_CHANNEL_1), HAL_TIM_PWM_ConfigChannel(&htim1, &pwm, TIM_CHANNEL_3);
+  HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1), HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
+  HAL_Delay(199);
+  TIM1->CCR1 = TIM1->CCR3 = 0;
+  char text[80];
+  snprintf(text, sizeof text, "ticks %d edges %d left %d\r\n", ticks, edges, left);
+  HAL_UART_Transmit(&huart2, (uint8_t *)text, strlen(text), 100);
+  while (1) HAL_Delay(100);
+}
+'''
+
+
+@check('an STM32Cube project: the example at the goal, and one with its encoder on two EXTI pins (the starter)')
+def cube():
+    import shutil
+    from ratasim import paths, starter
+    if not os.path.isdir(os.path.join(paths.EXTERNAL, 'ocelli', 'program')):
+        print('     (left out: it takes the chip\'s headers from external/ocelli, which is not here)')
+        return []
+    out = []
+    got, text = ratasim('starter', '--fw', 'cubemx', '--headless', '--echo', '--max-s', '30', '--maze', 'stairs',
+                        '--expect', 'clean')
+    if got or 'wall follower at 168 MHz, IMU 0x70' not in text:
+        out.append(f'the example: exit {got}: {text[-400:]}')
+    with tempfile.TemporaryDirectory() as d:
+        shutil.copytree(os.path.join(os.path.dirname(starter.__file__), 'fw', 'cubemx'), d, dirs_exist_ok=True)
+        os.remove(os.path.join(d, 'Core', 'Src', 'stm32f4xx_it.c'))
+        with open(os.path.join(d, 'Core', 'Src', 'main.c'), 'w') as f:
+            f.write(CUBE_MAIN)
+        with open(os.path.join(d, 'wiring.h'), 'w') as f:
+            f.write('motor(LEFT, pwm(TIM1, 1), pwm(TIM1, 2));\nmotor(RIGHT, pwm(TIM1, 3), pwm(TIM1, 4));\n'
+                    'encoder(LEFT, PB0, PB1, 1440);\n')
+        got, text = ratasim('starter', '--fw', d, '--headless', '--echo', '--max-s', '1')
+        said = re.search(r'ticks (\d+) edges (\d+) left (\d+)', text)
+        ticks, edges, left = map(int, said.groups()) if said else (0, 0, 0)
+        if got or abs(ticks - 400) > 2 or not 300 < left <= edges < left + 20:
+            out.append(f'its timer and its encoder: exit {got}: {text[-600:]}')
+        os.remove(os.path.join(d, 'wiring.h'))
+        got, text = ratasim('starter', '--fw', d, '--headless')
+        if not got or 'it needs a wiring.h' not in text:
+            out.append(f'without its wiring.h: exit {got}: {text[-300:]}')
+    return out
+
+
 @check('the example that solves the maze: searched, back at the start, raced, no touch (the starter)')
 def solver():
     got, text = ratasim('starter', '--fw', 'solver', '--headless', '--echo', '--max-s', '20', '--maze', 'stairs',
@@ -556,7 +628,7 @@ def solver():
     if len(times) != 2 or 'at the start (0, 0)' not in text:
         out.append(f'not its search and its first race at the goal: {text[-600:]}')
     got, text = ratasim('starter', '--fw', 'nobody', '--headless')
-    if not got or 'example, sketch, solver' not in text:
+    if not got or 'cubemx, example, sketch, solver' not in text:
         out.append(f'--fw nobody: exit {got}: {text[-200:]}')
     return out
 

@@ -9,7 +9,8 @@ the shortest is `ratasim new ~/src/mybot`: a robot that runs, in a folder of you
 ## 0. Your firmware on the starter robot
 
 To try your own control code before it has a robot here, use the starter. It takes an Arduino sketch
-([below](#an-arduino-sketch-as-it-is)), or a firmware in C or C++ written against ratasim's minimal HAL,
+([below](#an-arduino-sketch-as-it-is)), an STM32CubeIDE or CubeMX project ([below](#an-stm32cube-project-as-it-is)), or
+a firmware in C or C++ written against ratasim's minimal HAL,
 [ratasim/starter/fw/hal.h](../ratasim/starter/fw/hal.h), with these calls:
 
 - `hal_ms`, `hal_delay_ms`, `hal_on_tick` (a handler every millisecond);
@@ -80,6 +81,39 @@ What is different from the board:
 As on an Uno, `analogWrite` on a pin with no PWM is only high or low, one on pins 9 and 10 does nothing while timer 1
 counts for an interrupt (CTC), and another prescaler in `TCCR0B` changes the pace of `millis()` and `delay()`.
 
+### An STM32Cube project, as it is
+
+`--fw` also takes an STM32CubeIDE or STM32CubeMX project that uses ST's HAL: the folder with its `.ioc`. As with a
+sketch, beside it goes a `wiring.h` that says what is on each pin, and nothing else changes:
+
+```cpp
+motor(LEFT, pwm(TIM1, 1), pwm(TIM1, 2));        // a DRV8833: two PWM inputs a motor
+motor(RIGHT, pwm(TIM1, 3), pwm(TIM1, 4));
+encoder(LEFT, TIM2, 1440);                      // counts for a turn of its wheel; less than 0: it counts back
+encoder(RIGHT, TIM4, -1440);
+reflective(FL, ADC1, 10, PC4);                  // a phototransistor, its emitter's pin; or sharp(...), digital_ir(...)
+mpu6500(SPI1, PA4);
+button(PC13);
+```
+
+`ratasim starter --fw cubemx` runs [the example](../ratasim/starter/fw/cubemx/Core/Src/main.c), a left wall follower on
+an STM32F405, with its control in a timer's interrupt and its ADC by DMA. Copy
+[this wiring.h](../ratasim/starter/fw/cube/wiring.h), which lists every device there is, and put your pins in it.
+
+Your files are compiled with the headers of your project's `Drivers/`, and the HAL's functions are the simulator's
+([cube.cpp](../ratasim/starter/fw/cube/cube.cpp)): GPIO and EXTI, timers (PWM, encoder mode, their interrupts), ADC
+(polled, interrupts, DMA, started by a timer), SPI, I2C, UART, flash, SysTick and the interrupts' priorities. It has been
+run on the F1, F3, F4, F7, G0, G4, H7 and L4. If the project has no `Drivers/`, `CUBE_DRIVERS` says where they are.
+
+What is different from the board:
+
+- Of the registers only the GPIOs', the timers' and the cycle counter's (`DWT->CYCCNT`) work. A project that uses the LL
+  drivers, or that waits for a flag of its SPI, ADC or UART, waits for good.
+- FreeRTOS and ST's USB classes are not there, except `CDC_Transmit_FS`, whose text is printed.
+- A call of the HAL and each pass of a loop take some time, the rest of the computation takes none: a control loop too
+  slow for its chip is not too slow here.
+- The flash is blank at each start.
+
 ### When it breaks
 
 If your firmware breaks (a bad pointer, a division by zero, its stack run over) or stays in a loop that never waits,
@@ -117,8 +151,8 @@ jobs:
 
 ### What its sensors see
 
-The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model (a sketch's are that
-distance as volts or counts). The time model is the
+The sensors are ideal: a distance along each beam, with 0.8 mm of noise and no light model (a sketch's
+and an STM32Cube project's are that distance as volts or counts). The time model is the
 one most robots here use (see section 2). Your robot's wheels, track, mass, gears and sensors are other than these:
 try one with `--set` (`ratasim starter --set WHEEL_RADIUS_MM=12`), and put them all in a copy of the starter that is
 yours, with `ratasim new` (section 2).
