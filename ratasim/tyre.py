@@ -5,8 +5,8 @@ proportion to the force over its load (its cornering stiffness, C per radian, th
 make). In a turn the robot's centripetal force m v w makes its velocity point beta = m v w / (C N) outward of its
 heading (N its load on the floor: its weight and its fan's downforce): its path bulges outward of the arc its gyro
 and encoders follow. The micromouse community's model (docs of KOGUMA: turn_speed_research.md, "slip angle
-proportional to the centrifugal force", theta = k v w; KERISE's k_slip; Ratatron's own firmware: CURVE_SLIP,
-CURVE_PRE_SLIP), and what their firmwares' turns are tuned for: their turns start earlier and end later than the
+proportional to the centrifugal force", theta = k v w; KERISE's k_slip; Ratatron's own firmware:
+CURVE_SLIP), and what their firmwares' turns are tuned for: their turns start earlier and end later than the
 arcs, as much as their tyres slide out.
 
 Along its way the same: a tyre pushing (or braking) the robot turns a share faster (slower) than the floor goes by,

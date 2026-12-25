@@ -9,7 +9,8 @@ back at 1056343 (2026-03; with its makers' latest, 8b71701, its best was 7.81 s,
 (3d99430) each robot's best mode was run again, or, for Ratatron, Fujin and Bulebule, its full check (`tests/robots.py
 --full`): the same times, but NezumiBot's and the MMkit's, whose models had changed since (its tyres' grip, f4f9799;
 its dimensions, measured on its photo, fe7beb9): theirs are the new ones. NezumiBot was measured once more that day,
-its pads a little over the floor (9c7fd9d). Its other mazes are [below](#in-other-mazes). For each robot that reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
+its pads a little over the floor (9c7fd9d). Ratatron measured again on 2026-12-25, in every maze here, with its
+firmware at 687f575 (its develop of that day; at 64aaa1e, before, its best was 25.13 s). The other mazes are [below](#in-other-mazes). For each robot that reaches the goal, its best mode: the fastest run that reaches it. Sorted by that run's time.
 
 The time is the stopwatch's (`ratasim/stopwatch.py`): from the robot leaving the start cell to it entering a goal
 cell, as a contest's timer takes it. A speed run's time is that run's alone, after its own search (its search's time
@@ -23,7 +24,7 @@ between runs is not one).
 | 2 | KOGUMA-CHAN Mk3 | mode 0 No.9: its search with its fan, then its fastest run (`--number 9`) | **6.52 s** | 49.7 s | grazes a post (10, 9) by the goal |
 | 3 | Fujin | its medium search, then its medium speed run with diagonals (`--mode medium --run --run-speed medium --run-mode diagonals`) | **9.02 s** | 66.8 s | clean (its search grazes one wall) |
 | 4 | Bulebule | its exploration, then its speed run on the path it saved (`--run`, 0.25 N, its boot's) | **15.59 s** | 73.4 s | clean (its way back touches 2 posts and stops) |
-| 5 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **25.13 s** | 122.5 s | clean |
+| 5 | Ratatron | its search, then race 2.6 RACE (`--race 6`) | **23.58 s** | 125.4 s | clean |
 | 6 | KERISE v1 | its search, then its runs, each faster (its sixth run) | **29.16 s** ¹ | 84.3 s | grazes 3 walls (its fifth, 29.61 s, clean) |
 | 7 | Perenquén | its wall following, the left wall (`--side left`) | **65.0 s** ² | | grazes 2 walls and a post |
 | 8 | NezumiBot | its wall following, the left wall (`--hand left`) | **101.91 s** | | grazes a post |
@@ -49,38 +50,39 @@ goal before (57.25 s at 0.40 N), hits a wall since its motors' change.
 
 Ten contests' mazes, every robot with its makers' firmware as it is, the same modes in all of them (its searches, and
 its speed runs after its own search, at each of their speeds), measured on 2026-12-23 (NezumiBot, Ratatron, Bulebule,
-UKMARSBOT, Perenquén and the starter at 9c7fd9d, the others at a51decf). A time is the quickest of its modes'. \*: it
+UKMARSBOT, Perenquén and the starter at 9c7fd9d, the others at a51decf; Ratatron again on 2026-12-25, its firmware at
+687f575). A time is the quickest of its modes'. \*: it
 touched a wall on that way. –: none of its runs reached the goal. Ocelli's reached none.
 
 Its first time at the goal, by its search (or following a wall: Perenquén and NezumiBot), in seconds:
 
 | Maze | ZoroBot3 | KOGUMA | Fujin | Bulebule | Ratatron | Starter ¹ | KERISE | Perenquén | NezumiBot | UKMARSBOT | MMkit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| oshwdem2026 | 64.2\* | 48.2 | 66.8\* | 73.4 | 122.5 | 77.4 | 84.2 | 75.0\* | 101.9\* | 125.3\* | 256.8\* |
-| Portugal-2025-Final | 25.7\* | 17.0 | 16.8 | 29.5 | 59.7 | 30.7 | 41.3 | – | – | – | 129.5\* |
-| alljapan-046-2025-exp-fin | 18.8\* | 27.4 | 24.2 | 29.7 | 66.5 | 34.8 | 33.7 | – | – | – | 145.5\* |
-| AAMC24Maze | 20.0\* | 12.0 | 12.3 | 18.1 | 31.0 | 33.5 | 26.2 | – | – | 29.1 | 65.4\* |
-| apec2026 | 25.6\* | 31.8 | – | 84.1 | 167.0 | 87.7 | 51.9 | – | – | – | 198.8\* |
-| br2026-rcx-day2 | 42.5\* | 40.8 | 39.3 | 57.8 | 109.1 | 59.3 | 89.0 | 45.6\* | – | 95.9 | 230.0\* |
-| japan2023-student | 21.2\* | 26.7 | – | 49.3 | 89.4 | 51.3 | 38.8 | – | 100.6\* | – | 144.8\* |
-| oshwdem2019 | 11.9 | 44.3 | 61.0 | 78.6 | 131.0 | 85.1 | 24.6 | 28.0\* | – | 136.9 | 270.4 |
-| taiwan2024 | 30.6\* | 21.4 | – | 29.1 | 51.6 | 31.2 | 41.8 | – | – | 86.7 | 179.2 |
-| uk2026-minos-classic | 27.4\* | 19.9 | 60.8 | 33.2 | 61.6 | 36.3 | 72.3 | – | – | 62.4 | 132.4\* |
+| oshwdem2026 | 64.2\* | 48.2 | 66.8\* | 73.4 | 125.4 | 77.4 | 84.2 | 75.0\* | 101.9\* | 125.3\* | 256.8\* |
+| Portugal-2025-Final | 25.7\* | 17.0 | 16.8 | 29.5 | 61.5 | 30.7 | 41.3 | – | – | – | 129.5\* |
+| alljapan-046-2025-exp-fin | 18.8\* | 27.4 | 24.2 | 29.7 | 68.8 | 34.8 | 33.7 | – | – | – | 145.5\* |
+| AAMC24Maze | 20.0\* | 12.0 | 12.3 | 18.1 | 31.7 | 33.5 | 26.2 | – | – | 29.1 | 65.4\* |
+| apec2026 | 25.6\* | 31.8 | – | 84.1 | 173.1 | 87.7 | 51.9 | – | – | – | 198.8\* |
+| br2026-rcx-day2 | 42.5\* | 40.8 | 39.3 | 57.8 | 112.6 | 59.3 | 89.0 | 45.6\* | – | 95.9 | 230.0\* |
+| japan2023-student | 21.2\* | 26.7 | – | 49.3 | 92.0 | 51.3 | 38.8 | – | 100.6\* | – | 144.8\* |
+| oshwdem2019 | 11.9 | 44.3 | 61.0 | 78.6 | 134.1 | 85.1 | 24.6 | 28.0\* | – | 136.9 | 270.4 |
+| taiwan2024 | 30.6\* | 21.4 | – | 29.1 | 52.6 | 31.2 | 41.8 | – | – | 86.7 | 179.2 |
+| uk2026-minos-classic | 27.4\* | 19.9 | 60.8 | 33.2 | 63.1 | 36.3 | 72.3 | – | – | 62.4 | 132.4\* |
 
 Its quickest time there, by its search or after it:
 
 | Maze | ZoroBot3 | KOGUMA | Fujin | Bulebule | Ratatron | Starter ¹ | KERISE | Perenquén | NezumiBot | UKMARSBOT | MMkit |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| oshwdem2026 | 5.1\* | 6.5\* | 9.0 | 15.6 | 25.1 | 20.4 | 34.6 | 65.0\* | 101.9\* | 125.3\* | 256.8\* |
-| Portugal-2025-Final | 2.6 | 17.0 | 4.9 | 29.5 | 15.6 | 11.9 | 20.4 | – | – | – | 129.5\* |
-| alljapan-046-2025-exp-fin | 18.8\* | 27.4 | 24.2 | 29.7 | 14.1 | 10.9 | 18.2 | – | – | – | 145.5\* |
-| AAMC24Maze | 1.3 | 1.7 | 12.3 | 3.9 | 6.2 | 5.1 | 7.5 | – | – | 29.1 | 65.4\* |
-| apec2026 | 6.3\* | 31.8 | – | 84.1 | 29.3 | 23.5 | 42.1 | – | – | – | 198.8\* |
-| br2026-rcx-day2 | 42.5\* | 40.8 | 39.3 | 57.8 | 16.5 | 13.6 | 21.8 | 45.6\* | – | 95.9 | 230.0\* |
-| japan2023-student | 2.6 | 26.7 | – | 49.3 | 15.8 | 12.8 | 23.2 | – | 100.6\* | – | 144.8\* |
-| oshwdem2019 | 2.7\* | 44.3 | 4.9 | 78.6 | 14.5 | 11.7 | 16.4 | 28.0\* | – | 136.9 | 270.4 |
-| taiwan2024 | 1.9 | 21.4 | – | 29.1 | 10.6 | 8.4 | 11.2\* | – | – | 86.7 | 179.2 |
-| uk2026-minos-classic | 4.6 | 5.1 | 60.8 | 33.2 | 23.8 | 19.3 | 40.3 | – | – | 62.4 | 132.4\* |
+| oshwdem2026 | 5.1\* | 6.5\* | 9.0 | 15.6 | 23.6 | 20.4 | 34.6 | 65.0\* | 101.9\* | 125.3\* | 256.8\* |
+| Portugal-2025-Final | 2.6 | 17.0 | 4.9 | 29.5 | 14.0 | 11.9 | 20.4 | – | – | – | 129.5\* |
+| alljapan-046-2025-exp-fin | 18.8\* | 27.4 | 24.2 | 29.7 | 12.2 | 10.9 | 18.2 | – | – | – | 145.5\* |
+| AAMC24Maze | 1.3 | 1.7 | 12.3 | 3.9 | 5.8 | 5.1 | 7.5 | – | – | 29.1 | 65.4\* |
+| apec2026 | 6.3\* | 31.8 | – | 84.1 | 27.1 | 23.5 | 42.1 | – | – | – | 198.8\* |
+| br2026-rcx-day2 | 42.5\* | 40.8 | 39.3 | 57.8 | 15.3 | 13.6 | 21.8 | 45.6\* | – | 95.9 | 230.0\* |
+| japan2023-student | 2.6 | 26.7 | – | 49.3 | 15.0 | 12.8 | 23.2 | – | 100.6\* | – | 144.8\* |
+| oshwdem2019 | 2.7\* | 44.3 | 4.9 | 78.6 | 13.8 | 11.7 | 16.4 | 28.0\* | – | 136.9 | 270.4 |
+| taiwan2024 | 1.9 | 21.4 | – | 29.1 | 10.0 | 8.4 | 11.2\* | – | – | 86.7 | 179.2 |
+| uk2026-minos-classic | 4.6 | 5.1 | 60.8 | 33.2 | 22.7 | 19.3 | 40.3 | – | – | 62.4 | 132.4\* |
 
 ¹ Ratasim's own example firmware (`ratasim starter --fw solver`), something to compare yours with.
 
@@ -115,9 +117,9 @@ ratasim matrix out --best         # these two tables; --table: every run, and wh
 | | fast, super (smooth, diagonals, time) | do not reach it |
 | | its slow search, then its speed run with diagonals: medium / fast, super | 9.02 s / do not reach it |
 | | `--known`: slow, medium (smooth, diagonals, time) / fast, super | 21.83, 21.30, 21.33 s; 9.38, 9.01, 9.02 s / do not reach it |
-| Ratatron | its search | 122.5 s |
-| | then race 2.1 LEFT FOLLOWER / 2.2 RIGHT FOLLOWER (three times to the goal in 900 s) | 133.1 to 133.3 s / 171.8 to 172.3 s |
-| | race 2.3 NO CURVES / 2.4 SAFE RACE / 2.5 MID RACE / 2.6 RACE | 45.64 s / 32.77 s / 26.99 s / 25.13 s |
+| Ratatron | its search | 125.4 s |
+| | then race 2.1 LEFT FOLLOWER / 2.2 RIGHT FOLLOWER (three times to the goal in 900 s) | 136.0 to 136.4 s / 176.3 to 176.5 s |
+| | race 2.3 NO CURVES / 2.4 SAFE RACE / 2.5 MID RACE / 2.6 RACE | 42.77 s / 32.13 s / 26.24 s / 23.58 s |
 | KERISE v1 | its search, then its runs | 84.3 s, then 41.37, 34.56, 31.10, 29.61, 29.16 s (the last grazes 3 walls) |
 | Bulebule | its exploration at 0.25 N (its boot's), 0.30, 0.35 N (`--force-steps 3` to `5`) ⁴ | 73.39 s, 69.25 s, 65.85 s |
 | | at 0.40, 0.45, 0.50 N (`--force-steps 6` to `8`) ⁴ | do not reach it: a wall |
